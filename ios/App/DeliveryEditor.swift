@@ -46,7 +46,7 @@ struct DeliveryEditor: View {
                             Text("Delivery")
                         } footer: {
                             if date > session.today {
-                                Text("Future deliveries are listed on the calendar. They won’t change your current stock until the delivery date.")
+                                Text("The calendar and reminders will plan ahead for this delivery. Your current stock changes on its delivery date.")
                             } else {
                                 Text("One pack contains \(record.packSize) tablets. Enter a different number for a partial delivery.")
                             }

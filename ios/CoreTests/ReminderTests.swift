@@ -30,3 +30,30 @@ import Testing
     let past = ReminderPlan(library: library, settings: .init(enabled: true), now: day("2026-04-09").localDate(in: zone), zone: zone)
     #expect(past.requests.isEmpty)
 }
+
+@Test func schedulePastFutureDeliveriesWithoutUsingThemInTodaysEstimate() throws {
+    let utc = try #require(TimeZone(secondsFromGMT: 0))
+    var record = example(stock: 12)
+    record.bufferDays = 3
+    record.deliveries = [
+        Delivery(date: day("2026-05-07"), quantity: 4),
+        Delivery(date: day("2026-05-07"), quantity: 3),
+        Delivery(date: day("2026-05-25"), quantity: 10)
+    ]
+    let today = day("2026-05-01")
+    #expect(record.supply(on: today)?.remaining == 11)
+    let steps = record.reminderForecast(from: today)
+    #expect(steps.map(\.asOf.iso) == ["2026-05-01", "2026-05-07", "2026-05-25"])
+    #expect(steps.map(\.lastDay.iso) == ["2026-05-12", "2026-05-19", "2026-06-03"])
+    for snapshot in steps { #expect(record.supply(on: snapshot.asOf) == snapshot) }
+    let library = Library(prescriptions: [record], defaults: [8])
+    let agenda = library.agenda(on: today)
+    #expect(agenda.filter(\.usesFutureDelivery).map(\.date.iso) == [
+        "2026-05-16", "2026-05-19", "2026-05-31", "2026-06-03"
+    ])
+    #expect(Set(agenda.map(\.id)).count == agenda.count)
+    let plan = ReminderPlan(library: library, settings: .init(enabled: true), now: today.webDate, zone: utc)
+    #expect(plan.requests.map(\.day.iso) == [
+        "2026-05-04", "2026-05-11", "2026-05-16", "2026-05-19", "2026-05-26", "2026-05-31", "2026-06-03"
+    ])
+}

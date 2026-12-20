@@ -25,14 +25,17 @@ struct ReminderPlan: Equatable, Sendable {
         var dates = [Day: Set<String>]()
         if settings.enabled {
             for record in library.prescriptions {
-                guard let supply = record.supply(on: today) else { continue }
-                var days: Set<Day> = [supply.orderDay, supply.lastDay]
-                for offset in Thresholds.effective(record.thresholds, defaults: library.defaults) {
-                    days.insert(supply.lastDay.adding(-offset))
-                }
-                if supply.orderDay < today && supply.lastDay >= today { days.insert(today) }
-                for day in days where day >= today {
-                    dates[day, default: []].insert(record.id)
+                let forecast = record.reminderForecast(from: today)
+                let offsets = Thresholds.effective(record.thresholds, defaults: library.defaults)
+                for (index, supply) in forecast.enumerated() {
+                    var days: Set<Day> = [supply.orderDay, supply.lastDay]
+                    for offset in offsets { days.insert(supply.lastDay.adding(-offset)) }
+                    if supply.orderDay < supply.asOf && supply.lastDay >= supply.asOf { days.insert(supply.asOf) }
+                    let next = forecast.indices.contains(index + 1) ? forecast[index + 1].asOf : nil
+                    for day in days where day >= supply.asOf {
+                        if let next, day >= next { continue }
+                        dates[day, default: []].insert(record.id)
+                    }
                 }
             }
         }

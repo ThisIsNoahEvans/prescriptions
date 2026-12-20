@@ -94,6 +94,9 @@ struct CalendarScreen: View {
                 Label {
                     Text(record.name).font(.headline)
                     Text(event.kind.title).font(.subheadline).foregroundStyle(.secondary)
+                    if event.usesFutureDelivery {
+                        Text("Assumes the scheduled delivery arrives").font(.caption).foregroundStyle(.secondary)
+                    }
                 } icon: {
                     Image(systemName: event.kind.symbol).foregroundStyle(Color(uiColor: event.kind.colour))
                 }
