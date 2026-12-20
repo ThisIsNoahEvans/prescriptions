@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+@testable import PrescriptionsCore
+
+@MainActor
+private final class FakeBackend: AccountBackend {
+    var receive: (@MainActor (RemoteEvent) -> Void)?
+    var failure: TransferError?
+    var commits = [Change]()
+    var suspended: CheckedContinuation<Void, Never>?
+    var pause = false
+
+    func listen(_ receive: @escaping @MainActor (RemoteEvent) -> Void) { self.receive = receive }
+    func stop() { receive = nil }
+    func commit(_ change: Change, jpeg: Data?) async throws -> Change {
+        commits.append(change)
+        if pause { await withCheckedContinuation { suspended = $0 } }
+        if let failure { throw failure }
+        return change
+    }
+    func photo(_ photo: PackPhoto, prescriptionID: String) async throws -> Data { Data() }
+    func deleteAllData() async throws { if let failure { throw failure } }
+}
+
+@MainActor
+private func until(_ condition: () -> Bool) async throws {
+    for _ in 0..<1000 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(1))
+    }
+    throw TrackerError("Timed out waiting for the test backend.")
+}
+
+@MainActor
+@Test func offlineCreateSurvivesRestartAndReportsRejection() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let workspace = Workspace.account(project: "demo", uid: "one")
+    let backend = FakeBackend()
+    let first = try Tracker(root: root, workspace: workspace, backend: backend)
+    first.setOnline(false)
+    let record = example()
+    try first.add(record, images: [])
+    #expect(first.pendingCount == 1)
+    #expect(first.library.prescriptions == [record])
+    #expect(backend.commits.isEmpty)
+    #expect(throws: TrackerError.self) { try first.clearAccountCache() }
+    first.stop()
+    #expect(first.library.prescriptions.isEmpty)
+    let second = try Tracker(root: root, workspace: workspace, backend: backend)
+    backend.failure = .rejected(.conflict)
+    second.start()
+    try await until { second.issue != nil }
+    #expect(second.pendingCount == 1)
+    second.stop()
+    let third = try Tracker(root: root, workspace: workspace, backend: backend)
+    third.start()
+    #expect(third.issue == TrackerError.conflict.message)
+    backend.failure = nil
+    try third.retry()
+    try await until { third.pendingCount == 0 }
+    #expect(third.library.prescriptions == [record])
+    #expect(backend.commits.count == 2)
+    #expect(backend.commits.first == backend.commits.last)
+    try third.clearAccountCache()
+    #expect(try third.vault.read() == Journal())
+}
+
+@MainActor
+@Test func cancelledCallbacksCannotPublishAcrossUsers() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    let first = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    backend.pause = true
+    first.start()
+    let oldListener = try #require(backend.receive)
+    try first.add(example(), images: [])
+    try await until { backend.suspended != nil }
+    first.stop()
+    let second = try Tracker(root: root, workspace: .account(project: "demo", uid: "b"), backend: backend)
+    second.start()
+    oldListener(.prescriptions([example()], invalid: 0))
+    backend.suspended?.resume()
+    await Task.yield()
+    #expect(first.library == Library() && second.library == Library())
+    #expect(try first.vault.read().pending.count == 1)
+    #expect(try second.vault.read() == Journal())
+}
+
+@MainActor
+@Test func transientDisconnectRetriesAndCacheDoesNotEraseConfirmedRecords() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    let record = example()
+    backend.receive?(.prescriptions([record], invalid: 0))
+    backend.receive?(.cache(.prescriptions))
+    backend.receive?(.failed(.prescriptions))
+    #expect(!tracker.isCurrent)
+    #expect(tracker.library.prescriptions == [record])
+    backend.failure = .offline
+    try tracker.save([.deliver(record.id, Delivery(date: Day(), quantity: 5))])
+    try await until { !tracker.transferring }
+    #expect(tracker.pendingCount == 1)
+    tracker.setOnline(false)
+    backend.failure = nil
+    tracker.setOnline(true)
+    try await until { tracker.pendingCount == 0 }
+    #expect(tracker.library.prescriptions[0].deliveries.count == 1)
+}
