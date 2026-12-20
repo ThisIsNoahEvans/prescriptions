@@ -19,7 +19,13 @@ struct PrescriptionsApp: App {
                 .onChange(of: scene, initial: true) { _, phase in
                     if phase == .background { session.background() }
                     privacy.update(phase: phase, session: session)
-                    if phase == .active { session.foreground() }
+                    if phase == .active {
+                        session.endBackgroundTime()
+                        session.foreground()
+                    }
+                }
+                .onChange(of: session.finishingChanges) {
+                    if !session.finishingChanges { session.endBackgroundTime() }
                 }
                 .onChange(of: session.locked) {
                     privacy.update(phase: scene, session: session)

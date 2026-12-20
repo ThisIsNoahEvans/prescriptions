@@ -12,6 +12,9 @@ final class AppSession {
     private var connected = true
     private var started = false
     private var deletingAccount = false
+    @ObservationIgnored private var backgroundTime: UIBackgroundTaskIdentifier = .invalid
+
+    var finishingChanges: Bool { deletingAccount || tracker?.transferring == true }
     private var requestedDevice: Bool
     private(set) var tracker: Tracker?
     private(set) var today = Day()
@@ -191,6 +194,19 @@ final class AppSession {
 
     func background() {
         if lockEnabled { locked = true }
+        // Give the current upload or account deletion a chance to finish.
+        // The protected queue remains the fallback if iOS suspends the app.
+        guard finishingChanges, backgroundTime == .invalid else { return }
+        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Finish changes") { [weak self] in
+            self?.endBackgroundTime()
+        }
+    }
+
+    func endBackgroundTime() {
+        guard backgroundTime != .invalid else { return }
+        let id = backgroundTime
+        backgroundTime = .invalid
+        UIApplication.shared.endBackgroundTask(id)
     }
 
     func authenticate(enabling: Bool? = nil) async {
