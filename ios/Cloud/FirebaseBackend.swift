@@ -124,6 +124,21 @@ final class FirebaseBackend: AccountBackend {
         return [408, 429].contains(status) || (500...599).contains(status)
     }
 
+    func readCreatedRecord(for change: Change) async throws -> Change? {
+        try requireOwner()
+        switch change {
+        case .create(let original):
+            let snapshot = try await prescriptions.document(original.id).getDocument(source: .server)
+            guard let data = snapshot.data() else { return nil }
+            return .create(try codec.prescription(id: original.id, data: data))
+        case .category(before: nil, after: let original):
+            let snapshot = try await categories.document(original.id).getDocument(source: .server)
+            guard let data = snapshot.data() else { return nil }
+            return .category(before: nil, after: try codec.category(id: original.id, data: data))
+        default: return nil
+        }
+    }
+
     private static let validationDomain = "Prescriptions.Change"
     private func transaction(_ action: @escaping @Sendable (Transaction) throws -> Void) async throws {
         try requireOwner()

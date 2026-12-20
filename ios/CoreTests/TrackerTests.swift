@@ -8,6 +8,12 @@ private final class FakeBackend: AccountBackend {
     var failure: TransferError?
     var cleanupFailure: TransferError?
     var commits = [Change]()
+    var createdResult: Change?
+    var disconnected = false
+    func readCreatedRecord(for change: Change) async throws -> Change? {
+        if disconnected { throw TransferError.offline }
+        return createdResult
+    }
     var suspended: CheckedContinuation<Void, Never>?
     var pause = false
 
@@ -305,4 +311,30 @@ private func until(_ condition: () -> Bool) async throws {
     var lib = Library(prescriptions: [record])
     #expect(throws: TrackerError.conflict) { try lib.apply(.detach(record.id, stale), checkConflict: true) }
     #expect(lib.prescriptions == [record])
+}
+
+@MainActor
+@Test func verifiedCreateSurvivesUnrelatedSnapshotAndDisconnect() async throws {
+    for disconnected in [true, false] {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let backend = FakeBackend()
+        backend.pause = true
+        backend.disconnected = disconnected
+        let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+        tracker.start()
+        let original = example()
+        var onServer = original
+        onServer.notes = "Updated after creation"
+        backend.createdResult = .create(onServer)
+        try tracker.add(original, images: [])
+        try await until { backend.suspended != nil }
+        backend.receive?(.prescriptions([example()], invalid: 0))
+        backend.suspended?.resume()
+        try await until { tracker.pendingCount == 0 }
+        #expect(tracker.library.prescription(original.id) == (disconnected ? original : onServer))
+        #expect(try tracker.vault.read().pending.isEmpty)
+        backend.receive?(.prescriptions([], invalid: 0))
+        #expect(tracker.library.prescriptions.isEmpty)
+    }
 }

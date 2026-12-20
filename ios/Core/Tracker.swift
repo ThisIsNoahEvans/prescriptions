@@ -21,6 +21,7 @@ protocol AccountBackend: AnyObject {
     func listen(_ receive: @escaping @MainActor (RemoteEvent) -> Void)
     func stop()
     func commit(_ change: Change, jpeg: Data?) async throws -> Change
+    func readCreatedRecord(for change: Change) async throws -> Change?
     func photo(_ photo: PackPhoto, prescriptionID: String) async throws -> Data
     func deleteAllData() async throws -> Int
 }
@@ -284,10 +285,29 @@ final class Tracker {
                 }
                 let applied = try await backend.commit(first.change, jpeg: bytes)
                 guard self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
+                let current = self.revisions[first.change.feed]
+                var newer = current != revision && first.change.affectedRecordChanged(
+                    from: previous, to: self.journal.confirmed
+                )
+                var result = applied
+                // An unrelated snapshot can predate a successful create.
+                // Distinguish that case from a subsequent remote deletion.
+                if newer, applied.isMissingCreate(in: self.journal.confirmed) {
+                    do {
+                        if let existing = try await backend.readCreatedRecord(for: applied) {
+                            newer = false
+                            result = existing
+                        }
+                    } catch {
+                        // Acknowledged by the server. Retain the local copy until
+                        // the next authoritative snapshot, without replaying a set.
+                        newer = false
+                    }
+                    guard self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
+                    if self.revisions[first.change.feed] != current { newer = true }
+                }
                 next = self.journal
-                let newer = self.revisions[first.change.feed] != revision &&
-                    first.change.affectedRecordChanged(from: previous, to: next.confirmed)
-                try next.acknowledge(first.id, applied: applied, snapshotAdvanced: newer)
+                try next.acknowledge(first.id, applied: result, snapshotAdvanced: newer)
                 try self.persist(next)
                 self.waiting = false
                 self.transferring = false
@@ -302,7 +322,7 @@ final class Tracker {
                         do { try await Task.sleep(for: .seconds(30)) } catch { return }
                         self?.flush()
                     }
-                case TransferError.rejected(let reason):
+                case TransferError.rejected(let reason), let reason as TrackerError:
                     var next = self.journal
                     next.pending[0].failure = reason.message
                     do { try self.persist(next) } catch { self.storageError = TrackerError.storage.message }

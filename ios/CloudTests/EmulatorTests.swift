@@ -68,6 +68,9 @@ func accountAndStorageRoundTrip() async throws {
     _ = try await backend.commit(.edit(record.id, .buffer(from: 10, to: 2)), jpeg: nil)
     _ = try await backend.commit(.defaults(before: [10], after: [7, 2]), jpeg: nil)
     _ = try await backend.commit(.deleteCategory(category.id), jpeg: nil)
+    let reflected = try await backend.readCreatedRecord(for: .create(record))
+    guard case .create(let latest) = reflected else { throw TrackerError.missing }
+    #expect(latest.deliveries.count == 2)
     let stored = try await ref.getDocument(source: .server)
     let decoded = try codec.prescription(id: stored.documentID, data: #require(stored.data()))
     #expect(decoded.categoryID == nil)

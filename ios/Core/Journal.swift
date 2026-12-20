@@ -74,6 +74,14 @@ enum Change: Codable, Equatable, Sendable {
         }
     }
 
+    func isMissingCreate(in library: Library) -> Bool {
+        switch self {
+        case .create(let record): library.prescription(record.id) == nil
+        case .category(before: nil, after: let item): library.category(item.id) == nil
+        default: false
+        }
+    }
+
     var feed: Feed {
         switch self {
         case .category, .deleteCategory: .categories
