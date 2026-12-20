@@ -16,3 +16,27 @@ Treat web input dates as calendar days. Count today’s assumed use once and sho
 ## Native journeys and verification
 
 Prescriptions sorted by urgency with search, category filters, quick delivery and detail history. Month calendar with delivery, reorder and run-out agenda. Settings for accounts, defaults, categories, local alerts and explicit sharing. Use system navigation, Dynamic Type and accessible status text. Exercise calculations, persistence, mappings, cloud errors and notification planning with synthetic records. Build and test the iOS app, inspect available simulator journeys and document external prerequisites. Council checks the plan, data and reliability layer, and complete native experience before handoff.
+
+## Decisions after the first review
+
+Use Firestore's memory cache only. Keep the last confirmed records and the pending operations together in an atomic, file-protected store per Firebase project and UID, excluded from backup. Use a separate on-device store. Apply the pending operations to the confirmed version for display. An error or cached empty result must never replace good data. Persist an operation before submitting it, keep its identity across retries and verify server results on reconnect. Never treat local snapshot echoes as server success. Failed operations have retry and discard controls. Detach listeners, guard callbacks with session identity, remove notifications and clear the account cache at sign-out. Block sign-out with unsent work until the user has resolved it. No persistent Firestore or downloaded image cache needs clearing.
+
+Create a document with integer packSize and startSupply, an empty photoUrls array if necessary, and no empty thresholds array. Use separate single-field edits for notes, categoryId, emailThresholds and reorderBufferDays. Name, pack size, daily use and initial amounts and date remain fixed in the cloud. Use the allowed categories fields and handle missing IDs as uncategorised. Avoid the overly broad combined-key rule tracked in #54. Use an atomic append with a stable event ID. Test identical deliveries and retries. A stale open website can still overwrite a simultaneous delivery until #51 lands.
+
+Write a deterministic object path and protected JPEG payload to durable storage before starting an upload. Set image/jpeg, strip metadata, limit to five images strictly below 5 MiB each and write only the SDK download URL to the web field. Recover in-progress uploads on restart. Validate bucket, owner and prescription before any download or cleanup. Retry cleanup without relying on listing Storage. Keep private URLs, credentials and images out of logs and exports. The native OAuth client, reversed URL scheme and matching bundle ID come from the local Firebase configuration.
+
+### Calendar examples
+
+Use Gregorian UTC components for stored web dates and the phone's local date for today. Subtract calendar day numbers with sign, including across both DST changes. Label the web email estimate separately in the app until #53 is addressed. All examples use synthetic records.
+
+| Situation | iPhone | Existing web or email behaviour |
+| --- | --- | --- |
+| Start 1 May, 10 tablets, one daily, checked 3 May | 7 after today, last day 10 May | Same |
+| Same pack starts 5 May, checked 3 May | 10 before start, last day 14 May | 7 left from counting backwards |
+| Start 1 May, 2 tablets, 10 due 8 May, checked 2 May | 0 left, last day 2 May | 10 left before arrival |
+| Same pack arrives 8 May, checked 8 May | 9 left, last day 17 May | 4 left from charging the gap |
+| Start 1 May, 3 tablets, use 0.1 per day | 30 full days, last day 30 May | Binary division can lose a day |
+| Start Sunday before a 23-hour Monday midnight, one per day | Two days charged through Monday | Web can count one day |
+| UTC midnight 1 May viewed in Los Angeles | Entered day stays 1 May | Browser can show 30 April |
+
+Resolve reminders using a prescription override, then account defaults, then [10]. Accept 1–10 distinct positive offsets for an override. Email processing is independent and can omit simultaneous records until #52 is resolved. Schedule generic local notifications ahead of time at the selected wall-clock time for reminder offsets, reorder and last covered days. Coalesce collisions, prioritise imminent dates and show scheduling limits. Refresh on foreground, local day or timezone change and edits. Do not rely on being awake at midnight. Test multiple prescriptions on the same day.

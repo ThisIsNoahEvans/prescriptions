@@ -1,0 +1,11 @@
+.build/
+.work/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+*.xcarchive
+*.ipa
+GoogleService-Info*.plist
+Config/Account.xcconfig
