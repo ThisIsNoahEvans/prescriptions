@@ -9,3 +9,4 @@ xcuserdata/
 *.ipa
 GoogleService-Info*.plist
 Config/Account.xcconfig
+Config/.firebase.*/
