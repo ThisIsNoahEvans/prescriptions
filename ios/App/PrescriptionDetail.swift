@@ -35,6 +35,7 @@ struct PrescriptionDetail: View {
                     }
 
                     Section("Prescription") {
+                        Text(record.name).font(.headline).textSelection(.enabled)
                         LabeledContent("Tablets per day", value: record.dailyDose.display)
                         LabeledContent("Pack size", value: "\(record.packSize)")
                         LabeledContent("Start date", value: record.startDate.full)

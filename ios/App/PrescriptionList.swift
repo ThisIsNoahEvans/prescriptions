@@ -282,7 +282,16 @@ private struct PrescriptionRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.record.name).font(.headline)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(item.record.name).font(.headline)
+                if !item.record.photos.isEmpty {
+                    Spacer(minLength: 0)
+                    Label("\(item.record.photos.count)", systemImage: "photo")
+                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize()
+                        .accessibilityLabel("\(item.record.photos.count) pack photos")
+                }
+            }
             if let category = item.category {
                 CategoryLabel(category: category).font(.caption).foregroundStyle(.secondary)
             }
@@ -296,6 +305,10 @@ private struct PrescriptionRow: View {
                     .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             } else {
                 Label("Check supply details", systemImage: "exclamationmark.triangle")
+            }
+            if !Input.tidy(item.record.notes).isEmpty {
+                Text(item.record.notes).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    .accessibilityLabel("Has notes")
             }
         }
         .padding(.vertical, 6)

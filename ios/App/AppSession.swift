@@ -26,22 +26,24 @@ final class AppSession {
 
     init() {
         #if DEBUG
-        let isolated = ProcessInfo.processInfo.arguments.contains("-isolated-ui-tests")
-        #else
-        let isolated = false
-        #endif
-        testing = isolated
-        root = isolated ? URL.temporaryDirectory.appendingPathComponent("PrescriptionUITests", isDirectory: true) :
-            URL.applicationSupportDirectory.appendingPathComponent("Prescriptions", isDirectory: true)
-        #if DEBUG
-        if isolated && ProcessInfo.processInfo.arguments.contains("-reset-library") {
-            try? FileManager.default.removeItem(at: root)
+        if ProcessInfo.processInfo.arguments.contains("-isolated-ui-tests") {
+            testing = true
+            root = URL.temporaryDirectory.appendingPathComponent("PrescriptionUITests", isDirectory: true)
+            if ProcessInfo.processInfo.arguments.contains("-reset-library") {
+                try? FileManager.default.removeItem(at: root)
+            }
+            accounts = nil
+            requestedDevice = !ProcessInfo.processInfo.arguments.contains("-show-welcome")
+            lockEnabled = false
+            locked = false
+            return
         }
         #endif
-        accounts = isolated ? nil : AccountService()
-        requestedDevice = isolated ? !ProcessInfo.processInfo.arguments.contains("-show-welcome") :
-            UserDefaults.standard.bool(forKey: "useLocalLibrary")
-        let lock = !isolated && UserDefaults.standard.bool(forKey: "protectPrescriptions")
+        testing = false
+        root = URL.applicationSupportDirectory.appendingPathComponent("Prescriptions", isDirectory: true)
+        accounts = AccountService()
+        requestedDevice = UserDefaults.standard.bool(forKey: "useLocalLibrary")
+        let lock = UserDefaults.standard.bool(forKey: "protectPrescriptions")
         lockEnabled = lock
         locked = lock
     }
