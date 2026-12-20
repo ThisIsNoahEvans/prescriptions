@@ -1,0 +1,4 @@
+// A clean checkout runs entirely on device until Scripts/configure.sh is used.
+GOOGLE_CALLBACK_SCHEME = uk.co.itsnoahevans.prescriptions.unconfigured
+ACCOUNT_CONFIG_INPUT = $(SRCROOT)/Config/Base.xcconfig
+#include? "Account.xcconfig"

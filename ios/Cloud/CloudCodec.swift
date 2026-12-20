@@ -1,0 +1,96 @@
+import Foundation
+import FirebaseFirestore
+
+/// The React client writes day fields as UTC timestamps, and createdAt as an instant.
+struct CloudCodec: Sendable {
+    let owner: String
+    let bucket: String
+
+    func photos(_ data: [String: Any], id: String) throws -> [PackPhoto] {
+        guard let raw = data["photoUrls"] else { return [] }
+        guard let urls = raw as? [String] else { throw TrackerError.invalidPhoto }
+        var seen = Set<String>()
+        return urls.enumerated().map { index, value in
+            guard let photo = try? PackPhoto.remote(value, bucket: bucket, owner: owner, prescription: id),
+                  seen.insert(photo.id).inserted else { return .unavailable(value, index: index) }
+            return photo
+        }
+    }
+
+    func prescription(id: String, data: [String: Any]) throws -> Prescription {
+        guard let name = data["name"] as? String, let packSize = integer(data["packSize"]),
+              let rawDose = number(data["dailyDose"]),
+              let dose = Decimal(string: rawDose.stringValue, locale: Locale(identifier: "en_US_POSIX")),
+              let start = data["startDate"] as? Timestamp, let amount = integer(data["startSupply"]),
+              let created = data["createdAt"] as? Timestamp,
+              let log = data["supplyLog"] as? [[String: Any]] else { throw TrackerError.invalidData }
+        let entries = try log.enumerated().map { index, item -> Delivery in
+            guard let date = item["date"] as? Timestamp, let quantity = integer(item["quantity"]) else {
+                throw TrackerError.invalidData
+            }
+            let eventID = item["eventId"] as? String ?? "legacy-\(index)"
+            return Delivery(id: eventID, date: Day(webDate: date.dateValue()), quantity: quantity)
+        }
+        let buffer = integer(data["reorderBufferDays"]).flatMap { Thresholds.range.contains($0) ? $0 : nil }
+        let record = Prescription(
+            id: id, name: name, packSize: packSize, dailyDose: dose, startDate: Day(webDate: start.dateValue()),
+            startSupply: amount, deliveries: entries, photos: try photos(data, id: id),
+            categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
+            thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10, createdAt: created.dateValue()
+        )
+        try record.validate()
+        return record
+    }
+
+    func category(id: String, data: [String: Any]) throws -> Category {
+        guard let name = data["name"] as? String, let color = data["color"] as? String,
+              let created = data["createdAt"] as? Timestamp else { throw TrackerError.invalidData }
+        let category = Category(id: id, name: name, color: color, createdAt: created.dateValue())
+        try category.validate()
+        return category
+    }
+
+    func offsets(_ value: Any?) -> [Int]? {
+        Thresholds.cleaned((value as? [Any])?.compactMap { integer($0) })
+    }
+
+    func delivery(_ delivery: Delivery) -> [String: Any] {
+        ["eventId": delivery.id, "date": Timestamp(date: delivery.date.webDate), "quantity": delivery.quantity]
+    }
+
+    func newPrescription(_ record: Prescription) throws -> [String: Any] {
+        try record.validate()
+        guard record.photos.isEmpty, record.deliveries.isEmpty else { throw TrackerError.invalidData }
+        var data: [String: Any] = [
+            "name": record.name, "packSize": record.packSize,
+            "dailyDose": NSDecimalNumber(decimal: record.dailyDose).doubleValue,
+            "startDate": Timestamp(date: record.startDate.webDate), "startSupply": record.startSupply,
+            "supplyLog": [[String: Any]](), "photoUrls": [String](),
+            "createdAt": Timestamp(date: record.createdAt), "reorderBufferDays": record.bufferDays
+        ]
+        if let id = record.categoryID { data["categoryId"] = id }
+        if !record.notes.isEmpty { data["notes"] = record.notes }
+        if let thresholds = record.thresholds { data["emailThresholds"] = thresholds }
+        return data
+    }
+
+    func edit(_ field: FieldEdit) -> [String: Any] {
+        switch field {
+        case .notes(_, let value): return ["notes": value.isEmpty ? FieldValue.delete() as Any : value]
+        case .category(_, let value): return ["categoryId": value.map { $0 as Any } ?? FieldValue.delete()]
+        case .thresholds(_, let value): return ["emailThresholds": value.map { $0 as Any } ?? FieldValue.delete()]
+        case .buffer(_, let value): return ["reorderBufferDays": value]
+        }
+    }
+
+    private func number(_ raw: Any?) -> NSNumber? {
+        guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite else { return nil }
+        return number
+    }
+
+    private func integer(_ raw: Any?) -> Int? {
+        guard let number = number(raw) else { return nil }
+        return Int(exactly: number.doubleValue)
+    }
+}

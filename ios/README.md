@@ -1,0 +1,45 @@
+# Prescriptions for iPhone
+
+To run the app on an iPhone simulator, open `Prescriptions.xcodeproj` in Xcode and choose the **Prescriptions** scheme. The app runs on iOS 18 and later. Xcode resolves the packages on first build, which can take a while. For a physical phone, select your development team in Signing & Capabilities. The build here used Xcode 27.3.
+
+You can try the app without a Firebase account. Choose **Use This iPhone Only** and add a fictional pack of 28 tablets with a daily amount of one. Set today as the start date and enter 28 as the starting supply. You should see 27 left after today. Log one more pack and check that the preview shows 55 before you save. When you close the app and open it again, both the delivery and the new total should still be there.
+
+The local library stays on the phone, outside backups. Removing the app deletes that library. Signing in switches to separate account records. To return to the local library, sign out and choose **Use This iPhone Only** again.
+
+## Connect an account
+
+Run the following from `ios/` with Node and the Firebase CLI installed. Sign in to the CLI with an account that can read the iOS registration in the repository’s default Firebase project.
+
+```sh
+Scripts/configure.sh --firebase
+```
+
+If you use several CLI accounts, set `FIREBASE_ACCOUNT` to the authorised email address for this command. You can also supply your own iOS configuration file for the same bundle identifier.
+
+```sh
+Scripts/configure.sh /absolute/path/to/GoogleService-Info.plist
+```
+
+The script checks for `uk.co.itsnoahevans.prescriptions` and prepares two ignored files in `Config/`. Keep the plist and `Account.xcconfig` out of Git. Rebuild to pick up the Google callback scheme. A configured build talks to the selected Firebase project, so signing in and saving changes there edits real records. Use a separate test project for account and deletion tests. The app expects email and Google sign-in, authenticator MFA, the named Firestore database `prescriptions` and the existing Storage layout and rules. Verify your email before opening an account library.
+
+## When the phone goes offline
+
+The app saves each delivery on the phone even when you have no signal. Once you’re back online, open **Settings → Sync** to see what’s reached your account. A prescription can appear on the website while its photos are still uploading.
+
+Editing the same note offline and on the website can leave two different copies. You can discard just the failed edit and keep a delivery you logged afterwards. You’ll see any changes that depended on the edit in the queue for review. If your session expires, sign back in to the same account to resume syncing.
+
+## Stock estimates and reminders
+
+The count includes today’s use. A future delivery appears in the calendar and only changes the balance when its date arrives. When a pack runs out on Monday and the next one arrives on Friday, the app starts counting the new pack from Friday. See [worked examples](PLAN.md#calendar-examples) for fractional amounts and dates around a clock change.
+
+**Settings → Reminders** schedules up to 60 upcoming dates on this phone. It combines reminders that fall on the same day and keeps medication names off the Lock Screen. Opening the app refreshes the schedule. Local notifications and account emails run independently. The website can still [overwrite a simultaneous delivery](https://github.com/ThisIsNoahEvans/prescriptions/issues/51), and account emails can [miss simultaneous reminders](https://github.com/ThisIsNoahEvans/prescriptions/issues/52) or [use a different estimate](https://github.com/ThisIsNoahEvans/prescriptions/issues/53).
+
+## Checks
+
+Run `swift test` in `ios/` to check the app’s core logic, including the stock estimates and what happens when a sync fails halfway through.
+
+To test against Firebase locally on Apple silicon, install Java 21 and the Firebase CLI, then run `Scripts/test-cloud.sh` from the same directory. It starts the Auth, Firestore and Storage emulators with this repository’s rules and uses a disposable account in `demo-prescriptions`. You don’t need the account plist to run these tests.
+
+Select an iPhone simulator in the **Prescriptions** scheme and choose **Product → Test**. The UI tests use a temporary library and skip cloud sign-in and notifications. [The device checklist](https://github.com/ThisIsNoahEvans/prescriptions/issues/59) covers the checks that need a signed build or a real phone. [Login options for App Store distribution](https://github.com/ThisIsNoahEvans/prescriptions/issues/60) still need a release decision.
+
+The Xcode project is checked in. After changing target membership, run `xcodegen generate` from this directory using XcodeGen 2.49.1 and commit the updated project with `project.yml`.

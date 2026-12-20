@@ -1,0 +1,160 @@
+import Foundation
+
+struct Supply: Equatable, Sendable {
+    let remaining: Decimal
+    let daysLeft: Int
+    let lastDay: Day
+    let orderDay: Day
+    let startsLater: Bool
+    let hasCoverage: Bool
+    let gap: Bool
+    let asOf: Day
+
+    var orderIn: Int { asOf.distance(to: orderDay) }
+    var exhausted: Bool { !hasCoverage || lastDay < asOf }
+    var needsOrder: Bool { orderIn <= 0 || exhausted }
+
+    var orderLabel: String {
+        if exhausted { return "Out of stock" }
+        switch orderIn {
+        case ..<0: return "Order overdue by \(-orderIn) \(orderIn == -1 ? "day" : "days")"
+        case 0: return "Order today"
+        case 1: return "Order tomorrow"
+        default: return "Order by \(orderDay.full)"
+        }
+    }
+}
+
+extension Prescription {
+    /// Calculate in segments between arrivals. A stock gap cannot consume a
+    /// later pack. The delivery day's use comes out after the delivery.
+    func supply(on today: Day) -> Supply? {
+        var tally = Balance(self)
+        for arrival in deliveries.filter({ $0.date <= today }).sorted(by: { $0.date < $1.date }) {
+            guard tally.receive(arrival) else { return nil }
+        }
+        return tally.estimate(on: today)
+    }
+
+    /// A future delivery never changes today's stock. To schedule notifications
+    /// while the app is closed, compute the balance as of each arrival in one pass.
+    func reminderForecast(from today: Day) -> [Supply] {
+        var moments = [Supply]()
+        var tally = Balance(self)
+        var date = today
+        for arrival in deliveries.sorted(by: { $0.date < $1.date }) {
+            if arrival.date > date {
+                if let estimate = tally.estimate(on: date) { moments.append(estimate) }
+                date = arrival.date
+            }
+            guard tally.receive(arrival) else { return moments }
+        }
+        if let estimate = tally.estimate(on: date) { moments.append(estimate) }
+        return moments
+    }
+
+    private struct Balance {
+        let record: Prescription
+        var stock: Decimal
+        var cursor: Day
+        var gap = false
+
+        init(_ record: Prescription) {
+            self.record = record
+            stock = Decimal(record.startSupply)
+            cursor = record.startDate
+        }
+
+        mutating func receive(_ arrival: Delivery) -> Bool {
+            guard arrival.quantity > 0, record.dailyDose > 0, !record.dailyDose.isNaN else { return false }
+            let elapsed = max(0, cursor.distance(to: arrival.date))
+            let consumed = Decimal(elapsed) * record.dailyDose
+            gap = gap || consumed > stock
+            stock = max(0, stock - consumed) + Decimal(arrival.quantity)
+            cursor = max(cursor, arrival.date)
+            return true
+        }
+
+        func estimate(on today: Day) -> Supply? {
+            let dose = record.dailyDose
+            guard dose > 0, !dose.isNaN, record.startSupply >= 0,
+                  Thresholds.range.contains(record.bufferDays) else { return nil }
+            var quotient = stock / dose
+            guard !quotient.isNaN, quotient >= 0, quotient <= 3_000_000 else { return nil }
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &quotient, 0, .down)
+            let fullDays = NSDecimalNumber(decimal: rounded).intValue
+            let elapsed = max(0, cursor.distance(to: today) + 1)
+            let last = cursor.adding(max(0, fullDays - 1))
+            guard let year = last.components.year, (1...9999).contains(year) else { return nil }
+            return Supply(
+                remaining: max(0, stock - Decimal(elapsed) * dose),
+                daysLeft: max(0, fullDays - elapsed),
+                lastDay: last, orderDay: last.adding(-record.bufferDays),
+                startsLater: today < record.startDate, hasCoverage: fullDays > 0, gap: gap, asOf: today
+            )
+        }
+    }
+}
+
+struct AgendaEvent: Identifiable, Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case delivery(Delivery), reorder, runOut
+        var title: String {
+            switch self {
+            case .delivery(let entry): return "Delivery · \(entry.quantity) tablets"
+            case .reorder: return "Reorder"
+            case .runOut: return "Last covered day"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .delivery: return "shippingbox.fill"
+            case .reorder: return "cart.fill"
+            case .runOut: return "calendar.badge.clock"
+            }
+        }
+    }
+
+    let date: Day
+    let prescriptionID: String
+    let kind: Kind
+    var usesFutureDelivery = false
+    var id: String {
+        switch kind {
+        case .delivery(let entry): return "\(prescriptionID):delivery:\(entry.id)"
+        case .reorder: return "\(prescriptionID):reorder:\(date.iso)"
+        case .runOut: return "\(prescriptionID):last:\(date.iso)"
+        }
+    }
+}
+
+extension Library {
+    func agenda(on today: Day) -> [AgendaEvent] {
+        prescriptions.flatMap { prescription -> [AgendaEvent] in
+            let id = prescription.id
+            var events = prescription.deliveries.map {
+                AgendaEvent(date: $0.date, prescriptionID: id, kind: .delivery($0))
+            }
+            let forecast = prescription.reminderForecast(from: today)
+            for (index, supply) in forecast.enumerated() {
+                let next = forecast.indices.contains(index + 1) ? forecast[index + 1].asOf : nil
+                func belongs(_ date: Day) -> Bool {
+                    if index > 0 && date < supply.asOf { return false }
+                    if let next, date >= next { return false }
+                    return true
+                }
+                if belongs(supply.orderDay) {
+                    events.append(.init(date: supply.orderDay, prescriptionID: id,
+                                        kind: .reorder, usesFutureDelivery: index > 0))
+                }
+                if supply.hasCoverage && belongs(supply.lastDay) {
+                    events.append(.init(date: supply.lastDay, prescriptionID: id,
+                                        kind: .runOut, usesFutureDelivery: index > 0))
+                }
+            }
+            return events
+        }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    }
+}
