@@ -140,6 +140,13 @@ func accountAndStorageRoundTrip() async throws {
         let docs = try await root.collection(collection).getDocuments(source: .server)
         #expect(docs.isEmpty)
     }
+    // A request can lose its session before the auth listener stops this
+    // backend. It must not turn an unsent operation into a permanent failure.
+    try auth.updateCurrentUser(nil, byForce: false, savingToDisk: false)
+    do {
+        _ = try await backend.commit(.defaults(before: [10], after: [3]), jpeg: nil)
+        Issue.record("A signed-out session committed a change")
+    } catch TransferError.offline { }
     try await user.delete()
     #expect(session.currentUser == nil)
 }

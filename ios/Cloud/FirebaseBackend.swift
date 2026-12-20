@@ -26,11 +26,14 @@ final class FirebaseBackend: AccountBackend {
         user = db.collection("users").document(uid)
     }
 
+    private var currentOwner: User? {
+        guard let owner = auth.currentUser, owner.uid == codec.owner, owner.isEmailVerified else { return nil }
+        return owner
+    }
+
     private func requireOwner() throws {
         try Task.checkCancellation()
-        guard let owner = auth.currentUser, owner.uid == codec.owner, owner.isEmailVerified else {
-            throw TrackerError.noAccount
-        }
+        guard currentOwner != nil else { throw TrackerError.noAccount }
     }
 
     func stop() {
@@ -98,9 +101,21 @@ final class FirebaseBackend: AccountBackend {
                 return change
             }
         } catch let error as TrackerError {
+            // Auth callbacks and failed requests can arrive in either order.
+            // Keep a revoked session's operation retryable for the next sign-in.
+            if error == .noAccount || currentOwner == nil { throw TransferError.offline }
             throw TransferError.rejected(error)
         } catch {
             let value = error as NSError
+            guard let owner = currentOwner else { throw TransferError.offline }
+            if (value.domain == FirestoreErrorDomain && [7, 16].contains(value.code)) ||
+                (value.domain == StorageErrorDomain && [StorageErrorCode.unauthenticated.rawValue,
+                                                        StorageErrorCode.unauthorized.rawValue].contains(value.code)) {
+                // Separate revoked credentials from a genuine rules rejection.
+                do { _ = try await owner.getIDToken(forcingRefresh: true) }
+                catch { throw TransferError.offline }
+                guard currentOwner != nil else { throw TransferError.offline }
+            }
             if value.domain == Self.validationDomain {
                 throw TransferError.rejected(TrackerError(value.localizedDescription))
             }
