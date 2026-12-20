@@ -57,6 +57,8 @@ struct Vault: Sendable {
             return journal
         } catch CocoaError.fileReadNoSuchFile {
             return Journal()
+        } catch CocoaError.fileReadNoPermission {
+            throw TrackerError("Unlock your iPhone to read your protected prescriptions.")
         } catch {
             throw TrackerError.invalidData
         }

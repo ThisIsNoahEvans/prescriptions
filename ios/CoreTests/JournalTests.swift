@@ -62,16 +62,16 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     try journal.enqueue([.attach(record.id, photo)], cloud: true)
     journal.pending[0].attempted = true
     journal.discardEdits()
-    #expect(journal.pending[0].change == .cleanup(record.id, [photo.id]))
+    #expect(journal.cleanups[0].change == .cleanup(record.id, [photo.id]))
     journal.discardEdits()
-    #expect(journal.pending.count == 1)
-    try journal.acknowledge(journal.pending[0].id, applied: journal.pending[0].change)
+    #expect(journal.pending.isEmpty && journal.cleanups.count == 1)
+    journal.cleanups.removeAll()
     try journal.confirmed.apply(.attach(record.id, photo))
     let remove = Change.remove(journal.visible.prescriptions[0])
     try journal.enqueue([remove], cloud: true)
     try journal.acknowledge(journal.pending[0].id, applied: remove)
     #expect(journal.confirmed.prescriptions.isEmpty)
-    #expect(journal.pending[0].change == .cleanup(record.id, [photo.id]))
+    #expect(journal.cleanups[0].change == .cleanup(record.id, [photo.id]))
 }
 
 @Test func devicePhotosArePrunedAfterCommitAndCorruptStoresFailClosed() throws {

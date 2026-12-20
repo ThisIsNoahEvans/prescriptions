@@ -22,7 +22,7 @@ protocol AccountBackend: AnyObject {
     func stop()
     func commit(_ change: Change, jpeg: Data?) async throws -> Change
     func photo(_ photo: PackPhoto, prescriptionID: String) async throws -> Data
-    func deleteAllData() async throws
+    func deleteAllData() async throws -> Int
 }
 
 /// One instance per signed-in session. A stale listener, retry or completion can
@@ -34,6 +34,7 @@ final class Tracker {
     private(set) var journal: Journal
     private(set) var library: Library
     private(set) var online = true
+    private(set) var unlocked = true
     private(set) var transferring = false
     private(set) var deletingAccount = false
     @ObservationIgnored private var revisions: [Feed: Int] = [:]
@@ -44,6 +45,10 @@ final class Tracker {
     private(set) var failedFeeds = Set<Feed>()
     private(set) var live = Set<Feed>()
     @ObservationIgnored private let backend: AccountBackend?
+    @ObservationIgnored private var cleanupTask: Task<Void, Never>?
+    @ObservationIgnored private var cleanupDelay = 30
+    @ObservationIgnored private var listenerRetry: Task<Void, Never>?
+    @ObservationIgnored private var listenerDelay = 5
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var deferred: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
@@ -68,7 +73,9 @@ final class Tracker {
     }
 
     func start() {
-        guard let backend, active, !deletingAccount else { return }
+        guard let backend, active, unlocked, !deletingAccount else { return }
+        listenerRetry?.cancel()
+        listenerRetry = nil
         backend.stop()
         generation = UUID()
         let token = generation
@@ -79,6 +86,44 @@ final class Tracker {
             self.receive(event)
         }
         flush()
+    }
+
+    // Complete file protection prevents writes while locked. Detach listeners
+    // and replay the durable journal after unlock.
+    func setUnlocked(_ available: Bool) {
+        guard active, unlocked != available else { return }
+        unlocked = available
+        if available {
+            storageError = nil
+            start()
+        } else {
+            suspendTransfers()
+        }
+    }
+
+    private func suspendTransfers() {
+        generation = UUID()
+        worker?.cancel()
+        transferring = false
+        deferred?.cancel()
+        listenerRetry?.cancel()
+        listenerRetry = nil
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        backend?.stop()
+        live.removeAll()
+    }
+
+    private func reconnectLater() {
+        guard listenerRetry == nil, online else { return }
+        let delay = listenerDelay
+        listenerDelay = min(300, delay * 2)
+        listenerRetry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self else { return }
+            self.listenerRetry = nil
+            if self.online, !self.failedFeeds.isEmpty { self.start() }
+        }
     }
 
     func setOnline(_ connected: Bool) {
@@ -102,6 +147,7 @@ final class Tracker {
         case .failed(let key):
             live.remove(key)
             failedFeeds.insert(key)
+            reconnectLater()
             return
         case .prescriptions(let items, let count):
             feed = .prescriptions
@@ -120,6 +166,7 @@ final class Tracker {
         live.insert(feed)
         failedFeeds.remove(feed)
         if live.count == Feed.allCases.count {
+            listenerDelay = 5
             next.lastSync = .now
             waiting = false
         }
@@ -130,7 +177,7 @@ final class Tracker {
     }
 
     private func persist(_ next: Journal, files: [String: Data] = [:]) throws {
-        guard active else { throw TrackerError.noAccount }
+        guard active, unlocked else { throw TrackerError.noAccount }
         try vault.save(next, adding: files)
         journal = next
         library = next.visible
@@ -147,6 +194,7 @@ final class Tracker {
 
     private func allowChanges() throws {
         guard active else { throw TrackerError.noAccount }
+        guard unlocked else { throw TrackerError("Unlock your iPhone before making changes.") }
         guard !deletingAccount else { throw TrackerError("Account deletion is in progress.") }
     }
 
@@ -169,7 +217,7 @@ final class Tracker {
     }
 
     func loadPhoto(_ photo: PackPhoto, prescriptionID: String) async throws -> Data {
-        guard active, library.prescription(prescriptionID)?.photos.contains(photo) == true else {
+        guard active, unlocked, !photo.unavailable, library.prescription(prescriptionID)?.photos.contains(photo) == true else {
             throw TrackerError.invalidPhoto
         }
         if photo.remoteURL == nil { return try vault.jpeg(photo.id) }
@@ -186,6 +234,11 @@ final class Tracker {
         try persist(next)
         storageError = nil
         waiting = false
+        if journal.cleanups.first?.failure != nil {
+            cleanupTask?.cancel()
+            cleanupTask = nil
+            cleanupDelay = 30
+        }
         start()
     }
 
@@ -199,12 +252,13 @@ final class Tracker {
     }
 
     private func flush() {
-        guard active, online, !deletingAccount, !transferring, let backend,
-              let first = journal.pending.first, issue == nil else { return }
+        guard active, unlocked, online, !deletingAccount, let backend else { return }
+        flushCleanups(using: backend)
+        guard !transferring, let first = journal.pending.first, issue == nil else { return }
         deferred?.cancel()
         transferring = true
         worker = Task { [weak self] in
-            guard let self, self.active, self.journal.pending.first?.id == first.id else { return }
+            guard let self, self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
             let revision = self.revisions[first.change.feed]
             do {
                 var next = self.journal
@@ -216,14 +270,14 @@ final class Tracker {
                     catch { throw TransferError.rejected(.invalidPhoto) }
                 }
                 let applied = try await backend.commit(first.change, jpeg: bytes)
-                guard self.active, !Task.isCancelled else { return }
+                guard self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
                 next = self.journal
                 try next.acknowledge(first.id, applied: applied,
                                      snapshotAdvanced: self.revisions[first.change.feed] != revision)
                 try self.persist(next)
                 self.waiting = false
                 self.transferring = false
-                self.flush()
+                if self.failedFeeds.isEmpty { self.flush() } else { self.start() }
             } catch {
                 guard self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
                 self.transferring = false
@@ -245,11 +299,37 @@ final class Tracker {
         }
     }
 
+    // A blocked object deletion must never delay stock updates or sign-out.
+    private func flushCleanups(using backend: AccountBackend) {
+        guard cleanupTask == nil, let item = journal.cleanups.first else { return }
+        cleanupTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            do {
+                _ = try await backend.commit(item.change, jpeg: nil)
+                guard let self, !Task.isCancelled, self.journal.cleanups.first?.id == item.id else { return }
+                var next = self.journal
+                next.cleanups.removeFirst()
+                try self.persist(next)
+                self.cleanupDelay = 30
+                self.cleanupTask = nil
+                self.flush()
+            } catch {
+                guard let self, !Task.isCancelled, self.journal.cleanups.first?.id == item.id else { return }
+                var next = self.journal
+                next.cleanups[0].failure = "An unlinked photo still needs to be deleted from storage."
+                do { try self.persist(next) } catch { self.storageError = TrackerError.storage.message }
+                let delay = self.cleanupDelay
+                self.cleanupDelay = min(delay * 2, 3600)
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                self.cleanupTask = nil
+                self.flush()
+            }
+        }
+    }
+
     func stop() {
         active = false
-        worker?.cancel()
-        deferred?.cancel()
-        backend?.stop()
+        suspendTransfers()
         library = Library()
         journal = Journal()
     }
@@ -258,21 +338,34 @@ final class Tracker {
         guard cloud, journal.pending.isEmpty, !transferring else {
             throw TrackerError("Sync or discard your pending changes before signing out.")
         }
-        try vault.erase()
+        suspendTransfers()
+        if journal.cleanups.isEmpty {
+            try vault.erase()
+        } else {
+            // Keep only the unlinked object paths, scoped to the same account.
+            try vault.save(Journal(cleanups: journal.cleanups))
+        }
         stop()
     }
 
-    func deleteAccountData() async throws {
+    @discardableResult
+    func deleteAccountData() async throws -> Int {
         try allowChanges()
         guard active, let backend, journal.pending.isEmpty, !transferring else {
             throw TrackerError("Finish syncing your changes before deleting your account.")
         }
         deletingAccount = true
-        generation = UUID()
-        backend.stop()
+        suspendTransfers()
         do {
-            try await backend.deleteAllData()
+            var skipped = try await backend.deleteAllData()
+            for item in journal.cleanups {
+                do { _ = try await backend.commit(item.change, jpeg: nil) }
+                catch {
+                    if case .cleanup(_, let names) = item.change { skipped += names.count }
+                }
+            }
             try persist(Journal())
+            return skipped
         } catch {
             resumeAfterDeletionFailure()
             throw error

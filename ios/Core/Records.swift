@@ -83,6 +83,12 @@ struct PackPhoto: Identifiable, Codable, Equatable, Sendable {
     static let byteLimit = 5 * 1024 * 1024
     var id = UUID().uuidString + ".jpg"
     var remoteURL: String?
+    // An unavailable reference can be round-tripped, never used as an object path.
+    var unavailable: Bool { !Input.safeID(id) }
+
+    static func unavailable(_ value: String, index: Int) -> PackPhoto {
+        PackPhoto(id: "unavailable/\(index)", remoteURL: value)
+    }
 
     /// Never follow a free-form URL from a document. Read and delete via authenticated Storage.
     static func remote(_ value: String, bucket: String, owner: String, prescription: String) throws -> PackPhoto {
@@ -134,7 +140,8 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
         }
         guard deliveries.allSatisfy({ (1...1_000_000).contains($0.quantity) }),
               Set(deliveries.map(\.id)).count == deliveries.count else { throw TrackerError.invalidData }
-        guard photos.count <= PackPhoto.limit, Set(photos.map(\.id)).count == photos.count else {
+        guard (photos.count <= PackPhoto.limit || photos.allSatisfy({ $0.remoteURL != nil })),
+              Set(photos.map(\.id)).count == photos.count else {
             throw TrackerError.tooManyPhotos
         }
     }

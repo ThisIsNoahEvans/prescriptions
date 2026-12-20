@@ -96,7 +96,22 @@ func accountAndStorageRoundTrip() async throws {
     _ = try await backend.commit(.cleanup(record.id, [saved.id]), jpeg: nil)
     _ = try await backend.commit(.cleanup(record.id, [saved.id]), jpeg: nil)
     _ = try await backend.commit(.attach(record.id, PackPhoto()), jpeg: bytes)
-    try await backend.deleteAllData()
+    let external = "https://example.invalid/unmanaged"
+    try await ref.updateData(["photoUrls": FieldValue.arrayUnion([external])])
+    let additional = try await backend.commit(.attach(record.id, PackPhoto()), jpeg: bytes)
+    guard case .attach(_, let additionalPhoto) = additional else { throw TrackerError.invalidPhoto }
+    _ = try await backend.commit(.detach(record.id, additionalPhoto), jpeg: nil)
+    _ = try await backend.commit(.cleanup(record.id, [additionalPhoto.id]), jpeg: nil)
+    let snapshots = try await ref.getDocument(source: .server)
+    let updated = try codec.prescription(id: record.id, data: #require(snapshots.data()))
+    #expect(updated.photos.count == 2)
+    #expect(updated.photos.last?.unavailable == true)
+    #expect(updated.photos.last?.remoteURL == external)
+    let another = Prescription(name: "Delete this", packSize: 20, dailyDose: 1, startDate: Day(), startSupply: 5)
+    _ = try await backend.commit(.create(another), jpeg: nil)
+    _ = try await backend.commit(.remove(another), jpeg: nil)
+    let skipped = try await backend.deleteAllData()
+    #expect(skipped == 1)
     for collection in ["settings", "prescriptions", "categories"] {
         let docs = try await root.collection(collection).getDocuments(source: .server)
         #expect(docs.isEmpty)

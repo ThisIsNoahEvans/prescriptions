@@ -51,8 +51,10 @@ enum Change: Codable, Equatable, Sendable {
 
     var cleanupAfterCommit: Change? {
         switch self {
-        case .detach(let id, let photo): .cleanup(id, [photo.id])
-        case .remove(let previous) where !previous.photos.isEmpty: .cleanup(previous.id, previous.photos.map(\.id))
+        case .detach(let id, let photo) where !photo.unavailable: .cleanup(id, [photo.id])
+        case .remove(let previous):
+            previous.photos.allSatisfy(\.unavailable) ? nil :
+                .cleanup(previous.id, previous.photos.filter { !$0.unavailable }.map(\.id))
         default: nil
         }
     }
@@ -64,11 +66,6 @@ enum Change: Codable, Equatable, Sendable {
         default: .prescriptions
         }
     }
-
-    var isCleanup: Bool {
-        if case .cleanup = self { return true }
-        return false
-    }
 }
 
 extension Prescription {
@@ -76,7 +73,8 @@ extension Prescription {
     // image can gain a download URL and Firestore truncates sub-microseconds.
     func matchesForDeletion(_ previous: Prescription) -> Bool {
         guard abs(createdAt.timeIntervalSince(previous.createdAt)) < 0.001,
-              photos.map(\.id) == previous.photos.map(\.id) else { return false }
+              photos.map(\.id) == previous.photos.map(\.id),
+              photos.filter(\.unavailable) == previous.photos.filter(\.unavailable) else { return false }
         var normalised = self
         normalised.createdAt = previous.createdAt
         normalised.photos = previous.photos
@@ -132,6 +130,7 @@ extension Library {
                 if let i = record.photos.firstIndex(where: { $0.id == photo.id }) {
                     if photo.remoteURL != nil { record.photos[i] = photo }
                 } else {
+                    guard record.photos.count < PackPhoto.limit else { throw TrackerError.tooManyPhotos }
                     record.photos.append(photo)
                 }
             case .detach(_, let photo): record.photos.removeAll { $0.id == photo.id }
@@ -153,6 +152,7 @@ struct Pending: Identifiable, Equatable, Codable, Sendable {
 struct Journal: Codable, Equatable, Sendable {
     var confirmed = Library()
     var pending: [Pending] = []
+    var cleanups: [Pending] = []
     var reminders = ReminderSettings()
     var lastSync: Date?
     var hasPrescriptionsSnapshot = false
@@ -193,7 +193,7 @@ struct Journal: Codable, Equatable, Sendable {
         }
         pending.removeFirst()
         if let cleanup = applied.cleanupAfterCommit {
-            pending.insert(Pending(change: cleanup), at: 0)
+            cleanups.append(Pending(change: cleanup))
         }
         lastSync = .now
     }
@@ -201,14 +201,14 @@ struct Journal: Codable, Equatable, Sendable {
     mutating func discardEdits() {
         // Storage and Firestore aren't one transaction. Only delete abandoned
         // uploads after the remote has confirmed that their paths are unlinked.
-        pending = pending.compactMap { item in
-            if item.change.isCleanup { return item }
+        cleanups += pending.compactMap { item in
             guard item.attempted else { return nil }
             if case .attach(let id, let photo) = item.change {
                 return Pending(change: .cleanup(id, [photo.id]))
             }
             return item.change.cleanupAfterCommit.map { Pending(change: $0) }
         }
+        pending.removeAll()
     }
 
     var neededFiles: Set<String> {

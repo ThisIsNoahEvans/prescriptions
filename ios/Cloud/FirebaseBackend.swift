@@ -101,13 +101,23 @@ final class FirebaseBackend: AccountBackend {
             if value.domain == Self.validationDomain {
                 throw TransferError.rejected(TrackerError(value.localizedDescription))
             }
-            if value.domain == NSURLErrorDomain ||
-                (value.domain == FirestoreErrorDomain && [4, 10, 14].contains(value.code)) ||
-                (value.domain == StorageErrorDomain && value.code == StorageErrorCode.retryLimitExceeded.rawValue) {
+            if Self.isTransient(value) {
                 throw TransferError.offline
             }
             throw TransferError.rejected(TrackerError("The server couldn’t save this change. Check your account and try again."))
         }
+    }
+
+    nonisolated static func isTransient(_ error: NSError) -> Bool {
+        if error.domain == NSURLErrorDomain { return true }
+        if error.domain == FirestoreErrorDomain { return [4, 10, 14].contains(error.code) }
+        guard error.domain == StorageErrorDomain else { return false }
+        let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        if error.code == StorageErrorCode.retryLimitExceeded.rawValue ||
+            underlying?.domain == NSURLErrorDomain ||
+            error.userInfo["ResponseErrorDomain"] as? String == NSURLErrorDomain { return true }
+        let status = error.userInfo["ResponseErrorCode"] as? Int ?? underlying?.code ?? 0
+        return [408, 429].contains(status) || (500...599).contains(status)
     }
 
     private static let validationDomain = "Prescriptions.Change"
@@ -265,7 +275,9 @@ final class FirebaseBackend: AccountBackend {
             error.code == StorageErrorCode.objectNotFound.rawValue { return }
     }
 
-    func deleteAllData() async throws {
+    @discardableResult
+    func deleteAllData() async throws -> Int {
+        var skipped = 0
         try requireOwner()
         // List from the server, including records that an older schema cannot decode.
         // Keep the documents until every linked object has been removed for a safe retry.
@@ -273,12 +285,23 @@ final class FirebaseBackend: AccountBackend {
         let groups = try await categories.getDocuments(source: .server)
         let preferences = try await user.collection("settings").getDocuments(source: .server)
         for document in records.documents {
-            let photos = try codec.photos(document.data(), id: document.documentID)
-            for photo in photos { try await deletePhoto(document.documentID, photo.id) }
+            let raw = document.data()["photoUrls"]
+            let entries = (raw as? [Any]) ?? (raw == nil ? [] : [raw as Any])
+            var deleted = Set<String>()
+            for entry in entries {
+                guard let value = entry as? String,
+                      let photo = try? PackPhoto.remote(value, bucket: codec.bucket, owner: codec.owner,
+                                                       prescription: document.documentID) else {
+                    skipped += 1
+                    continue
+                }
+                if deleted.insert(photo.id).inserted { try await deletePhoto(document.documentID, photo.id) }
+            }
             let ref = document.reference
             try await transaction { tx in
                 let current = try tx.getDocument(ref).data()
-                guard current?["photoUrls"] as? [String] == document.data()["photoUrls"] as? [String] else {
+                guard let current else { return }
+                guard NSDictionary(dictionary: current).isEqual(to: document.data()) else {
                     throw TrackerError.conflict
                 }
                 tx.deleteDocument(ref)
@@ -294,5 +317,6 @@ final class FirebaseBackend: AccountBackend {
                 throw TrackerError.conflict
             }
         }
+        return skipped
     }
 }

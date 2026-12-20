@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import FirebaseFirestore
+import FirebaseStorage
 
 private let codec = CloudCodec(owner: "demo", bucket: "example.test")
 
@@ -37,7 +38,26 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     }
     payload["startSupply"] = 1
     payload["photoUrls"] = ["https://example.com/image.jpg"]
-    #expect(throws: TrackerError.invalidPhoto) { try codec.prescription(id: "id", data: payload) }
+    let restored = try codec.prescription(id: "id", data: payload)
+    #expect(restored.photos.first?.unavailable == true)
+    #expect(restored.photos.first?.remoteURL == "https://example.com/image.jpg")
+    #expect(Change.remove(restored).cleanupAfterCommit == nil)
+    payload["photoUrls"] = Array(repeating: "unexpected", count: 6)
+    let overflow = try codec.prescription(id: "id", data: payload)
+    #expect(overflow.photos.count == 6)
     #expect(codec.edit(.category(from: "id", to: nil))["categoryId"] is FieldValue)
     #expect(codec.edit(.thresholds(from: nil, to: [10])).keys.sorted() == ["emailThresholds"])
+}
+
+@Test func storageRecognisesWrappedDisconnectsAndServerFailures() {
+    let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+    func storage(_ info: [String: Any]) -> NSError {
+        NSError(domain: StorageErrorDomain, code: StorageErrorCode.unknown.rawValue, userInfo: info)
+    }
+    #expect(FirebaseBackend.isTransient(storage([NSUnderlyingErrorKey: offline])))
+    #expect(FirebaseBackend.isTransient(storage(["ResponseErrorDomain": NSURLErrorDomain])))
+    for code in [408, 429, 500, 503] {
+        #expect(FirebaseBackend.isTransient(storage(["ResponseErrorCode": code])))
+    }
+    #expect(!FirebaseBackend.isTransient(storage(["ResponseErrorCode": 403])))
 }

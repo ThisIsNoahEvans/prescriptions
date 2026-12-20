@@ -6,6 +6,7 @@ import Testing
 private final class FakeBackend: AccountBackend {
     var receive: (@MainActor (RemoteEvent) -> Void)?
     var failure: TransferError?
+    var failCleanup = false
     var commits = [Change]()
     var suspended: CheckedContinuation<Void, Never>?
     var pause = false
@@ -14,14 +15,16 @@ private final class FakeBackend: AccountBackend {
     func stop() { receive = nil }
     func commit(_ change: Change, jpeg: Data?) async throws -> Change {
         commits.append(change)
+        if case .cleanup = change, failCleanup { throw TransferError.rejected(.invalidPhoto) }
         if pause { await withCheckedContinuation { suspended = $0 } }
         if let failure { throw failure }
         return change
     }
     func photo(_ photo: PackPhoto, prescriptionID: String) async throws -> Data { Data() }
-    func deleteAllData() async throws {
+    func deleteAllData() async throws -> Int {
         if pause { await withCheckedContinuation { suspended = $0 } }
         if let failure { throw failure }
+        return 0
     }
 }
 
@@ -176,7 +179,7 @@ private func until(_ condition: () -> Bool) async throws {
     #expect(throws: TrackerError.self) { try tracker.add(example(), images: []) }
     #expect(throws: TrackerError.self) { try tracker.retry() }
     backend.suspended?.resume()
-    try await deletion.value
+    _ = try await deletion.value
     #expect(tracker.deletingAccount && tracker.pendingCount == 0)
     #expect(throws: TrackerError.self) { try tracker.saveReminders(ReminderSettings()) }
     tracker.resumeAfterDeletionFailure()
@@ -190,4 +193,57 @@ private func until(_ condition: () -> Bool) async throws {
     var library = Library(prescriptions: [updated])
     #expect(throws: TrackerError.conflict) { try library.apply(.remove(original), checkConflict: true) }
     #expect(library.prescriptions == [updated])
+}
+
+@MainActor
+@Test func failedPhotoCleanupNeverBlocksDeliveryOrSignOut() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    backend.failCleanup = true
+    let workspace = Workspace.account(project: "demo", uid: "a")
+    let tracker = try Tracker(root: root, workspace: workspace, backend: backend)
+    tracker.start()
+    var record = example()
+    let photo = PackPhoto(remoteURL: "synthetic")
+    record.photos = [photo]
+    backend.receive?(.prescriptions([record], invalid: 0))
+    try tracker.save([.detach(record.id, photo)])
+    try await until { tracker.journal.cleanups.first?.failure != nil }
+    try tracker.save([.deliver(record.id, Delivery(date: record.startDate, quantity: 4))])
+    try await until { tracker.pendingCount == 0 }
+    #expect(tracker.library.prescriptions.first?.deliveries.count == 1)
+    try tracker.clearAccountCache()
+    let residual = try tracker.vault.read()
+    #expect(residual.confirmed == Library() && residual.cleanups.count == 1)
+    backend.failCleanup = false
+    let restored = try Tracker(root: root, workspace: workspace, backend: backend)
+    restored.start()
+    try await until { restored.journal.cleanups.isEmpty }
+    try restored.clearAccountCache()
+    #expect(try restored.vault.read() == Journal())
+}
+
+@MainActor
+@Test func deviceLockPausesWritesAndReplaysOnUnlock() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    backend.pause = true
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    let record = example()
+    try tracker.add(record, images: [])
+    try await until { backend.suspended != nil }
+    let listener = try #require(backend.receive)
+    tracker.setUnlocked(false)
+    backend.suspended?.resume()
+    listener(.prescriptions([example()], invalid: 0))
+    #expect(tracker.pendingCount == 1)
+    #expect(throws: TrackerError.self) { try tracker.add(example(), images: []) }
+    backend.pause = false
+    tracker.setUnlocked(true)
+    try await until { tracker.pendingCount == 0 }
+    #expect(tracker.library.prescriptions == [record])
+    #expect(tracker.storageError == nil)
 }

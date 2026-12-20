@@ -8,8 +8,13 @@ struct CloudCodec: Sendable {
 
     func photos(_ data: [String: Any], id: String) throws -> [PackPhoto] {
         guard let raw = data["photoUrls"] else { return [] }
-        guard let urls = raw as? [String], urls.count <= PackPhoto.limit else { throw TrackerError.invalidPhoto }
-        return try urls.map { try .remote($0, bucket: bucket, owner: owner, prescription: id) }
+        guard let urls = raw as? [String] else { throw TrackerError.invalidPhoto }
+        var seen = Set<String>()
+        return urls.enumerated().map { index, value in
+            guard let photo = try? PackPhoto.remote(value, bucket: bucket, owner: owner, prescription: id),
+                  seen.insert(photo.id).inserted else { return .unavailable(value, index: index) }
+            return photo
+        }
     }
 
     func prescription(id: String, data: [String: Any]) throws -> Prescription {
