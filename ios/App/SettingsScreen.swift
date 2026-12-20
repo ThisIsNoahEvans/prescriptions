@@ -39,6 +39,9 @@ struct SettingsScreen: View {
                 }
 
                 Section {
+                    NavigationLink { CategoriesScreen() } label: {
+                        Label("Categories", systemImage: "tag")
+                    }
                     NavigationLink { AlertSettings() } label: {
                         Label("Reminders", systemImage: "bell.badge")
                     }
@@ -89,6 +92,7 @@ struct AlertSettings: View {
     @Environment(\.openURL) private var openURL
     @State private var error: String?
     @State private var requesting = false
+    @State private var editDefaults = false
 
     var body: some View {
         let alerts = session.alerts
@@ -121,6 +125,8 @@ struct AlertSettings: View {
             Section {
                 LabeledContent("Days before last covered day",
                                value: tracker.library.defaults.map(String.init).joined(separator: ", "))
+                Button("Edit Reminder Days") { editDefaults = true }
+                    .sheet(isPresented: $editDefaults) { ReminderDaysEditor(current: tracker.library.defaults) }
             } header: {
                 Text(tracker.cloud ? "Email and local reminders" : "Default reminders")
             } footer: {

@@ -1,0 +1,158 @@
+import SwiftUI
+
+struct PrescriptionEditor: View {
+    @Environment(Tracker.self) private var tracker
+    @Environment(AppSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    private let initial: PrescriptionDraft
+    @State private var draft: PrescriptionDraft
+    @State private var reminderInput = ""
+    @State private var error: String?
+    @State private var confirmDiscard = false
+    @State private var saved = false
+
+    init(record: Prescription? = nil, today: Day, defaults: [Int]) {
+        let initial = PrescriptionDraft(original: record, today: today, defaults: defaults)
+        self.initial = initial
+        _draft = State(initialValue: initial)
+    }
+
+    private var changed: Bool { draft != initial || !reminderInput.isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let original = draft.original {
+                    Section {
+                        Text(original.name).font(.headline)
+                        LabeledContent("Tablets per day", value: original.dailyDose.display)
+                        LabeledContent("Pack size", value: "\(original.packSize)")
+                    } footer: {
+                        Text("The name, pack, daily amount and starting supply are fixed to preserve the delivery history.")
+                    }
+                } else {
+                    Section {
+                        TextField("Medication name", text: $draft.name)
+                            .textInputAutocapitalization(.words).autocorrectionDisabled()
+                            .accessibilityIdentifier("prescription.name")
+                        NumberRow(title: "Tablets per pack", hint: "28", value: $draft.pack, identifier: "prescription.pack")
+                        NumberRow(title: "Tablets per day", hint: "1 or 0.5", value: $draft.daily,
+                                  identifier: "prescription.daily", decimal: true)
+                    } header: {
+                        Text("Medication")
+                    }
+                    Section {
+                        DayPicker(title: "Start date", selection: $draft.start)
+                        NumberRow(title: "Starting tablets", hint: "0", value: $draft.amount, identifier: "prescription.amount")
+                        if let pack = Input.whole(draft.pack), pack > 0, draft.amount != draft.pack {
+                            Button("Use One Pack (\(pack))") { draft.amount = String(pack) }
+                        }
+                    } footer: {
+                        Text("Count the tablets you had before the first day’s use. You can start with zero.")
+                    }
+                    if let record = try? draft.validated(), let supply = record.supply(on: session.today) {
+                        Section("Estimated stock") {
+                            if supply.hasCoverage {
+                                LabeledContent("Last covered day", value: supply.lastDay.full)
+                                LabeledContent("Reorder by", value: supply.orderDay.full)
+                            } else { Text("Starting supply covers less than one day.") }
+                        }
+                    }
+                }
+                Section {
+                    CategoryChooser(category: $draft.category)
+                    TextField("Notes (optional)", text: $draft.notes, axis: .vertical)
+                        .lineLimit(3...10)
+                        .accessibilityIdentifier("prescription.notes")
+                }
+                Section {
+                    NumberRow(title: "Days to reorder", hint: "10", value: $draft.buffer, identifier: "prescription.buffer")
+                } footer: {
+                    Text("Allow this many days for your order to arrive before your supply runs out.")
+                }
+                Section {
+                    Toggle("Use default reminder days", isOn: $draft.inherit)
+                    if draft.inherit {
+                        Text(tracker.library.defaults.map { dayCount($0) }.joined(separator: ", ") + " before the last covered day")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    Text(tracker.cloud ? "These days apply to email and local reminders." :
+                         "Turn on notifications in Settings to receive reminders.")
+                }
+                if !draft.inherit { OffsetFields(days: $draft.thresholds, text: $reminderInput) }
+            }
+            .formKeyboard()
+            .navigationTitle(draft.original == nil ? "New Prescription" : "Edit Prescription")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if changed { confirmDiscard = true } else { dismiss() }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .disabled(saved || Input.tidy(draft.name).isEmpty || (draft.original != nil && !changed))
+                        .accessibilityIdentifier("prescription.save")
+                }
+            }
+            .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .notice($error, title: "Check the prescription")
+        }
+        .interactiveDismissDisabled(changed)
+    }
+
+    private func save() {
+        guard !saved else { return }
+        do {
+            var form = draft
+            if !form.inherit { form.thresholds = try OffsetFields.includingInput(form.thresholds, reminderInput) }
+            if let id = form.category, id != initial.category, tracker.library.category(id) == nil {
+                throw TrackerError("The selected category is no longer available. Choose another category.")
+            }
+            if form.original == nil {
+                try tracker.add(form.validated(), images: [])
+            } else {
+                try tracker.save(form.changes())
+            }
+            saved = true
+            dismiss()
+        } catch { self.error = friendlyError(error) }
+    }
+}
+
+struct NumberRow: View {
+    let title: String
+    let hint: String
+    @Binding var value: String
+    let identifier: String
+    var decimal = false
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField(hint, text: $value)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(identifier)
+                .keyboardType(decimal ? .decimalPad : .numberPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(minWidth: 78, minHeight: 34)
+        }
+    }
+}
+
+struct DayPicker: View {
+    let title: String
+    @Binding var selection: Day
+
+    var body: some View {
+        DatePicker(title, selection: Binding(
+            get: { selection.localDate() },
+            set: { selection = Day(local: $0) }
+        ), displayedComponents: .date)
+    }
+}

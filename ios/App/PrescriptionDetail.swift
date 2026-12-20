@@ -7,6 +7,8 @@ struct PrescriptionDetail: View {
     let id: String
     @State private var confirmDelete: Prescription?
     @State private var error: String?
+    @State private var editing = false
+    @State private var delivering = false
 
     var body: some View {
         Group {
@@ -26,6 +28,8 @@ struct PrescriptionDetail: View {
                             Label("Couldn’t estimate an end date. Check the pack and daily amount.",
                                   systemImage: "exclamationmark.triangle")
                         }
+                        Button("Log Delivery", systemImage: "shippingbox.fill") { delivering = true }
+                            .accessibilityIdentifier("delivery.add")
                     } footer: {
                         Text("Estimated from your daily amount. Check the pack for the actual number left.")
                     }
@@ -63,6 +67,15 @@ struct PrescriptionDetail: View {
                 }
                 .navigationTitle(record.name)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Edit") { editing = true }.accessibilityIdentifier("prescription.edit")
+                    }
+                }
+                .sheet(isPresented: $editing) {
+                    PrescriptionEditor(record: record, today: session.today, defaults: tracker.library.defaults)
+                }
+                .sheet(isPresented: $delivering) { DeliveryEditor(record: record, today: session.today) }
             } else {
                 ContentUnavailableView("Prescription unavailable", systemImage: "pills",
                                        description: Text("It may have been removed on another device."))

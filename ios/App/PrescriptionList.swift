@@ -59,6 +59,8 @@ struct PrescriptionList: View {
     @State private var filter = Filter.all
     @State private var dueOnly = false
     @State private var showingSync = false
+    @State private var adding = false
+    @State private var delivery: Prescription?
 
     private var items: [StockRow] {
         let library = tracker.library
@@ -110,6 +112,8 @@ struct PrescriptionList: View {
                             Label("No prescriptions yet", systemImage: "pills")
                         } description: {
                             Text("Add a pack to estimate your next order date.")
+                        } actions: {
+                            Button("Add Prescription") { adding = true }.buttonStyle(.borderedProminent)
                         }
                     }
                     .listRowBackground(Color.clear)
@@ -130,6 +134,14 @@ struct PrescriptionList: View {
                         Section {
                             ForEach(filtered) { row in
                                 NavigationLink(value: row.id) { PrescriptionRow(item: row) }
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                        Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
+                                            .tint(.accentColor)
+                                    }
+                                    .contextMenu {
+                                        Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
+                                    }
+                                    .accessibilityAction(named: "Log Delivery") { delivery = row.record }
                             }
                         } header: {
                             Text(listTitle(filtered.count))
@@ -144,7 +156,15 @@ struct PrescriptionList: View {
             .navigationDestination(for: String.self) { PrescriptionDetail(id: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { orderMenu }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Add Prescription", systemImage: "plus") { adding = true }
+                        .accessibilityIdentifier("prescription.add")
+                }
             }
+            .sheet(isPresented: $adding) {
+                PrescriptionEditor(today: session.today, defaults: tracker.library.defaults)
+            }
+            .sheet(item: $delivery) { record in DeliveryEditor(record: record, today: session.today) }
             .sheet(isPresented: $showingSync) {
                 NavigationStack { SyncScreen().toolbar { Button("Done") { showingSync = false } } }
             }
