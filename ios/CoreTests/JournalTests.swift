@@ -50,6 +50,7 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     try first.erase()
     #expect(try first.read() == Journal())
     #expect(try local.read().confirmed.prescriptions == [record])
+    #expect(Workspace.account(project: "demo", uid: String(repeating: "x", count: 128)).folder.count < 255)
     #expect(Workspace.account(project: "a", uid: "bc").folder != Workspace.account(project: "ab", uid: "c").folder)
 }
 

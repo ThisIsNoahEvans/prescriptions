@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum Workspace: Hashable, Sendable {
     case device
@@ -11,10 +12,11 @@ enum Workspace: Hashable, Sendable {
 
     var folder: String {
         switch self {
-        case .device: "on-device"
+        case .device: return "on-device"
         case .account(let project, let uid):
-            // Length prefix prevents ambiguous boundaries and hex keeps path components safe.
-            "account-" + Data("\(project.utf8.count):\(project)\(uid)".utf8).map { String(format: "%02x", $0) }.joined()
+            // Fixed length even for long UIDs. Keep account identifiers out of filenames.
+            let key = Data("\(project.utf8.count):\(project)\(uid)".utf8)
+            return "account-" + SHA256.hash(data: key).map { String(format: "%02x", $0) }.joined()
         }
     }
 }
