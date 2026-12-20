@@ -238,36 +238,42 @@ function App() {
               />
             )}
 
-            {/* Desktop Layout: Prescriptions on left, Calendar on right (sticky) */}
-            <div className="hidden lg:grid lg:grid-cols-[1.5fr_1fr] xl:grid-cols-[2fr_1fr] lg:gap-8 xl:gap-12 lg:items-start">
-              <div className="space-y-6">
-                <div>
-                  <PrescriptionList
-                    userId={user.uid}
-                    prescriptions={prescriptions}
-                    isLoading={isLoadingPrescriptions}
-                    onLogDelivery={handleLogDelivery}
-                    onViewLogs={handleViewLogs}
-                    onDelete={handleDeletePrescription}
-                  />
-                </div>
+            {/* Desktop Layout: Tab-based for full width */}
+            <div className="hidden lg:block">
+              {/* Tab selector */}
+              <div className="flex gap-2 mb-6 border-b border-gray-200 dark:border-gray-700">
+                <button
+                  onClick={() => setActiveView('prescriptions')}
+                  className={`px-6 py-3 font-semibold text-base transition-colors border-b-2 ${
+                    activeView === 'prescriptions'
+                      ? 'text-blue-600 dark:text-blue-400 border-blue-600 dark:border-blue-400'
+                      : 'text-gray-600 dark:text-gray-400 border-transparent hover:text-gray-900 dark:hover:text-gray-200'
+                  }`}
+                >
+                  Prescriptions
+                </button>
+                {prescriptions.length > 0 && (
+                  <button
+                    onClick={() => setActiveView('calendar')}
+                    className={`px-6 py-3 font-semibold text-base transition-colors border-b-2 ${
+                      activeView === 'calendar'
+                        ? 'text-blue-600 dark:text-blue-400 border-blue-600 dark:border-blue-400'
+                        : 'text-gray-600 dark:text-gray-400 border-transparent hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    Calendar
+                  </button>
+                )}
               </div>
 
-              {prescriptions.length > 0 && (
-                <div className="sticky top-4">
-                  <CalendarView prescriptions={prescriptions} />
-                </div>
-              )}
-            </div>
-
-            {/* Mobile Layout: Tab bar at bottom to switch views */}
-            <div className="lg:hidden pb-20">
-              {activeView === 'prescriptions' && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4 sm:mb-6">
-                      My Medications
-                    </h2>
+              {/* Tab content with fade transition */}
+              <div className="relative min-h-[400px]">
+                <div
+                  className={`transition-opacity duration-300 ease-in-out ${
+                    activeView === 'prescriptions' ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="space-y-6">
                     <PrescriptionList
                       userId={user.uid}
                       prescriptions={prescriptions}
@@ -277,14 +283,55 @@ function App() {
                       onDelete={handleDeletePrescription}
                     />
                   </div>
-                </div>
-              )}
+                </div>  
 
-              {activeView === 'calendar' && prescriptions.length > 0 && (
-                <div>
-                  <CalendarView prescriptions={prescriptions} />
+                {prescriptions.length > 0 && (
+                  <div
+                    className={`transition-opacity duration-300 ease-in-out ${
+                      activeView === 'calendar' ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'
+                    }`}
+                  >
+                    <CalendarView prescriptions={prescriptions} />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Mobile Layout: Tab bar at bottom to switch views */}
+            <div className="lg:hidden pb-20">
+              <div className="relative min-h-[400px]">
+                <div
+                  className={`transition-opacity duration-300 ease-in-out ${
+                    activeView === 'prescriptions' ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="space-y-6">
+                    <div>
+                      <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4 sm:mb-6">
+                        My Medications
+                      </h2>
+                      <PrescriptionList
+                        userId={user.uid}
+                        prescriptions={prescriptions}
+                        isLoading={isLoadingPrescriptions}
+                        onLogDelivery={handleLogDelivery}
+                        onViewLogs={handleViewLogs}
+                        onDelete={handleDeletePrescription}
+                      />
+                    </div>
+                  </div>
                 </div>
-              )}
+
+                {prescriptions.length > 0 && (
+                  <div
+                    className={`transition-opacity duration-300 ease-in-out ${
+                      activeView === 'calendar' ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'
+                    }`}
+                  >
+                    <CalendarView prescriptions={prescriptions} />
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Mobile Tab Bar - rendered via portal to avoid transform issues */}
