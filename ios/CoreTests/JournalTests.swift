@@ -67,7 +67,7 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     #expect(journal.pending.count == 1)
     try journal.acknowledge(journal.pending[0].id, applied: journal.pending[0].change)
     try journal.confirmed.apply(.attach(record.id, photo))
-    let remove = Change.remove(record.id, [photo])
+    let remove = Change.remove(journal.visible.prescriptions[0])
     try journal.enqueue([remove], cloud: true)
     try journal.acknowledge(journal.pending[0].id, applied: remove)
     #expect(journal.confirmed.prescriptions.isEmpty)

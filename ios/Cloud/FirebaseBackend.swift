@@ -168,11 +168,11 @@ final class FirebaseBackend: AccountBackend {
                     payload["createdAt"] = Timestamp(date: after.createdAt)
                     tx.setData(payload, forDocument: ref)
                 }
-            case .remove(let id, let photos):
-                let ref = prescriptions.document(id)
+            case .remove(let previous):
+                let ref = prescriptions.document(previous.id)
                 guard let data = try tx.getDocument(ref).data() else { return }
-                let names = try codec.photos(data, id: id).map(\.id)
-                guard Set(names) == Set(photos.map(\.id)) else { throw TrackerError.conflict }
+                let current = try codec.prescription(id: previous.id, data: data)
+                guard current.matchesForDeletion(previous) else { throw TrackerError.conflict }
                 tx.deleteDocument(ref)
             case .deliver(let id, _), .edit(let id, _), .attach(let id, _), .detach(let id, _):
                 let ref = prescriptions.document(id)

@@ -19,7 +19,10 @@ private final class FakeBackend: AccountBackend {
         return change
     }
     func photo(_ photo: PackPhoto, prescriptionID: String) async throws -> Data { Data() }
-    func deleteAllData() async throws { if let failure { throw failure } }
+    func deleteAllData() async throws {
+        if pause { await withCheckedContinuation { suspended = $0 } }
+        if let failure { throw failure }
+    }
 }
 
 @MainActor
@@ -110,4 +113,81 @@ private func until(_ condition: () -> Bool) async throws {
     tracker.setOnline(true)
     try await until { tracker.pendingCount == 0 }
     #expect(tracker.library.prescriptions[0].deliveries.count == 1)
+}
+
+@MainActor
+@Test func newerSnapshotsWinOverDelayedAcknowledgements() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    let record = example()
+    backend.receive?(.prescriptions([record], invalid: 0))
+    backend.pause = true
+    try tracker.save([.edit(record.id, .notes(from: "", to: "mine"))])
+    try await until { backend.suspended != nil }
+    var updated = record
+    updated.notes = "later"
+    backend.receive?(.prescriptions([updated], invalid: 0))
+    backend.suspended?.resume()
+    backend.suspended = nil
+    try await until { tracker.pendingCount == 0 }
+    #expect(tracker.library.prescriptions == [updated])
+    try tracker.add(example(), images: [])
+    try await until { backend.suspended != nil }
+    backend.receive?(.prescriptions([], invalid: 0))
+    backend.suspended?.resume()
+    try await until { tracker.pendingCount == 0 }
+    #expect(tracker.library.prescriptions.isEmpty)
+}
+
+@MainActor
+@Test func rejectedDeliveryDoesNotChangeStockOrAlerts() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    backend.failure = .rejected(.conflict)
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    let record = example()
+    backend.receive?(.prescriptions([record], invalid: 0))
+    let extra = Delivery(date: record.startDate, quantity: 28)
+    try tracker.save([.deliver(record.id, extra), .edit(record.id, .buffer(from: 10, to: 1))])
+    try await until { tracker.issue != nil }
+    #expect(tracker.library.prescriptions == [record])
+    #expect(try tracker.vault.read().visible.prescriptions == [record])
+    try tracker.discardPending()
+    try tracker.save([.remove(record)])
+    try await until { tracker.issue != nil }
+    #expect(tracker.library.prescriptions == [record])
+}
+
+@MainActor
+@Test func accountDeletionExcludesMutationsUntilAuthFinishes() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    backend.pause = true
+    let deletion = Task { try await tracker.deleteAccountData() }
+    try await until { backend.suspended != nil }
+    #expect(throws: TrackerError.self) { try tracker.add(example(), images: []) }
+    #expect(throws: TrackerError.self) { try tracker.retry() }
+    backend.suspended?.resume()
+    try await deletion.value
+    #expect(tracker.deletingAccount && tracker.pendingCount == 0)
+    #expect(throws: TrackerError.self) { try tracker.saveReminders(ReminderSettings()) }
+    tracker.resumeAfterDeletionFailure()
+    #expect(!tracker.deletingAccount && tracker.active)
+}
+
+@Test func aDeleteCannotRemoveARecordEditedElsewhere() throws {
+    let original = example()
+    var updated = original
+    updated.deliveries.append(Delivery(date: updated.startDate, quantity: 1))
+    var library = Library(prescriptions: [updated])
+    #expect(throws: TrackerError.conflict) { try library.apply(.remove(original), checkConflict: true) }
+    #expect(library.prescriptions == [updated])
 }

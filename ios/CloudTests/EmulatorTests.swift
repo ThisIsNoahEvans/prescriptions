@@ -80,6 +80,12 @@ func accountAndStorageRoundTrip() async throws {
     } catch TransferError.rejected(let error) {
         #expect(error == .conflict)
     }
+    do {
+        _ = try await backend.commit(.remove(record), jpeg: nil)
+        Issue.record("An old deletion removed newer deliveries")
+    } catch TransferError.rejected(let error) {
+        #expect(error == .conflict)
+    }
     let photo = PackPhoto()
     let bytes = Data([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9])
     let attached = try await backend.commit(.attach(record.id, photo), jpeg: bytes)

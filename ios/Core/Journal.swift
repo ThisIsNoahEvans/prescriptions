@@ -28,7 +28,7 @@ enum Change: Codable, Equatable, Sendable {
     case deliver(String, Delivery)
     case attach(String, PackPhoto)
     case detach(String, PackPhoto)
-    case remove(String, [PackPhoto])
+    case remove(Prescription)
     case category(before: Category?, after: Category)
     case deleteCategory(String)
     case defaults(before: [Int], after: [Int])
@@ -52,14 +52,35 @@ enum Change: Codable, Equatable, Sendable {
     var cleanupAfterCommit: Change? {
         switch self {
         case .detach(let id, let photo): .cleanup(id, [photo.id])
-        case .remove(let id, let photos) where !photos.isEmpty: .cleanup(id, photos.map(\.id))
+        case .remove(let previous) where !previous.photos.isEmpty: .cleanup(previous.id, previous.photos.map(\.id))
         default: nil
+        }
+    }
+
+    var feed: Feed {
+        switch self {
+        case .category, .deleteCategory: .categories
+        case .defaults: .defaults
+        default: .prescriptions
         }
     }
 
     var isCleanup: Bool {
         if case .cleanup = self { return true }
         return false
+    }
+}
+
+extension Prescription {
+    // Compare the whole revision that the person confirmed. A locally queued
+    // image can gain a download URL and Firestore truncates sub-microseconds.
+    func matchesForDeletion(_ previous: Prescription) -> Bool {
+        guard abs(createdAt.timeIntervalSince(previous.createdAt)) < 0.001,
+              photos.map(\.id) == previous.photos.map(\.id) else { return false }
+        var normalised = self
+        normalised.createdAt = previous.createdAt
+        normalised.photos = previous.photos
+        return normalised == previous
     }
 }
 
@@ -70,10 +91,11 @@ extension Library {
         case .create(let record):
             try record.validate()
             if prescription(record.id) == nil { prescriptions.append(record) }
-        case .remove(let id, let photos):
-            if checkConflict, let current = prescription(id),
-               Set(current.photos.map(\.id)) != Set(photos.map(\.id)) { throw TrackerError.conflict }
-            prescriptions.removeAll { $0.id == id }
+        case .remove(let previous):
+            if checkConflict, let current = prescription(previous.id), !current.matchesForDeletion(previous) {
+                throw TrackerError.conflict
+            }
+            prescriptions.removeAll { $0.id == previous.id }
         case .category(let before, let after):
             try after.validate()
             if let index = categories.firstIndex(where: { $0.id == after.id }) {
@@ -138,6 +160,8 @@ struct Journal: Codable, Equatable, Sendable {
     var visible: Library {
         var result = confirmed
         for item in pending {
+            // Neither a rejected change nor the edits queued behind it are reliable.
+            if item.failure != nil { break }
             // A concurrently deleted item is absent from the list. Its queued edit
             // remains in the journal until the server resolves it or reports a conflict.
             try? result.apply(item.change)
@@ -157,13 +181,15 @@ struct Journal: Codable, Equatable, Sendable {
         }
     }
 
-    mutating func acknowledge(_ id: UUID, applied: Change) throws {
+    mutating func acknowledge(_ id: UUID, applied: Change, snapshotAdvanced: Bool = false) throws {
         guard pending.first?.id == id else { return }
-        // A server snapshot may already contain the operation, or a later deletion.
-        do {
-            try confirmed.apply(applied)
-        } catch let error as TrackerError where error == .missing {
-            // A remote delete wins over a late acknowledgement.
+        // A newer listener result is authoritative, even when it is a deletion.
+        if !snapshotAdvanced {
+            do {
+                try confirmed.apply(applied, checkConflict: true)
+            } catch let error as TrackerError where error == .missing || error == .conflict {
+                // The next server snapshot resolves edits made while offline.
+            }
         }
         pending.removeFirst()
         if let cleanup = applied.cleanupAfterCommit {

@@ -35,6 +35,8 @@ final class Tracker {
     private(set) var library: Library
     private(set) var online = true
     private(set) var transferring = false
+    private(set) var deletingAccount = false
+    @ObservationIgnored private var revisions: [Feed: Int] = [:]
     private(set) var waiting = false
     private(set) var active = true
     private(set) var storageError: String?
@@ -66,7 +68,7 @@ final class Tracker {
     }
 
     func start() {
-        guard let backend, active else { return }
+        guard let backend, active, !deletingAccount else { return }
         backend.stop()
         generation = UUID()
         let token = generation
@@ -114,6 +116,7 @@ final class Tracker {
             feed = .defaults
             next.confirmed.defaults = Thresholds.cleaned(offsets) ?? Thresholds.fallback
         }
+        revisions[feed, default: 0] += 1
         live.insert(feed)
         failedFeeds.remove(feed)
         if live.count == Feed.allCases.count {
@@ -134,14 +137,21 @@ final class Tracker {
     }
 
     func save(_ changes: [Change], files: [String: Data] = [:]) throws {
-        guard active else { throw TrackerError.noAccount }
+        try allowChanges()
+        if let issue { throw TrackerError(issue) }
         var next = journal
         try next.enqueue(changes, cloud: cloud)
         try persist(next, files: files)
         flush()
     }
 
+    private func allowChanges() throws {
+        guard active else { throw TrackerError.noAccount }
+        guard !deletingAccount else { throw TrackerError("Account deletion is in progress.") }
+    }
+
     func saveReminders(_ settings: ReminderSettings) throws {
+        try allowChanges()
         var next = journal
         next.reminders = settings
         try persist(next)
@@ -170,6 +180,7 @@ final class Tracker {
     }
 
     func retry() throws {
+        try allowChanges()
         var next = journal
         if !next.pending.isEmpty { next.pending[0].failure = nil }
         try persist(next)
@@ -179,6 +190,7 @@ final class Tracker {
     }
 
     func discardPending() throws {
+        try allowChanges()
         guard !transferring else { throw TrackerError("Wait for the current change to finish.") }
         var next = journal
         next.discardEdits()
@@ -187,12 +199,13 @@ final class Tracker {
     }
 
     private func flush() {
-        guard active, online, !transferring, let backend,
+        guard active, online, !deletingAccount, !transferring, let backend,
               let first = journal.pending.first, issue == nil else { return }
         deferred?.cancel()
         transferring = true
         worker = Task { [weak self] in
-            guard let self, self.active else { return }
+            guard let self, self.active, self.journal.pending.first?.id == first.id else { return }
+            let revision = self.revisions[first.change.feed]
             do {
                 var next = self.journal
                 next.pending[0].attempted = true
@@ -205,13 +218,14 @@ final class Tracker {
                 let applied = try await backend.commit(first.change, jpeg: bytes)
                 guard self.active, !Task.isCancelled else { return }
                 next = self.journal
-                try next.acknowledge(first.id, applied: applied)
+                try next.acknowledge(first.id, applied: applied,
+                                     snapshotAdvanced: self.revisions[first.change.feed] != revision)
                 try self.persist(next)
                 self.waiting = false
                 self.transferring = false
                 self.flush()
             } catch {
-                guard self.active, !Task.isCancelled else { return }
+                guard self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
                 self.transferring = false
                 switch error {
                 case TransferError.offline:
@@ -249,17 +263,25 @@ final class Tracker {
     }
 
     func deleteAccountData() async throws {
+        try allowChanges()
         guard active, let backend, journal.pending.isEmpty, !transferring else {
             throw TrackerError("Finish syncing your changes before deleting your account.")
         }
+        deletingAccount = true
         generation = UUID()
         backend.stop()
         do {
             try await backend.deleteAllData()
             try persist(Journal())
         } catch {
-            start()
+            resumeAfterDeletionFailure()
             throw error
         }
+    }
+
+    func resumeAfterDeletionFailure() {
+        guard active, deletingAccount else { return }
+        deletingAccount = false
+        start()
     }
 }
