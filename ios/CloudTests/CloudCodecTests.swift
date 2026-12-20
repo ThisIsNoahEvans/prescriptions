@@ -1,0 +1,43 @@
+import Foundation
+import Testing
+import FirebaseFirestore
+
+private let codec = CloudCodec(owner: "demo", bucket: "example.test")
+
+@Test func webDataRoundTripAndLegacyDeliveries() throws {
+    let start = Day(webDate: Date(timeIntervalSince1970: 1_786_060_800))
+    let record = Prescription(name: "Example", packSize: 14, dailyDose: 0.1, startDate: start, startSupply: 14,
+                              createdAt: start.webDate)
+    var payload = try codec.newPrescription(record)
+    #expect(Set(payload.keys) == ["name", "packSize", "dailyDose", "startDate", "startSupply", "createdAt",
+                                  "reorderBufferDays", "supplyLog", "photoUrls"])
+    #expect(payload["startSupply"] is Int)
+    #expect(payload["dailyDose"] is Double)
+    #expect(try codec.prescription(id: record.id, data: payload) == record)
+    payload.removeValue(forKey: "photoUrls")
+    payload["id"] = "ignored"
+    payload["emailThresholds"] = [7, 7, 0, -1, 2]
+    payload["reorderBufferDays"] = 0
+    let legacy: [String: Any] = ["date": Timestamp(date: start.webDate), "quantity": 14]
+    payload["supplyLog"] = [legacy, legacy]
+    let restored = try codec.prescription(id: record.id, data: payload)
+    #expect(restored.id == record.id)
+    #expect(restored.thresholds == [7, 2])
+    #expect(restored.bufferDays == 10)
+    #expect(Set(restored.deliveries.map(\.id)).count == 2)
+    #expect(restored.photos.isEmpty)
+}
+
+@Test func rejectMalformedAndUnsafeValues() throws {
+    let record = Prescription(name: "Example", packSize: 30, dailyDose: 1, startDate: Day(), startSupply: 0)
+    var payload = try codec.newPrescription(record)
+    for amount: Any in [false, Double.nan, Double.infinity, -1, 0.5, "bad"] as [Any] {
+        payload["startSupply"] = amount
+        #expect(throws: TrackerError.self) { try codec.prescription(id: "id", data: payload) }
+    }
+    payload["startSupply"] = 1
+    payload["photoUrls"] = ["https://example.com/image.jpg"]
+    #expect(throws: TrackerError.invalidPhoto) { try codec.prescription(id: "id", data: payload) }
+    #expect(codec.edit(.category(from: "id", to: nil))["categoryId"] is FieldValue)
+    #expect(codec.edit(.thresholds(from: nil, to: [10])).keys.sorted() == ["emailThresholds"])
+}
