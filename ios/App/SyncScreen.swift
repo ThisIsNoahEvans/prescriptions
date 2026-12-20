@@ -27,10 +27,10 @@ struct SyncLabel: View {
                 Text(tracker.syncTitle).font(.subheadline.weight(.medium))
                 if tracker.pendingCount > 0 {
                     Text(tracker.pendingCount == 1 ? "1 pending change" : "\(tracker.pendingCount) pending changes")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.supportingText)
                 } else if !tracker.isCurrent, let last = tracker.journal.lastSync {
                     Text("Last synced \(last.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.supportingText)
                 }
             }
         } icon: {
@@ -77,7 +77,7 @@ struct SyncScreen: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.change.description(in: tracker.library))
                             if let reason = item.failure {
-                                Text(reason).font(.footnote).foregroundStyle(.secondary)
+                                Text(reason).font(.footnote).foregroundStyle(Color.supportingText)
                             }
                         }
                     }

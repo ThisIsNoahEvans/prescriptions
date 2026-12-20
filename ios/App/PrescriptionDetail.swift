@@ -28,8 +28,10 @@ struct PrescriptionDetail: View {
                             Label("Couldn’t estimate an end date. Check the pack and daily amount.",
                                   systemImage: "exclamationmark.triangle")
                         }
-                        Button("Log Delivery", systemImage: "shippingbox.fill") { delivering = true }
-                            .accessibilityIdentifier("delivery.add")
+                        Button { delivering = true } label: {
+                            ActionLabel("Log Delivery", systemImage: "shippingbox.fill")
+                        }
+                        .accessibilityIdentifier("delivery.add")
                     } footer: {
                         Text("Estimated from your daily amount. Check the pack for the actual number left.")
                     }
@@ -51,7 +53,7 @@ struct PrescriptionDetail: View {
                     Section {
                         LabeledContent("Reorder lead time", value: dayCount(record.bufferDays))
                         LabeledContent("Reminder days", value: Thresholds.effective(record.thresholds, defaults: tracker.library.defaults).map(String.init).joined(separator: ", "))
-                        if record.thresholds == nil { Text("Using default reminder days").font(.footnote).foregroundStyle(.secondary) }
+                        if record.thresholds == nil { Text("Using default reminder days").font(.footnote).foregroundStyle(Color.supportingText) }
                     } header: {
                         Text("Orders and reminders")
                     } footer: {
@@ -126,7 +128,7 @@ struct SupplyOverview: View {
             CoverageStrip(supply: supply, start: start)
             if supply.gap {
                 Text("There was a gap between packs. The estimate starts again with the next delivery.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Color.supportingText)
             }
         }
         .padding(.vertical, 8)
@@ -140,7 +142,7 @@ struct SupplyOverview: View {
     private var caption: some View {
         let unit = supply.remaining == 1 ? "tablet" : "tablets"
         return Text(supply.startsLater ? "\(unit) before start" : "\(unit) after today")
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.subheadline).foregroundStyle(Color.supportingText)
     }
 }
 
@@ -173,7 +175,7 @@ struct CoverageStrip: View {
                     .frame(width: 24, height: 24)
                     if !typeSize.isAccessibilitySize {
                         Text(day.localDate().formatted(.dateTime.weekday(.narrow)))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.supportingText)
                     }
                 }
                 .frame(maxWidth: .infinity)

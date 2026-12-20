@@ -2,6 +2,7 @@ import SwiftUI
 
 extension Color {
     static let actionBlue = Color("AccentColor")
+    static let supportingText = Color.primary.opacity(0.76)
 
     init(hex: String) {
         let rgb = Int(hex.dropFirst(), radix: 16) ?? 0x2563EB
@@ -156,7 +157,7 @@ struct PrescriptionList: View {
                 }
             }
             .navigationTitle("Prescriptions")
-            .searchable(text: $query, prompt: "Name, category or note")
+            .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: String.self) { PrescriptionDetail(id: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { orderMenu }
@@ -184,6 +185,8 @@ struct PrescriptionList: View {
                 if case .category(let id) = filter, tracker.library.category(id) == nil { filter = .all }
             }
         }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Name, category or note")
     }
 
     private func listTitle(_ count: Int) -> String {
@@ -263,7 +266,7 @@ struct PrescriptionList: View {
             } else if let next {
                 Label {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Next order").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Next order").font(.subheadline).foregroundStyle(Color.supportingText)
                         Text(next.localDate().formatted(.dateTime.weekday(.wide).day().month(.wide)))
                             .font(.title3.weight(.semibold))
                     }
@@ -287,13 +290,13 @@ private struct PrescriptionRow: View {
                 if !item.record.photos.isEmpty {
                     Spacer(minLength: 0)
                     Label("\(item.record.photos.count)", systemImage: "photo")
-                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary)
+                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(Color.supportingText)
                         .fixedSize()
                         .accessibilityLabel("\(item.record.photos.count) pack photos")
                 }
             }
             if let category = item.category {
-                CategoryLabel(category: category).font(.caption).foregroundStyle(.secondary)
+                CategoryLabel(category: category).font(.caption).foregroundStyle(Color.supportingText)
             }
             if let supply = item.supply {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -302,12 +305,12 @@ private struct PrescriptionRow: View {
                 }
                 .font(.subheadline.weight(.medium))
                 Text("\(supply.remaining.display) \(supply.remaining == 1 ? "tablet" : "tablets") · \(supply.coverageLabel)")
-                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.subheadline).foregroundStyle(Color.supportingText).monospacedDigit()
             } else {
                 Label("Check supply details", systemImage: "exclamationmark.triangle")
             }
             if !Input.tidy(item.record.notes).isEmpty {
-                Text(item.record.notes).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(item.record.notes).font(.footnote).foregroundStyle(Color.supportingText).lineLimit(1)
                     .accessibilityLabel("Has notes")
             }
         }

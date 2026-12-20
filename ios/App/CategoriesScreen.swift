@@ -15,10 +15,12 @@ struct CategoryChooser: View {
                 CategoryLabel(category: item).tag(Optional(item.id))
             }
         }
-        Button("New Category", systemImage: "plus") { adding = true }
-            .sheet(isPresented: $adding) {
-                CategoryEditor { id in category = id }
-            }
+        Button { adding = true } label: {
+            ActionLabel("New Category", systemImage: "plus")
+        }
+        .sheet(isPresented: $adding) {
+            CategoryEditor { id in category = id }
+        }
     }
 }
 
@@ -47,7 +49,7 @@ struct CategoriesScreen: View {
                     HStack {
                         CategoryLabel(category: item)
                         Spacer()
-                        Text("\(count)").foregroundStyle(.secondary)
+                        Text("\(count)").foregroundStyle(Color.supportingText)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .frame(minHeight: 32)
@@ -106,7 +108,8 @@ struct CategoryEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Category name", text: $name).accessibilityIdentifier("category.name")
+                TextField("Category name", text: $name, prompt: .fieldHint("Category name"))
+                    .accessibilityIdentifier("category.name")
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 6) {
                         ForEach(Array(Category.palette.enumerated()), id: \.offset) { index, code in
@@ -136,8 +139,8 @@ struct CategoryEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(Input.tidy(name).isEmpty)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") { save() }.saveAppearance().disabled(Input.tidy(name).isEmpty)
                 }
             }
             .notice($error)

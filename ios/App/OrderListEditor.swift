@@ -30,7 +30,7 @@ struct OrderListEditor: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.name).font(.headline)
                                     if let supply = item.supply(on: session.today) {
-                                        Text(supply.orderLabel).font(.subheadline).foregroundStyle(.secondary)
+                                        Text(supply.orderLabel).font(.subheadline).foregroundStyle(Color.supportingText)
                                     }
                                 }
                                 Spacer()
@@ -48,7 +48,7 @@ struct OrderListEditor: View {
                     Section {
                         Text(order.text).font(.callout).textSelection(.enabled)
                         ShareLink(item: order.text, preview: SharePreview("Reorder list")) {
-                            Label("Share Reorder List", systemImage: "square.and.arrow.up")
+                            ActionLabel("Share Reorder List", systemImage: "square.and.arrow.up")
                         }
                     } header: {
                         Text("Preview")

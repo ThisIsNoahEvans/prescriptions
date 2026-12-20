@@ -12,6 +12,6 @@ Operate mode. Someone checks a delivery at the kitchen counter or in a pharmacy 
 
 **First viewport.** Large native title, add in the toolbar, a searchable list sorted by reorder date, and a compact summary followed by prescription names, dates and supply. Keep delivery within one swipe or a visible tap in details.
 
-**Form.** Native tabs and navigation stacks, sheets for entry, an agenda beneath a month calendar. seed: none (pinned) “Design it natively for iOS.”
+**Form.** Native tabs and navigation stacks, sheets for entry, an agenda beneath a month calendar. The request specified native iOS design. I chose the list as the first screen because the web tracker centres on the next order and the delivery action. The separate calendar and settings tabs keep those tasks one tap away. The direction tool was unavailable in this checkout. seed: none (unavailable)
 
 **Finish.** “unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance”

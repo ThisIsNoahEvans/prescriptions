@@ -77,17 +77,18 @@ struct AuthenticationView: View {
                     if canUsePassword {
                         Section {
                             if mode != .confirm && mode != .linkPassword {
-                                TextField("Email address", text: $email)
+                                TextField("Email address", text: $email, prompt: .fieldHint("Email address"))
                                     .textContentType(.username)
                                     .keyboardType(.emailAddress)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                             }
                             if mode != .reset {
-                                SecureField(mode.newPassword ? "New password" : "Password", text: $password)
+                                SecureField(mode.newPassword ? "New password" : "Password", text: $password,
+                                            prompt: .fieldHint(mode.newPassword ? "New password" : "Password"))
                                     .textContentType(mode.newPassword ? .newPassword : .password)
                                 if mode.newPassword {
-                                    SecureField("Confirm password", text: $repeatPassword)
+                                    SecureField("Confirm password", text: $repeatPassword, prompt: .fieldHint("Confirm password"))
                                         .textContentType(.newPassword)
                                 }
                             }
@@ -245,7 +246,7 @@ private struct CodeField: View {
     @Binding var text: String
 
     var body: some View {
-        TextField("6-digit code", text: $text)
+        TextField("6-digit code", text: $text, prompt: .fieldHint("6-digit code"))
             .textContentType(.oneTimeCode)
             .keyboardType(.numberPad)
             .monospacedDigit()

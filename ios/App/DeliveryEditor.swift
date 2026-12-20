@@ -54,18 +54,19 @@ struct DeliveryEditor: View {
                         if let delivery {
                             preview(record, delivery: delivery)
                         } else {
-                            Text("Enter a whole number of tablets between 1 and 1,000,000.").foregroundStyle(.secondary)
+                            Text("Enter a whole number of tablets between 1 and 1,000,000.").foregroundStyle(Color.supportingText)
                         }
                     }
                     .formKeyboard()
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        ToolbarItem(placement: .topBarTrailing) {
                             Button("Save") {
                                 guard let delivery else { return }
                                 if record.deliveries.contains(where: { $0.date == delivery.date && $0.quantity == delivery.quantity }) {
                                     confirmDuplicate = true
                                 } else { save() }
                             }
+                            .saveAppearance()
                             .disabled(saved || delivery == nil)
                             .accessibilityIdentifier("delivery.save")
                         }

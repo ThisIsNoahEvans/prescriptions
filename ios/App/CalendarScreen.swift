@@ -29,7 +29,7 @@ struct CalendarScreen: View {
                         Section(selection.full) {
                             let daily = grouped[selection] ?? []
                             if daily.isEmpty {
-                                Text("No activity on this day").foregroundStyle(.secondary)
+                                Text("No activity on this day").foregroundStyle(Color.supportingText)
                             } else {
                                 ForEach(daily) { event in row(event) }
                             }
@@ -37,7 +37,7 @@ struct CalendarScreen: View {
                     }
                     Section(visibleMonth.localDate().formatted(.dateTime.month(.wide).year())) {
                         if month.isEmpty {
-                            Text("No deliveries or orders this month").foregroundStyle(.secondary)
+                            Text("No deliveries or orders this month").foregroundStyle(Color.supportingText)
                         }
                         ForEach(month) { date in
                             Button {
@@ -49,7 +49,7 @@ struct CalendarScreen: View {
                                     Text(date.localDate().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                                         .fontWeight(.medium)
                                     Spacer()
-                                    Text(summary(grouped[date] ?? [])).foregroundStyle(.secondary)
+                                    Text(summary(grouped[date] ?? [])).foregroundStyle(Color.supportingText)
                                 }
                                 .frame(minHeight: 32)
                                 .contentShape(.rect)
@@ -93,9 +93,9 @@ struct CalendarScreen: View {
             NavigationLink(value: record.id) {
                 Label {
                     Text(record.name).font(.headline)
-                    Text(event.kind.title).font(.subheadline).foregroundStyle(.secondary)
+                    Text(event.kind.title).font(.subheadline).foregroundStyle(Color.supportingText)
                     if event.usesFutureDelivery {
-                        Text("Assumes the scheduled delivery arrives").font(.caption).foregroundStyle(.secondary)
+                        Text("Assumes the scheduled delivery arrives").font(.caption).foregroundStyle(Color.supportingText)
                     }
                 } icon: {
                     Image(systemName: event.kind.symbol).foregroundStyle(Color(uiColor: event.kind.colour))

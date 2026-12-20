@@ -100,7 +100,7 @@ struct AccountSettings: View {
                     if tracker.pendingCount > 0 {
                         NavigationLink("Resolve pending changes before deleting", destination: SyncScreen())
                     }
-                    TextField("Type DELETE", text: $deleteText)
+                    TextField("Type DELETE", text: $deleteText, prompt: .fieldHint("Type DELETE"))
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                     Button("Delete Account", role: .destructive) { confirmDelete = true }

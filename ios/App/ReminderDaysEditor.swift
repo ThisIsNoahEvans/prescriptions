@@ -18,7 +18,7 @@ struct ReminderDaysEditor: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button("Save") {
                             do {
                                 let next = try OffsetFields.includingInput(draft.days, input)
@@ -26,6 +26,7 @@ struct ReminderDaysEditor: View {
                                 dismiss()
                             } catch { self.error = friendlyError(error) }
                         }
+                        .saveAppearance()
                         .disabled(draft.days.isEmpty && input.isEmpty)
                     }
                 }
@@ -59,7 +60,7 @@ struct OffsetFields: View {
             }
             if days.count < 10 {
                 HStack {
-                    TextField("Days before", text: $text).keyboardType(.numberPad)
+                    TextField("Days before", text: $text, prompt: .fieldHint("Days before")).keyboardType(.numberPad)
                     Button("Add") {
                         do {
                             days = try Self.includingInput(days, text)

@@ -95,7 +95,33 @@ struct LibraryTabs: View {
     }
 }
 
+struct ActionLabel: View {
+    private let title: LocalizedStringKey
+    private let systemImage: String
+
+    init(_ title: LocalizedStringKey, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        Label { Text(title) } icon: {
+            Image(systemName: systemImage).foregroundStyle(Color.actionBlue)
+        }
+    }
+}
+
+extension Text {
+    static func fieldHint(_ value: String) -> Text {
+        Text(value).foregroundColor(.supportingText)
+    }
+}
+
 extension View {
+    func saveAppearance() -> some View {
+        buttonStyle(.borderless).fontWeight(.semibold).tint(Color.actionBlue)
+    }
+
     func notice(_ message: Binding<String?>, title: String = "Prescriptions") -> some View {
         alert(title, isPresented: Binding(get: { message.wrappedValue != nil }, set: {
             if !$0 { message.wrappedValue = nil }
@@ -133,7 +159,7 @@ struct WelcomeView: View {
                         .accessibilityHidden(true)
                     Text("Prescriptions").font(.largeTitle.bold())
                     Text("See when to reorder and keep track of each delivery.")
-                        .font(.title3).foregroundStyle(.secondary)
+                        .font(.title3).foregroundStyle(Color.supportingText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 48)
@@ -160,7 +186,7 @@ struct WelcomeView: View {
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("use-device")
                     Text("On-device records stay separate from your account. Deleting the app removes them.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.supportingText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .controlSize(.large)

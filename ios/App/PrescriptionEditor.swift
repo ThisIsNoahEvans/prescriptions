@@ -34,18 +34,23 @@ struct PrescriptionEditor: View {
                     }
                 } else {
                     Section {
-                        TextField("Medication name", text: $draft.name)
-                            .textInputAutocapitalization(.words).autocorrectionDisabled()
-                            .accessibilityIdentifier("prescription.name")
-                        NumberRow(title: "Tablets per pack", hint: "28", value: $draft.pack, identifier: "prescription.pack")
-                        NumberRow(title: "Tablets per day", hint: "1 or 0.5", value: $draft.daily,
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Medication name")
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityHidden(true)
+                            TextField("Medication name", text: $draft.name, prompt: .fieldHint("As shown on the pack"))
+                                .textInputAutocapitalization(.words).autocorrectionDisabled()
+                                .accessibilityIdentifier("prescription.name")
+                        }
+                        NumberRow(title: "Tablets per pack", hint: "e.g. 28", value: $draft.pack, identifier: "prescription.pack")
+                        NumberRow(title: "Tablets per day", hint: "e.g. 0.5", value: $draft.daily,
                                   identifier: "prescription.daily", decimal: true)
                     } header: {
                         Text("Medication")
                     }
                     Section {
                         DayPicker(title: "Start date", selection: $draft.start)
-                        NumberRow(title: "Starting tablets", hint: "0", value: $draft.amount, identifier: "prescription.amount")
+                        NumberRow(title: "Starting tablets", hint: "e.g. 0", value: $draft.amount, identifier: "prescription.amount")
                         if let pack = Input.whole(draft.pack), pack > 0, draft.amount != draft.pack {
                             Button("Use One Pack (\(pack))") { draft.amount = String(pack) }
                         }
@@ -63,7 +68,7 @@ struct PrescriptionEditor: View {
                 }
                 Section {
                     CategoryChooser(category: $draft.category)
-                    TextField("Notes (optional)", text: $draft.notes, axis: .vertical)
+                    TextField("Notes (optional)", text: $draft.notes, prompt: .fieldHint("Notes (optional)"), axis: .vertical)
                         .lineLimit(3...10)
                         .accessibilityIdentifier("prescription.notes")
                 }
@@ -77,7 +82,7 @@ struct PrescriptionEditor: View {
                     Toggle("Use default reminder days", isOn: $draft.inherit)
                     if draft.inherit {
                         Text(tracker.library.defaults.map { dayCount($0) }.joined(separator: ", ") + " before the last covered day")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Color.supportingText)
                     }
                 } footer: {
                     Text(tracker.cloud ? "These days apply to email and local reminders." :
@@ -94,8 +99,9 @@ struct PrescriptionEditor: View {
                         if changed { confirmDiscard = true } else { dismiss() }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Save", action: save)
+                        .saveAppearance()
                         .disabled(saved || loadingPhotos || Input.tidy(draft.name).isEmpty || (draft.original != nil && !changed))
                         .accessibilityIdentifier("prescription.save")
                 }
@@ -137,7 +143,7 @@ struct NumberRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            TextField(hint, text: $value)
+            TextField(hint, text: $value, prompt: .fieldHint(hint))
                 .accessibilityLabel(title)
                 .accessibilityIdentifier(identifier)
                 .keyboardType(decimal ? .decimalPad : .numberPad)

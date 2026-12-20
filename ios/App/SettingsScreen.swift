@@ -19,17 +19,17 @@ struct SettingsScreen: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(account.email).lineLimit(2)
                                     Text(account.verified ? "Account and security" : "Verify your email address")
-                                        .font(.footnote).foregroundStyle(.secondary)
+                                        .font(.footnote).foregroundStyle(Color.supportingText)
                                 }
                             } icon: {
-                                Image(systemName: "person.crop.circle.fill").font(.title)
+                                Image(systemName: "person.crop.circle.fill").font(.title).foregroundStyle(Color.actionBlue)
                             }
                         }
                         NavigationLink { SyncScreen() } label: { SyncLabel() }
                     }
                 } else {
                     Section {
-                        Label("On this iPhone", systemImage: "iphone")
+                        ActionLabel("On this iPhone", systemImage: "iphone")
                         if session.accounts != nil {
                             Button("Sign In or Create Account") { leaveDevice = true }
                         }
@@ -40,22 +40,22 @@ struct SettingsScreen: View {
 
                 Section {
                     NavigationLink { CategoriesScreen() } label: {
-                        Label("Categories", systemImage: "tag")
+                        ActionLabel("Categories", systemImage: "tag")
                     }
                     NavigationLink { AlertSettings() } label: {
-                        Label("Reminders", systemImage: "bell.badge")
+                        ActionLabel("Reminders", systemImage: "bell.badge")
                     }
                     Toggle(isOn: Binding(get: { session.lockEnabled }, set: { value in
                         Task { await session.authenticate(enabling: value) }
                     })) {
-                        Label("Require Face ID or Passcode", systemImage: "lock")
+                        ActionLabel("Require Face ID or Passcode", systemImage: "lock")
                     }
                     .disabled(session.authenticating)
                 } footer: {
                     Text("App lock hides your prescriptions when you leave the app and asks you to unlock them when you return.")
                 }
                 Section {
-                    Label("About estimates", systemImage: "info.circle").font(.headline)
+                    ActionLabel("About estimates", systemImage: "info.circle").font(.headline)
                     Text("Supply is an estimate based on the amount you enter and the deliveries you record. It includes today’s use. Check your remaining tablets and follow your prescription label.")
                     Text("Future deliveries only count when their date arrives. A gap in supply doesn’t use tablets from the next pack.")
                 }
@@ -113,7 +113,7 @@ struct AlertSettings: View {
                         Button("Try Again") { session.refreshAlerts() }
                     } else {
                         Text(alerts.scheduled == 1 ? "1 reminder scheduled" : "\(alerts.scheduled) reminders scheduled")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                     }
                     if alerts.omitted > 0 {
                         Text("The first 60 dates are scheduled. Open the app again to schedule the remaining \(alerts.omitted).")

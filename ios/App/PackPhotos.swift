@@ -126,16 +126,19 @@ private struct PhotoInput: View {
             if loading {
                 ProgressView("Preparing photos")
             } else if count < PackPhoto.limit {
+                let choosePhotos = ActionLabel("Choose Photos", systemImage: "photo.on.rectangle")
                 PhotosPicker(selection: $picks, maxSelectionCount: PackPhoto.limit - count,
                              selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current) {
-                    Label("Choose Photos", systemImage: "photo.on.rectangle")
+                    choosePhotos
                 }
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button("Take Photo", systemImage: "camera") {
+                    Button {
                         Task {
                             if await AVCaptureDevice.requestAccess(for: .video) { showCamera = true }
                             else { cameraDenied = true }
                         }
+                    } label: {
+                        ActionLabel("Take Photo", systemImage: "camera")
                     }
                 }
             }
