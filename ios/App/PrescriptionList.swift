@@ -1,0 +1,268 @@
+import SwiftUI
+
+extension Color {
+    init(hex: String) {
+        let rgb = Int(hex.dropFirst(), radix: 16) ?? 0x2563EB
+        self.init(.sRGB, red: Double((rgb >> 16) & 255) / 255,
+                  green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    }
+}
+
+struct CategoryLabel: View {
+    let category: Category
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color(hex: category.color))
+                .overlay(Circle().stroke(.primary.opacity(0.22), lineWidth: 0.5))
+                .frame(width: 10, height: 10)
+                .accessibilityHidden(true)
+            Text(category.name)
+        }
+    }
+}
+
+extension Supply {
+    var coverageLabel: String {
+        if exhausted { return "No full days covered" }
+        if startsLater { return "\(daysLeft) \(daysLeft == 1 ? "day" : "days") from start" }
+        if daysLeft == 0 { return "Covered through today" }
+        return "\(daysLeft) \(daysLeft == 1 ? "day" : "days") after today"
+    }
+
+    var prominentColor: Color {
+        if exhausted { return .red }
+        return needsOrder ? Color(uiColor: .systemOrange) : .accentColor
+    }
+
+    var orderSymbol: String {
+        if exhausted { return "exclamationmark.circle.fill" }
+        return needsOrder ? "cart.badge.exclamationmark.fill" : "cart"
+    }
+}
+
+private struct StockRow: Identifiable {
+    var id: String { record.id }
+    let record: Prescription
+    let supply: Supply?
+    let category: Category?
+}
+
+struct PrescriptionList: View {
+    private enum Sort: String, CaseIterable { case order = "Order date", name = "Name", latest = "Recently added" }
+    private enum Filter: Equatable { case all, uncategorised, category(String) }
+
+    @Environment(Tracker.self) private var tracker
+    @Environment(AppSession.self) private var session
+    @State private var query = ""
+    @State private var sort: Sort = .order
+    @State private var filter = Filter.all
+    @State private var dueOnly = false
+    @State private var showingSync = false
+
+    private var items: [StockRow] {
+        let library = tracker.library
+        return library.prescriptions.map { record in
+            StockRow(record: record, supply: record.supply(on: session.today), category: library.category(record.categoryID))
+        }
+    }
+
+    private func visible(_ all: [StockRow]) -> [StockRow] {
+        let text = Input.tidy(query)
+        return all.filter { item in
+            if dueOnly && item.supply?.needsOrder != true { return false }
+            if case .category(let id) = filter, item.category?.id != id { return false }
+            if filter == .uncategorised && item.category != nil { return false }
+            return text.isEmpty || [item.record.name, item.record.notes, item.category?.name ?? ""].contains {
+                $0.localizedStandardContains(text)
+            }
+        }.sorted { lhs, rhs in
+            switch sort {
+            case .order:
+                let a = lhs.supply?.orderIn ?? Int.min
+                let b = rhs.supply?.orderIn ?? Int.min
+                if a != b { return a < b }
+            case .latest:
+                if lhs.record.createdAt != rhs.record.createdAt { return lhs.record.createdAt > rhs.record.createdAt }
+            case .name: break
+            }
+            let comparison = lhs.record.name.localizedStandardCompare(rhs.record.name)
+            return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        let all = items
+        let filtered = visible(all)
+        NavigationStack {
+            List {
+                if tracker.cloud && tracker.needsSyncAttention {
+                    Section {
+                        Button { showingSync = true } label: { SyncLabel() }
+                            .tint(.primary)
+                    }
+                }
+                if tracker.initialLoad {
+                    ProgressView("Loading prescriptions")
+                } else if all.isEmpty {
+                    Section {
+                        ContentUnavailableView {
+                            Label("No prescriptions yet", systemImage: "pills")
+                        } description: {
+                            Text("Add a pack to estimate your next order date.")
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                } else {
+                    if query.isEmpty, filter == .all {
+                        orderSummary(all)
+                    }
+                    if filtered.isEmpty {
+                        ContentUnavailableView {
+                            Label("No matches", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("Try another name, note or category.")
+                        } actions: {
+                            Button("Clear Filters") { reset() }
+                        }
+                        .listRowBackground(Color.clear)
+                    } else {
+                        Section {
+                            ForEach(filtered) { row in
+                                NavigationLink(value: row.id) { PrescriptionRow(item: row) }
+                            }
+                        } header: {
+                            Text(listTitle(filtered.count))
+                        } footer: {
+                            Text("Estimates use the daily amount you entered. Check the pack for your actual supply.")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Prescriptions")
+            .searchable(text: $query, prompt: "Name, category or note")
+            .navigationDestination(for: String.self) { PrescriptionDetail(id: $0) }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { orderMenu }
+            }
+            .sheet(isPresented: $showingSync) {
+                NavigationStack { SyncScreen().toolbar { Button("Done") { showingSync = false } } }
+            }
+            .onChange(of: tracker.library.categories) {
+                if case .category(let id) = filter, tracker.library.category(id) == nil { filter = .all }
+            }
+        }
+    }
+
+    private func listTitle(_ count: Int) -> String {
+        var title = "All prescriptions"
+        switch filter {
+        case .all: break
+        case .category(let id): title = tracker.library.category(id)?.name ?? "Uncategorised"
+        case .uncategorised: title = "Uncategorised"
+        }
+        if !query.isEmpty { title = "Results" }
+        if dueOnly { title = "Due to order" }
+        return "\(title) · \(count)"
+    }
+
+    private func reset() {
+        filter = .all
+        dueOnly = false
+        query = ""
+    }
+
+    private var orderMenu: some View {
+        Menu {
+            Picker("Sort by", selection: $sort) {
+                ForEach(Sort.allCases, id: \.self) { order in Text(order.rawValue).tag(order) }
+            }
+            .pickerStyle(.inline)
+            Toggle("Due to order", isOn: $dueOnly)
+            if !tracker.library.categories.isEmpty {
+                Section("Category") {
+                    Button { filter = .all } label: { selected("All categories", active: filter == .all) }
+                    ForEach(tracker.library.categories.sorted { $0.name < $1.name }) { category in
+                        Button { filter = .category(category.id) } label: {
+                            selected(category.name, active: filter == .category(category.id))
+                        }
+                    }
+                    Button { filter = .uncategorised } label: {
+                        selected("Uncategorised", active: filter == .uncategorised)
+                    }
+                }
+            }
+            if dueOnly || filter != .all { Button("Clear Filters", action: reset) }
+        } label: {
+            Label("Filter and Sort", systemImage: "line.3.horizontal.decrease.circle" +
+                    (dueOnly || filter != .all ? ".fill" : ""))
+        }
+    }
+
+    @ViewBuilder private func selected(_ title: String, active: Bool) -> some View {
+        if active { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+
+    @ViewBuilder private func orderSummary(_ all: [StockRow]) -> some View {
+        let due = all.filter { $0.supply?.needsOrder == true }.count
+        let next = all.compactMap(\.supply).filter { !$0.needsOrder }.map(\.orderDay).min()
+        Section {
+            if due > 0 || dueOnly {
+                Button {
+                    withAnimation { dueOnly.toggle() }
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "cart.fill").font(.title2).foregroundStyle(.tint)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(due) to reorder").font(.headline).foregroundStyle(.primary)
+                            Text(dueOnly ? "Show all prescriptions" : "Show only these")
+                                .font(.subheadline).foregroundStyle(.tint)
+                        }
+                        Spacer()
+                        Image(systemName: dueOnly ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(dueOnly ? "Filtering" : "Showing all")
+            } else if let next {
+                Label {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Next order").font(.subheadline).foregroundStyle(.secondary)
+                        Text(next.localDate().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                            .font(.title3.weight(.semibold))
+                    }
+                } icon: {
+                    Image(systemName: "calendar.badge.clock").font(.title2).foregroundStyle(.tint)
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+private struct PrescriptionRow: View {
+    let item: StockRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.record.name).font(.headline)
+            if let category = item.category {
+                CategoryLabel(category: category).font(.caption).foregroundStyle(.secondary)
+            }
+            if let supply = item.supply {
+                Label(supply.orderLabel, systemImage: supply.orderSymbol)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(supply.needsOrder ? .primary : .secondary)
+                Text("\(supply.remaining.display) tablets · \(supply.coverageLabel)")
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            } else {
+                Label("Check supply details", systemImage: "exclamationmark.triangle")
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}

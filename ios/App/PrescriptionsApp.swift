@@ -1,0 +1,183 @@
+import SwiftUI
+import GoogleSignIn
+
+@main
+struct PrescriptionsApp: App {
+    @State private var session = AppSession()
+    @State private var privacy = PrivacyScreen()
+    @Environment(\.scenePhase) private var scene
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(session)
+                .task { session.start() }
+                .onOpenURL { url in
+                    if session.accounts?.googleAvailable == true { _ = GIDSignIn.sharedInstance.handle(url) }
+                }
+                .onChange(of: scene, initial: true) { _, phase in
+                    privacy.update(hidden: phase == .active)
+                    if phase == .active { session.foreground() }
+                    if phase == .background { session.background() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+                    session.protectedData(false)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    session.protectedData(true)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                    session.foreground()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                    session.foreground()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                    session.foreground()
+                }
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        @Bindable var session = session
+        Group {
+            if session.locked {
+                ContentUnavailableView {
+                    Label("Prescriptions locked", systemImage: "lock.fill")
+                } description: {
+                    Text("Use Face ID, Touch ID or your passcode to continue.")
+                } actions: {
+                    Button("Unlock") { Task { await session.authenticate() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(session.authenticating)
+                }
+            } else if let error = session.loadFailure {
+                ContentUnavailableView {
+                    Label("Can’t open prescriptions", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Try Again") { session.restore(uid: session.accounts?.details?.uid) }
+                }
+            } else if session.restoring {
+                ProgressView("Opening prescriptions")
+            } else if let tracker = session.tracker {
+                LibraryTabs()
+                    .environment(tracker)
+                    .id(ObjectIdentifier(tracker))
+                    .onChange(of: tracker.library) { session.refreshAlerts() }
+                    .onChange(of: tracker.journal.reminders) { session.refreshAlerts() }
+            } else {
+                WelcomeView()
+            }
+        }
+        .notice($session.message)
+    }
+}
+
+struct LibraryTabs: View {
+    var body: some View {
+        TabView {
+            Tab("Prescriptions", systemImage: "pills.fill") { PrescriptionList() }
+            Tab("Calendar", systemImage: "calendar") { CalendarScreen() }
+            Tab("Settings", systemImage: "gearshape") { SettingsScreen() }
+        }
+    }
+}
+
+extension View {
+    func notice(_ message: Binding<String?>, title: String = "Prescriptions") -> some View {
+        alert(title, isPresented: Binding(get: { message.wrappedValue != nil }, set: {
+            if !$0 { message.wrappedValue = nil }
+        })) {
+            Button("OK", role: .cancel) { message.wrappedValue = nil }
+        } message: {
+            Text(message.wrappedValue ?? "")
+        }
+    }
+
+    func formKeyboard() -> some View {
+        scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                        to: nil, from: nil, for: nil)
+                    }
+                }
+            }
+    }
+}
+
+struct WelcomeView: View {
+    @Environment(AppSession.self) private var session
+    @State private var signIn: SignInMode?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 26) {
+                VStack(spacing: 12) {
+                    Image("Mark")
+                        .resizable().scaledToFit().frame(width: 128, height: 112)
+                        .accessibilityHidden(true)
+                    Text("Prescriptions").font(.largeTitle.bold())
+                    Text("See when to reorder and keep track of each delivery.")
+                        .font(.title3).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 48)
+                VStack(alignment: .leading, spacing: 18) {
+                    Label("Check how long each pack will last", systemImage: "pills")
+                    Label("Plan orders on a calendar", systemImage: "calendar")
+                    Label("Get private reminders on this iPhone", systemImage: "bell")
+                }
+                .labelStyle(WelcomeLabel())
+                .padding(.vertical, 10)
+                VStack(spacing: 10) {
+                    if session.accounts != nil {
+                        Button { signIn = .signIn } label: {
+                            Text("Sign In").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("Create Account") { signIn = .register }
+                            .frame(minHeight: 44)
+                    }
+                    Button { session.useDevice() } label: {
+                        Label("Use This iPhone Only", systemImage: "iphone")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("use-device")
+                    Text("On-device records stay separate from your account. Deleting the app removes them.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .controlSize(.large)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 420)
+            .padding(26)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .sheet(item: $signIn) { mode in
+            if let accounts = session.accounts {
+                AuthenticationView(accounts: accounts, mode: mode)
+            }
+        }
+    }
+
+    private struct WelcomeLabel: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 14) {
+                configuration.icon.font(.title2).foregroundStyle(.tint).frame(width: 28)
+                configuration.title.multilineTextAlignment(.leading)
+            }
+        }
+    }
+}
