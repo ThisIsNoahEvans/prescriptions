@@ -1,5 +1,21 @@
 import Foundation
 
+/// Keep the values first displayed by the sheet even if an account listener
+/// replaces the defaults while the user is editing.
+struct ReminderDaysDraft: Equatable {
+    let original: [Int]
+    var days: [Int]
+
+    init(_ current: [Int]) {
+        original = current
+        days = current
+    }
+
+    func change(to next: [Int]) -> Change? {
+        next == original ? nil : .defaults(before: original, after: next)
+    }
+}
+
 struct ReminderSettings: Codable, Equatable, Sendable {
     var enabled = false
     var hour = 9

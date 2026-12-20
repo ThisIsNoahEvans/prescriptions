@@ -57,3 +57,15 @@ import Testing
         "2026-05-04", "2026-05-11", "2026-05-16", "2026-05-19", "2026-05-26", "2026-05-31", "2026-06-03"
     ])
 }
+
+@Test func editingReminderDaysUsesTheValuesShownWhenTheFormOpened() throws {
+    var journal = Journal()
+    var draft = ReminderDaysDraft(journal.visible.defaults)
+    draft.days = [7, 3]
+    journal.confirmed.defaults = [14]
+    let edit = try #require(draft.change(to: draft.days))
+    #expect(throws: TrackerError.conflict) { try journal.enqueue([edit], cloud: true) }
+    #expect(journal.visible.defaults == [14])
+    #expect(journal.pending.isEmpty)
+    #expect(draft.change(to: [10]) == nil)
+}

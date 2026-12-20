@@ -4,7 +4,7 @@ struct PrescriptionEditor: View {
     @Environment(Tracker.self) private var tracker
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
-    private let initial: PrescriptionDraft
+    @State private var initial: PrescriptionDraft
     @State private var draft: PrescriptionDraft
     @State private var reminderInput = ""
     @State private var error: String?
@@ -15,7 +15,7 @@ struct PrescriptionEditor: View {
 
     init(record: Prescription? = nil, today: Day, defaults: [Int]) {
         let initial = PrescriptionDraft(original: record, today: today, defaults: defaults)
-        self.initial = initial
+        _initial = State(initialValue: initial)
         _draft = State(initialValue: initial)
     }
 

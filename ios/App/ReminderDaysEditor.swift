@@ -3,19 +3,17 @@ import SwiftUI
 struct ReminderDaysEditor: View {
     @Environment(Tracker.self) private var tracker
     @Environment(\.dismiss) private var dismiss
-    private let original: [Int]
-    @State private var days: [Int]
+    @State private var draft: ReminderDaysDraft
     @State private var error: String?
     @State private var input = ""
 
     init(current: [Int]) {
-        original = current
-        _days = State(initialValue: current)
+        _draft = State(initialValue: ReminderDaysDraft(current))
     }
 
     var body: some View {
         NavigationStack {
-            Form { OffsetFields(days: $days, text: $input) }
+            Form { OffsetFields(days: $draft.days, text: $input) }
                 .navigationTitle("Default Reminder Days")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -23,12 +21,12 @@ struct ReminderDaysEditor: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
                             do {
-                                let next = try OffsetFields.includingInput(days, input)
-                                if next != original { try tracker.save([.defaults(before: original, after: next)]) }
+                                let next = try OffsetFields.includingInput(draft.days, input)
+                                if let change = draft.change(to: next) { try tracker.save([change]) }
                                 dismiss()
                             } catch { self.error = friendlyError(error) }
                         }
-                        .disabled(days.isEmpty && input.isEmpty)
+                        .disabled(draft.days.isEmpty && input.isEmpty)
                     }
                 }
                 .formKeyboard()
