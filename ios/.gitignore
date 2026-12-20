@@ -10,3 +10,4 @@ xcuserdata/
 GoogleService-Info*.plist
 Config/Account.xcconfig
 Config/.firebase.*/
+.impeccable/review/
