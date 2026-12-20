@@ -6,7 +6,7 @@ import Testing
 private final class FakeBackend: AccountBackend {
     var receive: (@MainActor (RemoteEvent) -> Void)?
     var failure: TransferError?
-    var failCleanup = false
+    var cleanupFailure: TransferError?
     var commits = [Change]()
     var suspended: CheckedContinuation<Void, Never>?
     var pause = false
@@ -15,7 +15,7 @@ private final class FakeBackend: AccountBackend {
     func stop() { receive = nil }
     func commit(_ change: Change, jpeg: Data?) async throws -> Change {
         commits.append(change)
-        if case .cleanup = change, failCleanup { throw TransferError.rejected(.invalidPhoto) }
+        if case .cleanup = change, let cleanupFailure { throw cleanupFailure }
         if pause { await withCheckedContinuation { suspended = $0 } }
         if let failure { throw failure }
         return change
@@ -200,7 +200,7 @@ private func until(_ condition: () -> Bool) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let backend = FakeBackend()
-    backend.failCleanup = true
+    backend.cleanupFailure = .rejected(.invalidPhoto)
     let workspace = Workspace.account(project: "demo", uid: "a")
     let tracker = try Tracker(root: root, workspace: workspace, backend: backend)
     tracker.start()
@@ -216,7 +216,7 @@ private func until(_ condition: () -> Bool) async throws {
     try tracker.clearAccountCache()
     let residual = try tracker.vault.read()
     #expect(residual.confirmed == Library() && residual.cleanups.count == 1)
-    backend.failCleanup = false
+    backend.cleanupFailure = nil
     let restored = try Tracker(root: root, workspace: workspace, backend: backend)
     restored.start()
     try await until { restored.journal.cleanups.isEmpty }
@@ -246,4 +246,63 @@ private func until(_ condition: () -> Bool) async throws {
     try await until { tracker.pendingCount == 0 }
     #expect(tracker.library.prescriptions == [record])
     #expect(tracker.storageError == nil)
+}
+
+@MainActor
+@Test func deliveryAcknowledgedAfterUnrelatedSnapshotSurvivesOfflineRestart() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    let record = example()
+    backend.receive?(.prescriptions([record], invalid: 0))
+    let arrival = Delivery(date: record.startDate, quantity: 14)
+    backend.pause = true
+    try tracker.save([.deliver(record.id, arrival)])
+    try await until { backend.suspended != nil }
+    var newer = record
+    newer.notes = "Edited elsewhere"
+    newer.deliveries.append(Delivery(date: record.startDate, quantity: 14))
+    backend.receive?(.prescriptions([newer, example()], invalid: 0))
+    backend.suspended?.resume()
+    tracker.setOnline(false)
+    try await until { tracker.pendingCount == 0 }
+    newer.deliveries.append(arrival)
+    #expect(tracker.library.prescription(record.id) == newer)
+    #expect(try tracker.vault.read().confirmed.prescription(record.id) == newer)
+}
+
+@MainActor
+@Test func disconnectDuringAccountDeletionKeepsUnlinkedPhotoPaths() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backend = FakeBackend()
+    backend.cleanupFailure = .offline
+    let tracker = try Tracker(root: root, workspace: .account(project: "demo", uid: "a"), backend: backend)
+    tracker.start()
+    var record = example()
+    let photo = PackPhoto(remoteURL: "synthetic")
+    record.photos = [photo]
+    backend.receive?(.prescriptions([record], invalid: 0))
+    try tracker.save([.detach(record.id, photo)])
+    try await until { tracker.journal.cleanups.first?.failure != nil }
+    do {
+        try await tracker.deleteAccountData()
+        Issue.record("Deletion should stop on a network error")
+    } catch TransferError.offline {}
+    #expect(!tracker.deletingAccount)
+    #expect(try tracker.vault.read().cleanups.first?.change == .cleanup(record.id, [photo.id]))
+    backend.cleanupFailure = nil
+    try await tracker.deleteAccountData()
+    #expect(try tracker.vault.read() == Journal())
+}
+
+@Test func shiftedUnavailableReferenceCannotBeRemovedByItsOldIndex() throws {
+    var record = example()
+    let stale = PackPhoto.unavailable("old", index: 0)
+    record.photos = [.unavailable("different", index: 0)]
+    var lib = Library(prescriptions: [record])
+    #expect(throws: TrackerError.conflict) { try lib.apply(.detach(record.id, stale), checkConflict: true) }
+    #expect(lib.prescriptions == [record])
 }

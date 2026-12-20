@@ -59,6 +59,21 @@ enum Change: Codable, Equatable, Sendable {
         }
     }
 
+    // For a create, a fresh snapshot where the document is absent may be a
+    // later deletion. Other edits only need to compare the affected record.
+    func affectedRecordChanged(from old: Library, to new: Library) -> Bool {
+        switch self {
+        case .create, .category(before: nil, after: _): return true
+        case .edit(let id, _), .deliver(let id, _), .attach(let id, _), .detach(let id, _):
+            return old.prescription(id) != new.prescription(id)
+        case .remove(let previous): return old.prescription(previous.id) != new.prescription(previous.id)
+        case .category(_, let category): return old.category(category.id) != new.category(category.id)
+        case .deleteCategory(let id): return old.category(id) != new.category(id)
+        case .defaults: return old.defaults != new.defaults
+        case .cleanup: return false
+        }
+    }
+
     var feed: Feed {
         switch self {
         case .category, .deleteCategory: .categories
@@ -133,7 +148,13 @@ extension Library {
                     guard record.photos.count < PackPhoto.limit else { throw TrackerError.tooManyPhotos }
                     record.photos.append(photo)
                 }
-            case .detach(_, let photo): record.photos.removeAll { $0.id == photo.id }
+            case .detach(_, let photo):
+                if let index = record.photos.firstIndex(where: { $0.id == photo.id }) {
+                    guard !photo.unavailable || record.photos[index].remoteURL == photo.remoteURL else {
+                        throw TrackerError.conflict
+                    }
+                    record.photos.remove(at: index)
+                }
             default: break
             }
             try record.validate()
@@ -183,8 +204,13 @@ struct Journal: Codable, Equatable, Sendable {
 
     mutating func acknowledge(_ id: UUID, applied: Change, snapshotAdvanced: Bool = false) throws {
         guard pending.first?.id == id else { return }
-        // A newer listener result is authoritative, even when it is a deletion.
-        if !snapshotAdvanced {
+        // Deliveries are append-only. The server's acknowledgement proves this
+        // specific ID was committed, even if an unrelated snapshot arrived
+        // during the transaction. Apply once, without recreating a deleted record.
+        if case .deliver = applied {
+            do { try confirmed.apply(applied, checkConflict: true) }
+            catch let error as TrackerError where error == .missing { }
+        } else if !snapshotAdvanced {
             do {
                 try confirmed.apply(applied, checkConflict: true)
             } catch let error as TrackerError where error == .missing || error == .conflict {

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import FirebaseFirestore
 import FirebaseStorage
+import FirebaseAuth
 
 private let codec = CloudCodec(owner: "demo", bucket: "example.test")
 
@@ -59,5 +60,7 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     for code in [408, 429, 500, 503] {
         #expect(FirebaseBackend.isTransient(storage(["ResponseErrorCode": code])))
     }
+    let auth = NSError(domain: AuthErrors.domain, code: AuthErrorCode.networkError.rawValue)
+    #expect(FirebaseBackend.isTransient(storage([NSUnderlyingErrorKey: auth])))
     #expect(!FirebaseBackend.isTransient(storage(["ResponseErrorCode": 403])))
 }

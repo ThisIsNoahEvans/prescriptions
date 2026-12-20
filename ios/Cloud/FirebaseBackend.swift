@@ -110,9 +110,13 @@ final class FirebaseBackend: AccountBackend {
 
     nonisolated static func isTransient(_ error: NSError) -> Bool {
         if error.domain == NSURLErrorDomain { return true }
+        if error.domain == AuthErrors.domain { return error.code == AuthErrorCode.networkError.rawValue }
         if error.domain == FirestoreErrorDomain { return [4, 10, 14].contains(error.code) }
         guard error.domain == StorageErrorDomain else { return false }
         let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        if underlying?.domain == AuthErrors.domain && underlying?.code == AuthErrorCode.networkError.rawValue {
+            return true
+        }
         if error.code == StorageErrorCode.retryLimitExceeded.rawValue ||
             underlying?.domain == NSURLErrorDomain ||
             error.userInfo["ResponseErrorDomain"] as? String == NSURLErrorDomain { return true }

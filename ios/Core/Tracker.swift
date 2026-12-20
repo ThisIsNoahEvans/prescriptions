@@ -131,6 +131,7 @@ final class Tracker {
         online = connected
         if connected {
             waiting = false
+            wakeCleanup()
             if !failedFeeds.isEmpty { start() }
             flush()
         }
@@ -234,12 +235,15 @@ final class Tracker {
         try persist(next)
         storageError = nil
         waiting = false
-        if journal.cleanups.first?.failure != nil {
-            cleanupTask?.cancel()
-            cleanupTask = nil
-            cleanupDelay = 30
-        }
+        wakeCleanup()
         start()
+    }
+
+    private func wakeCleanup() {
+        guard journal.cleanups.first?.failure != nil else { return }
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        cleanupDelay = 30
     }
 
     func discardPending() throws {
@@ -260,6 +264,7 @@ final class Tracker {
         worker = Task { [weak self] in
             guard let self, self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
             let revision = self.revisions[first.change.feed]
+            let previous = self.journal.confirmed
             do {
                 var next = self.journal
                 next.pending[0].attempted = true
@@ -272,8 +277,9 @@ final class Tracker {
                 let applied = try await backend.commit(first.change, jpeg: bytes)
                 guard self.active, !Task.isCancelled, self.journal.pending.first?.id == first.id else { return }
                 next = self.journal
-                try next.acknowledge(first.id, applied: applied,
-                                     snapshotAdvanced: self.revisions[first.change.feed] != revision)
+                let newer = self.revisions[first.change.feed] != revision &&
+                    first.change.affectedRecordChanged(from: previous, to: next.confirmed)
+                try next.acknowledge(first.id, applied: applied, snapshotAdvanced: newer)
                 try self.persist(next)
                 self.waiting = false
                 self.transferring = false
@@ -357,14 +363,20 @@ final class Tracker {
         deletingAccount = true
         suspendTransfers()
         do {
-            var skipped = try await backend.deleteAllData()
+            var skipped = 0
             for item in journal.cleanups {
                 do { _ = try await backend.commit(item.change, jpeg: nil) }
-                catch {
+                catch TransferError.rejected {
                     if case .cleanup(_, let names) = item.change { skipped += names.count }
                 }
+                // A disconnect must keep the journal and the ability to retry
+                // before the account or any more of its records are removed.
             }
-            try persist(Journal())
+            skipped += try await backend.deleteAllData()
+            do { try persist(Journal()) }
+            catch {
+                throw TrackerError("Your account data was removed from the server. Unlock your iPhone and retry to finish deleting the account.")
+            }
             return skipped
         } catch {
             resumeAfterDeletionFailure()
