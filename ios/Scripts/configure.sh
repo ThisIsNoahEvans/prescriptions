@@ -23,5 +23,5 @@ esac
 if [ ! "$source" -ef "$destination" ]; then
     cp "$source" "$destination"
 fi
-printf 'GOOGLE_CALLBACK_SCHEME = %s\n' "$scheme" > Config/Account.xcconfig
+printf 'GOOGLE_CALLBACK_SCHEME = %s\nACCOUNT_CONFIG_INPUT = $(SRCROOT)/Config/GoogleService-Info.plist\n' "$scheme" > Config/Account.xcconfig
 printf 'Configured native sign-in. Local account files are ignored by Git.\n'
