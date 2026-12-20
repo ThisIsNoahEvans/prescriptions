@@ -49,6 +49,22 @@ enum Change: Codable, Equatable, Sendable {
         }
     }
 
+    func description(in library: Library) -> String {
+        let label: String?
+        switch self {
+        case .create(let record), .remove(let record): label = record.name
+        case .edit(let id, _), .attach(let id, _), .detach(let id, _):
+            label = library.prescription(id)?.name
+        case .deliver(let id, let delivery):
+            label = [library.prescription(id)?.name, "\(delivery.quantity) tablets", delivery.date.full]
+                .compactMap { $0 }.joined(separator: " · ")
+        case .category(_, let after): label = after.name
+        case .deleteCategory(let id): label = library.category(id)?.name
+        case .defaults, .cleanup: label = nil
+        }
+        return label.map { "\(title) · \($0)" } ?? title
+    }
+
     var cleanupAfterCommit: Change? {
         switch self {
         case .detach(let id, let photo) where !photo.unavailable: .cleanup(id, [photo.id])
@@ -204,7 +220,10 @@ struct Journal: Codable, Equatable, Sendable {
             try result.apply(change, checkConflict: true)
         }
         if cloud {
-            pending += changes.map { Pending(change: $0) }
+            // Recovery can put a held dependency behind ready work. An edit
+            // accepted against the visible library belongs in the ready group.
+            let index = pending.firstIndex { $0.failure != nil } ?? pending.endIndex
+            pending.insert(contentsOf: changes.map { Pending(change: $0) }, at: index)
         } else {
             confirmed = result
         }
@@ -232,17 +251,56 @@ struct Journal: Codable, Equatable, Sendable {
         lastSync = .now
     }
 
+    /// Drop only the operation the user confirmed. Replay valid entries in
+    /// order and hold any whose original values or records no longer exist.
+    /// A failed create can have photos or deliveries waiting behind it.
+    mutating func discardFailure(_ id: UUID) throws {
+        guard let failed = pending.first, failed.id == id, failed.failure != nil else {
+            throw TrackerError.conflict
+        }
+        pending.removeFirst()
+        scheduleCleanup(for: [failed])
+
+        var state = confirmed
+        var ready = [Pending]()
+        var held = [Pending]()
+        for var item in pending {
+            do {
+                if item.failure != nil { held.append(item); continue }
+                // A missing new category cannot be assigned, even if the
+                // prescription is otherwise valid. Keep the change for review.
+                switch item.change {
+                case .create(let record):
+                    if let id = record.categoryID, state.category(id) == nil { throw TrackerError.missing }
+                case .edit(_, .category(_, let id?)):
+                    if state.category(id) == nil { throw TrackerError.missing }
+                default: break
+                }
+                try state.apply(item.change, checkConflict: true)
+                ready.append(item)
+            } catch {
+                item.failure = "This change depends on a record or value that is no longer available. Review it before retrying."
+                held.append(item)
+            }
+        }
+        pending = ready + held
+    }
+
     mutating func discardEdits() {
+        scheduleCleanup(for: pending)
+        pending.removeAll()
+    }
+
+    private mutating func scheduleCleanup(for discarded: [Pending]) {
         // Storage and Firestore aren't one transaction. Only delete abandoned
         // uploads after the remote has confirmed that their paths are unlinked.
-        cleanups += pending.compactMap { item in
+        cleanups += discarded.compactMap { item in
             guard item.attempted else { return nil }
             if case .attach(let id, let photo) = item.change {
                 return Pending(change: .cleanup(id, [photo.id]))
             }
             return item.change.cleanupAfterCommit.map { Pending(change: $0) }
         }
-        pending.removeAll()
     }
 
     var neededFiles: Set<String> {

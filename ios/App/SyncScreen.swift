@@ -45,6 +45,7 @@ struct SyncLabel: View {
 struct SyncScreen: View {
     @Environment(Tracker.self) private var tracker
     @State private var discard = false
+    @State private var failed: Pending?
     @State private var error: String?
 
     var body: some View {
@@ -74,26 +75,42 @@ struct SyncScreen: View {
                 Section {
                     ForEach(tracker.journal.pending) { item in
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(item.change.title)
+                            Text(item.change.description(in: tracker.library))
                             if let reason = item.failure {
                                 Text(reason).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    Button("Discard Pending Changes", role: .destructive) { discard = true }
-                        .disabled(tracker.transferring)
+                    if let first = tracker.journal.pending.first, first.failure != nil {
+                        Button("Discard Failed Change", role: .destructive) { failed = first }
+                            .disabled(tracker.transferring)
+                    }
+                    if tracker.pendingCount > 1 || tracker.journal.pending.first?.failure == nil {
+                        Button("Discard All Pending Changes", role: .destructive) { discard = true }
+                            .disabled(tracker.transferring)
+                    }
                 } header: {
                     Text("Waiting to sync")
                 } footer: {
-                    Text(tracker.journal.pending.first?.failure == nil ?
-                         "Stock and reminders include changes waiting to sync." :
-                         "Stock and reminders exclude the failed change and any changes waiting behind it.")
+                    Text(tracker.journal.pending.contains(where: { $0.failure != nil }) ?
+                         "Stock and reminders exclude the first failed change and any changes waiting behind it." :
+                         "Stock and reminders include changes waiting to sync.")
                 }
             }
         }
         .navigationTitle("Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Discard pending changes?", isPresented: $discard) {
+        .alert("Discard failed change?", isPresented: Binding(get: { failed != nil }, set: {
+            if !$0 { failed = nil }
+        }), presenting: failed) { item in
+            Button("Discard Change", role: .destructive) {
+                do { try tracker.discardFailure(item.id) } catch { self.error = friendlyError(error) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text("Only “\(item.change.description(in: tracker.library))” will be discarded. Independent changes will keep syncing. Changes that depend on it stay here for review.")
+        }
+        .alert("Discard all pending changes?", isPresented: $discard) {
             Button("Discard", role: .destructive) {
                 do { try tracker.discardPending() } catch { self.error = friendlyError(error) }
             }

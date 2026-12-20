@@ -125,3 +125,31 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     #expect(AccountAccess(uid: "new", emailVerified: true) == .verified("new"))
     #expect(AccountAccess(uid: "other", emailVerified: true) != .verified("new"))
 }
+
+@Test func failedUploadDiscardKeepsOtherFilesAndSchedulesOnlyItsOwnCleanup() throws {
+    let record = example(), first = PackPhoto(), next = PackPhoto()
+    var journal = Journal(confirmed: Library(prescriptions: [record]))
+    try journal.enqueue([.attach(record.id, first), .attach(record.id, next)], cloud: true)
+    journal.pending[0].failure = "Rejected"
+    journal.pending[0].attempted = true
+    try journal.discardFailure(journal.pending[0].id)
+    #expect(journal.neededFiles == [next.id])
+    #expect(journal.visible.prescription(record.id)?.photos == [next])
+    #expect(journal.cleanups.map(\.change) == [.cleanup(record.id, [first.id])])
+}
+
+@Test func discardingARejectedCreateRetainsDependentPhotoForReview() throws {
+    let record = example(), photo = PackPhoto(), another = example()
+    var journal = Journal()
+    try journal.enqueue([.create(record), .attach(record.id, photo), .create(another)], cloud: true)
+    journal.pending[0].failure = "Rejected"
+    try journal.discardFailure(journal.pending[0].id)
+    #expect(journal.visible.prescriptions == [another])
+    #expect(journal.pending.last?.failure != nil)
+    #expect(journal.neededFiles == [photo.id])
+    #expect(journal.cleanups.isEmpty)
+    let extra = Delivery(date: another.startDate, quantity: 6)
+    try journal.enqueue([.deliver(another.id, extra)], cloud: true)
+    #expect(journal.visible.prescription(another.id)?.deliveries == [extra])
+    #expect(journal.pending.last?.failure != nil)
+}

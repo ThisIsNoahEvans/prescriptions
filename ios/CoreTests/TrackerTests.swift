@@ -338,3 +338,44 @@ private func until(_ condition: () -> Bool) async throws {
         #expect(tracker.library.prescriptions.isEmpty)
     }
 }
+
+@MainActor
+@Test func discardingOneConflictKeepsUnrelatedDeliveriesThroughRestart() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let workspace = Workspace.account(project: "demo", uid: "one")
+    let backend = FakeBackend()
+    let tracker = try Tracker(root: root, workspace: workspace, backend: backend)
+    tracker.start()
+    let first = example(), second = example(stock: 6)
+    backend.receive?(.prescriptions([first, second], invalid: 0))
+    tracker.setOnline(false)
+    let delivery = Delivery(date: second.startDate, quantity: 28)
+    let append = Change.deliver(second.id, delivery)
+    try tracker.save([.edit(first.id, .notes(from: "", to: "A")),
+                      .edit(first.id, .notes(from: "A", to: "B")), append])
+    let failedID = try #require(tracker.journal.pending.first?.id)
+    let deliveryID = try #require(tracker.journal.pending.last?.id)
+    backend.failure = .rejected(.conflict)
+    tracker.setOnline(true)
+    try await until { tracker.issue != nil }
+    tracker.setOnline(false)
+    #expect(throws: TrackerError.conflict) { try tracker.discardFailure(deliveryID) }
+    try tracker.discardFailure(failedID)
+    #expect(tracker.journal.pending.first?.id == deliveryID)
+    #expect(tracker.journal.pending.last?.failure != nil)
+    #expect(tracker.library.prescription(first.id)?.notes == "")
+    #expect(tracker.library.prescription(second.id)?.deliveries == [delivery])
+    tracker.stop()
+
+    backend.failure = nil
+    let restored = try Tracker(root: root, workspace: workspace, backend: backend)
+    #expect(restored.library.prescription(second.id)?.deliveries == [delivery])
+    restored.start()
+    try await until { restored.pendingCount == 1 && restored.issue != nil }
+    #expect(backend.commits.last == append)
+    #expect(try restored.vault.read().confirmed.prescription(second.id)?.deliveries == [delivery])
+    try restored.discardFailure(try #require(restored.journal.pending.first?.id))
+    #expect(restored.pendingCount == 0)
+    #expect(backend.commits.count == 2)
+}

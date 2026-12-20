@@ -255,6 +255,17 @@ final class Tracker {
         cleanupDelay = 30
     }
 
+    func discardFailure(_ id: UUID) throws {
+        try allowChanges()
+        guard !transferring else { throw TrackerError("Wait for the current change to finish.") }
+        var next = journal
+        try next.discardFailure(id)
+        try persist(next)
+        storageError = nil
+        waiting = false
+        flush()
+    }
+
     func discardPending() throws {
         try allowChanges()
         guard !transferring else { throw TrackerError("Wait for the current change to finish.") }
