@@ -145,6 +145,8 @@ struct AuthenticationView: View {
                 let address = Input.tidy(email)
                 if let challenge {
                     try await accounts.resolve(challenge, id: factorID, code: code)
+                    self.challenge = nil
+                    code = ""
                 } else if mode == .reset {
                     try await accounts.reset(address)
                     resetSent = true
@@ -158,7 +160,7 @@ struct AuthenticationView: View {
                     case .register:
                         let sent = try await accounts.register(email: address, password: password)
                         session.message = sent ? "We sent a verification link to your email address." :
-                            "Your account was created. Send another verification email from Settings."
+                            "Your account was created. Tap Resend Verification Email to try again."
                     case .linkPassword:
                         try await accounts.link(EmailAuthProvider.credential(withEmail: address, password: password))
                     case .signIn, .confirm:
@@ -181,6 +183,60 @@ struct AuthenticationView: View {
                 if challenge != nil { code = "" }
                 if (error as NSError).code != -5 { message = friendlyError(error) }
             }
+        }
+    }
+}
+
+struct EmailVerificationView: View {
+    let accounts: AccountService
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Label("Check your inbox", systemImage: "envelope.open")
+                        .font(.headline)
+                    Text(accounts.details?.email ?? "").textSelection(.enabled)
+                } footer: {
+                    Text("Open the verification link in your email, then return here to access your prescriptions.")
+                }
+                Section {
+                    Button("I’ve Verified My Email") {
+                        run {
+                            try await accounts.refresh()
+                            if accounts.access == .verifyEmail {
+                                message = "This address is still unverified. Open the latest link in your email and try again."
+                            }
+                        }
+                    }
+                    Button("Resend Verification Email") {
+                        run {
+                            try await accounts.verifyEmail()
+                            message = "Check your inbox for the new link."
+                        }
+                    }
+                    if busy { ProgressView("Please wait") }
+                }
+                Button("Sign Out", role: .destructive) {
+                    do { try accounts.signOut() }
+                    catch { message = friendlyError(error) }
+                }
+            }
+            .disabled(busy)
+            .navigationTitle("Verify Email")
+            .notice($message, title: "Verify Email")
+        }
+    }
+
+    private func run(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await operation() }
+            catch { message = friendlyError(error) }
         }
     }
 }

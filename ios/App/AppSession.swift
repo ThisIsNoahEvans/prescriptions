@@ -60,22 +60,27 @@ final class AppSession {
         }
         monitor.start(queue: DispatchQueue(label: "Prescriptions.Network"))
         if let accounts {
-            accounts.didChange = { [weak self] uid in self?.restore(uid: uid) }
+            accounts.didChange = { [weak self] in self?.restore() }
             accounts.observe()
         } else {
-            restore(uid: nil)
+            restore()
         }
     }
 
-    func restore(uid: String?) {
+    func restore() {
+        let access = accounts?.access ?? .signedOut
         guard UIApplication.shared.isProtectedDataAvailable else {
-            if case .account(_, let current)? = tracker?.workspace, uid != current { detach() }
+            if case .account(_, let current)? = tracker?.workspace, access != .verified(current) { detach() }
             return
         }
         restoring = false
         loadFailure = nil
         do {
-            if let uid, let accounts {
+            if access == .verifyEmail {
+                requestedDevice = false
+                rememberDeviceChoice()
+                detach()
+            } else if case .verified(let uid) = access, let accounts {
                 if case .account(_, let current)? = tracker?.workspace, current == uid { return }
                 if tracker != nil { detach() }
                 requestedDevice = false
@@ -111,7 +116,7 @@ final class AppSession {
 
     func protectedData(_ available: Bool) {
         if available {
-            restore(uid: accounts?.details?.uid)
+            restore()
             tracker?.setUnlocked(true)
             foreground()
         } else {
@@ -122,6 +127,9 @@ final class AppSession {
 
     func foreground() {
         today = Day()
+        if connected, let accounts, accounts.access == .verifyEmail {
+            Task { try? await accounts.refresh() }
+        }
         if let tracker {
             if tracker.cloud && connected && !tracker.deletingAccount {
                 Task { [weak self] in try? await self?.accounts?.refresh() }
@@ -139,7 +147,7 @@ final class AppSession {
         guard accounts?.details == nil else { return }
         requestedDevice = true
         rememberDeviceChoice()
-        restore(uid: nil)
+        restore()
     }
 
     private func rememberDeviceChoice() {

@@ -49,7 +49,11 @@ final class AccountService {
     private var registration: AuthStateDidChangeListenerHandle?
     private(set) var details: AccountDetails?
     let googleAvailable: Bool
-    var didChange: ((String?) -> Void)?
+    var didChange: (() -> Void)?
+
+    var access: AccountAccess {
+        AccountAccess(uid: details?.uid, emailVerified: details?.verified == true)
+    }
 
     init?(bundle: Bundle = .main) {
         guard let path = bundle.path(forResource: "GoogleService-Info", ofType: "plist"),
@@ -88,12 +92,13 @@ final class AccountService {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.details = self.auth.currentUser.map(AccountDetails.init)
-                self.didChange?(self.details?.uid)
+                self.didChange?()
             }
         }
     }
 
     func tracker(for uid: String, root: URL) throws -> Tracker {
+        guard access == .verified(uid) else { throw TrackerError.noAccount }
         let remote = try FirebaseBackend(auth: auth, db: database, storage: storage, uid: uid, bucket: bucket)
         return try Tracker(root: root, workspace: .account(project: project, uid: uid), backend: remote)
     }
@@ -102,7 +107,9 @@ final class AccountService {
         let user = try current()
         try await user.reload()
         guard auth.currentUser?.uid == user.uid else { throw TrackerError.noAccount }
+        let previous = access
         details = AccountDetails(user)
+        if access != previous { didChange?() }
     }
 
     private func current() throws -> User {

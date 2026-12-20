@@ -17,7 +17,8 @@ final class FirebaseBackend: AccountBackend {
     private var listeners: [ListenerRegistration] = []
 
     init(auth: Auth, db: Firestore, storage: Storage, uid: String, bucket: String) throws {
-        guard Input.safeID(uid), auth.currentUser?.uid == uid, !bucket.isEmpty else { throw TrackerError.noAccount }
+        guard Input.safeID(uid), let owner = auth.currentUser, owner.uid == uid, owner.isEmailVerified,
+              !bucket.isEmpty else { throw TrackerError.noAccount }
         self.auth = auth
         self.db = db
         self.storage = storage
@@ -27,7 +28,9 @@ final class FirebaseBackend: AccountBackend {
 
     private func requireOwner() throws {
         try Task.checkCancellation()
-        guard auth.currentUser?.uid == codec.owner else { throw TrackerError.noAccount }
+        guard let owner = auth.currentUser, owner.uid == codec.owner, owner.isEmailVerified else {
+            throw TrackerError.noAccount
+        }
     }
 
     func stop() {

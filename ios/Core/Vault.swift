@@ -1,6 +1,19 @@
 import Foundation
 import CryptoKit
 
+/// Authentication alone does not grant access to an email address that
+/// can receive prescription reminders. Use this for new and restored users.
+enum AccountAccess: Equatable, Sendable {
+    case signedOut
+    case verifyEmail
+    case verified(String)
+
+    init(uid: String?, emailVerified: Bool) {
+        guard let uid else { self = .signedOut; return }
+        self = emailVerified ? .verified(uid) : .verifyEmail
+    }
+}
+
 enum Workspace: Hashable, Sendable {
     case device
     case account(project: String, uid: String)

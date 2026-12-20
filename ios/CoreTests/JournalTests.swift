@@ -117,3 +117,11 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     #expect(journal.confirmed.prescriptions[0].categoryID == nil)
     #expect(journal.confirmed.categories.isEmpty)
 }
+
+@Test func onlyVerifiedAccountsCanRestoreALibrary() {
+    #expect(AccountAccess(uid: nil, emailVerified: false) == .signedOut)
+    #expect(AccountAccess(uid: nil, emailVerified: true) == .signedOut)
+    #expect(AccountAccess(uid: "new", emailVerified: false) == .verifyEmail)
+    #expect(AccountAccess(uid: "new", emailVerified: true) == .verified("new"))
+    #expect(AccountAccess(uid: "other", emailVerified: true) != .verified("new"))
+}

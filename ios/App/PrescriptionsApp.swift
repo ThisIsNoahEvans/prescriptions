@@ -55,10 +55,12 @@ struct RootView: View {
                 } description: {
                     Text(error)
                 } actions: {
-                    Button("Try Again") { session.restore(uid: session.accounts?.details?.uid) }
+                    Button("Try Again") { session.restore() }
                 }
             } else if session.restoring {
                 ProgressView("Opening prescriptions")
+            } else if let accounts = session.accounts, accounts.access == .verifyEmail {
+                EmailVerificationView(accounts: accounts)
             } else if let tracker = session.tracker {
                 LibraryTabs()
                     .environment(tracker)

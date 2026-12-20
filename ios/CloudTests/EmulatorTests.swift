@@ -40,14 +40,35 @@ func accountAndStorageRoundTrip() async throws {
     storage.maxDownloadRetryTime = 3
     storage.maxUploadRetryTime = 3
     storage.maxOperationRetryTime = 3
-    let email = "test-\(UUID().uuidString)@example.invalid"
+    let email = "test-\(UUID().uuidString.lowercased())@example.invalid"
     let password = UUID().uuidString
     let session = Auth(app: app, keychainStorageProvider: EphemeralKeychain())
     session.useEmulator(withHost: "127.0.0.1", port: 19699)
     let user = try await session.createUser(withEmail: email, password: password).user
     try auth.updateCurrentUser(user, byForce: false, savingToDisk: false)
     defer { try? auth.updateCurrentUser(nil, byForce: false, savingToDisk: false) }
-    let backend = try FirebaseBackend(auth: auth, db: db, storage: storage, uid: user.uid, bucket: bucket)
+    let uid = user.uid
+    let initiallyVerified = user.isEmailVerified
+    #expect(!initiallyVerified)
+    #expect(throws: TrackerError.noAccount) {
+        _ = try FirebaseBackend(auth: auth, db: db, storage: storage, uid: uid, bucket: bucket)
+    }
+    // The local Auth emulator exposes verification links for synthetic users.
+    // Never send a real email or depend on an external account.
+    struct VerificationLinks: Decodable {
+        struct Link: Decodable { let email: String; let oobCode: String }
+        let oobCodes: [Link]
+    }
+    try await user.sendEmailVerification()
+    let inbox = try #require(URL(string: "http://127.0.0.1:19699/emulator/v1/projects/demo-prescriptions/oobCodes"))
+    let (data, _) = try await URLSession.shared.data(from: inbox)
+    let links = try JSONDecoder().decode(VerificationLinks.self, from: data)
+    let code = try #require(links.oobCodes.first(where: { $0.email == email })?.oobCode)
+    try await session.applyActionCode(code)
+    try await user.reload()
+    let nowVerified = user.isEmailVerified
+    #expect(nowVerified)
+    let backend = try FirebaseBackend(auth: auth, db: db, storage: storage, uid: uid, bucket: bucket)
     let codec = CloudCodec(owner: user.uid, bucket: bucket)
     let root = db.collection("users").document(user.uid)
     let category = Category(name: "Regular", color: "#2563EB")
