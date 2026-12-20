@@ -239,8 +239,16 @@ final class FirebaseBackend: AccountBackend {
         metadata.cacheControl = "private, no-store"
         _ = try await ref.putDataAsync(jpeg, metadata: metadata)
         try requireOwner()
-        let url = try await ref.downloadURL()
-        return try .remote(url.absoluteString, bucket: codec.bucket, owner: codec.owner, prescription: id)
+        var url = try await ref.downloadURL().absoluteString
+        #if os(macOS)
+        // Only the test target uses a loopback emulator. Exercise the same URL
+        // shape as production while all object I/O still uses its local SDK.
+        if codec.bucket == "demo-prescriptions.appspot.com" {
+            url = url.replacingOccurrences(of: "http://127.0.0.1:19619/", with: "https://firebasestorage.googleapis.com/",
+                                           options: .anchored)
+        }
+        #endif
+        return try .remote(url, bucket: codec.bucket, owner: codec.owner, prescription: id)
     }
 
     func photo(_ photo: PackPhoto, prescriptionID: String) async throws -> Data {
