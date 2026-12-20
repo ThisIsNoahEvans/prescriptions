@@ -11,7 +11,7 @@ final class AppSession {
     private let monitor = NWPathMonitor()
     private var connected = true
     private var started = false
-    private var openingAccount = false
+    private var deletingAccount = false
     private var requestedDevice: Bool
     private(set) var tracker: Tracker?
     private(set) var today = Day()
@@ -21,6 +21,7 @@ final class AppSession {
     private(set) var locked: Bool
     private(set) var authenticating = false
     var message: String?
+    private(set) var lockMessage: String?
     private let testing: Bool
 
     init() {
@@ -64,24 +65,27 @@ final class AppSession {
     }
 
     func restore(uid: String?) {
-        guard UIApplication.shared.isProtectedDataAvailable else { return }
+        guard UIApplication.shared.isProtectedDataAvailable else {
+            if case .account(_, let current)? = tracker?.workspace, uid != current { detach() }
+            return
+        }
         restoring = false
         loadFailure = nil
         do {
             if let uid, let accounts {
                 if case .account(_, let current)? = tracker?.workspace, current == uid { return }
-                detach()
+                if tracker != nil { detach() }
                 requestedDevice = false
                 rememberDeviceChoice()
                 let remote = try accounts.tracker(for: uid, root: root)
                 install(remote)
             } else if requestedDevice {
                 if tracker?.workspace != .device {
-                    detach()
+                    if tracker != nil { detach() }
                     try install(Tracker(root: root, workspace: .device))
                 }
             } else {
-                if tracker?.cloud == true && !openingAccount {
+                if tracker?.cloud == true && !deletingAccount {
                     message = "Your session ended. Sign in to the same account to resume any unsent changes."
                 }
                 detach()
@@ -103,16 +107,22 @@ final class AppSession {
     }
 
     func protectedData(_ available: Bool) {
-        tracker?.setUnlocked(available)
         if available {
-            if tracker == nil { restore(uid: accounts?.details?.uid) }
+            restore(uid: accounts?.details?.uid)
+            tracker?.setUnlocked(true)
             foreground()
-        } else if lockEnabled { locked = true }
+        } else {
+            tracker?.setUnlocked(false)
+            if lockEnabled { locked = true }
+        }
     }
 
     func foreground() {
         today = Day()
         if let tracker {
+            if tracker.cloud && connected && !tracker.deletingAccount {
+                Task { [weak self] in try? await self?.accounts?.refresh() }
+            }
             if !tracker.failedFeeds.isEmpty || tracker.waiting { tracker.start() }
             refreshAlerts()
         }
@@ -153,8 +163,8 @@ final class AppSession {
 
     func deleteAccount(_ account: AccountService, tracker selected: Tracker) async throws {
         guard let tracker, tracker === selected, accounts === account else { throw TrackerError.noAccount }
-        openingAccount = true
-        defer { openingAccount = false }
+        deletingAccount = true
+        defer { deletingAccount = false }
         let skipped = try await account.delete(tracker: tracker)
         tracker.stop()
         if self.tracker === tracker { detach() }
@@ -175,10 +185,12 @@ final class AppSession {
     func authenticate(enabling: Bool? = nil) async {
         guard !authenticating else { return }
         authenticating = true
+        lockMessage = nil
         defer { authenticating = false }
         let context = LAContext()
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
-            message = "Set an iPhone passcode to use app lock."
+            let problem = "Set an iPhone passcode to use app lock."
+            if locked { lockMessage = problem } else { message = problem }
             return
         }
         do {
@@ -191,35 +203,64 @@ final class AppSession {
             locked = false
         } catch {
             if let code = (error as? LAError)?.code, [.userCancel, .appCancel, .systemCancel].contains(code) { return }
-            message = "Authentication failed. Try again using your iPhone passcode."
+            let problem = "Authentication failed. Try again using your iPhone passcode."
+            if locked { lockMessage = problem } else { message = problem }
         }
     }
 }
 
-/// Above every SwiftUI presentation, including a photo viewer or a sign-in sheet.
+/// A separate window covers every presentation, including a photo viewer or
+/// sign-in sheet. Keep the form mounted while switching to an authenticator.
 @MainActor
 final class PrivacyScreen {
+    private weak var previousKeyWindow: UIWindow?
     private var cover: UIWindow?
-    func update(hidden: Bool) {
-        if hidden {
+
+    func update(phase: ScenePhase, session: AppSession) {
+        if phase == .active && !session.locked {
             cover?.isHidden = true
             cover = nil
-        } else if cover == nil,
-                  let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
-            let window = UIWindow(windowScene: scene)
-            window.windowLevel = .alert + 1
-            window.rootViewController = UIHostingController(rootView: PrivacyCover())
+            previousKeyWindow?.makeKey()
+            previousKeyWindow = nil
+            return
+        }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let window = cover ?? UIWindow(windowScene: scene)
+        if cover == nil { previousKeyWindow = scene.keyWindow }
+        window.windowLevel = .alert + 1
+        window.backgroundColor = .systemBackground
+        let view = PrivacyCover(showUnlock: phase == .active).environment(session)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.rootViewController?.view.accessibilityViewIsModal = true
+        cover = window
+        if phase == .active {
+            window.makeKeyAndVisible()
+        } else {
             window.isHidden = false
-            cover = window
         }
     }
 }
 
 struct PrivacyCover: View {
+    @Environment(AppSession.self) private var session
+    let showUnlock: Bool
+
     var body: some View {
         ZStack {
             Color(uiColor: .systemBackground).ignoresSafeArea()
-            Image("Mark").resizable().scaledToFit().frame(width: 90).accessibilityHidden(true)
+            if showUnlock && session.locked {
+                ContentUnavailableView {
+                    Label("Prescriptions locked", systemImage: "lock.fill")
+                } description: {
+                    Text(session.lockMessage ?? "Use Face ID, Touch ID or your passcode to continue.")
+                } actions: {
+                    Button("Unlock") { Task { await session.authenticate() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(session.authenticating)
+                }
+            } else {
+                Image("Mark").resizable().scaledToFit().frame(width: 90).accessibilityHidden(true)
+            }
         }
     }
 }

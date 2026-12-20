@@ -17,9 +17,12 @@ struct PrescriptionsApp: App {
                     if session.accounts?.googleAvailable == true { _ = GIDSignIn.sharedInstance.handle(url) }
                 }
                 .onChange(of: scene, initial: true) { _, phase in
-                    privacy.update(hidden: phase == .active)
-                    if phase == .active { session.foreground() }
                     if phase == .background { session.background() }
+                    privacy.update(phase: phase, session: session)
+                    if phase == .active { session.foreground() }
+                }
+                .onChange(of: session.locked) {
+                    privacy.update(phase: scene, session: session)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
                     session.protectedData(false)
@@ -46,17 +49,7 @@ struct RootView: View {
     var body: some View {
         @Bindable var session = session
         Group {
-            if session.locked {
-                ContentUnavailableView {
-                    Label("Prescriptions locked", systemImage: "lock.fill")
-                } description: {
-                    Text("Use Face ID, Touch ID or your passcode to continue.")
-                } actions: {
-                    Button("Unlock") { Task { await session.authenticate() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(session.authenticating)
-                }
-            } else if let error = session.loadFailure {
+            if let error = session.loadFailure {
                 ContentUnavailableView {
                     Label("Can’t open prescriptions", systemImage: "exclamationmark.triangle")
                 } description: {
@@ -76,6 +69,10 @@ struct RootView: View {
                 WelcomeView()
             }
         }
+        .opacity(session.locked ? 0 : 1)
+        .accessibilityHidden(session.locked)
+        .allowsHitTesting(!session.locked)
+        .overlay { if session.locked { PrivacyCover(showUnlock: true) } }
         .notice($session.message)
     }
 }
