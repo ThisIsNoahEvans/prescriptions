@@ -41,8 +41,19 @@ export function Modal({
         setIsVisible(true);
       });
     } else {
-      setIsVisible(false);
-      unlockBodyScroll();
+      // When isOpen becomes false, trigger closing animation
+      if (!isClosing) {
+        setIsClosing(true);
+        setIsVisible(false);
+        const timer = setTimeout(() => {
+          unlockBodyScroll();
+          setIsClosing(false);
+        }, 300);
+        return () => {
+          clearTimeout(timer);
+          unlockBodyScroll();
+        };
+      }
     }
 
     return () => {
@@ -53,8 +64,9 @@ export function Modal({
   const handleClose = () => {
     setIsClosing(true);
     setIsVisible(false);
-    unlockBodyScroll();
     setTimeout(() => {
+      unlockBodyScroll();
+      setIsClosing(false);
       onClose();
     }, 300);
   };
