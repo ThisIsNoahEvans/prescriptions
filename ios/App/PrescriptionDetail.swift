@@ -59,6 +59,7 @@ struct PrescriptionDetail: View {
                         }
                     }
 
+                    PackPhotos(record: record)
                     DeliveryHistory(record: record, today: session.today)
 
                     Section {

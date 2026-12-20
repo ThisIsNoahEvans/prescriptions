@@ -10,6 +10,8 @@ struct PrescriptionEditor: View {
     @State private var error: String?
     @State private var confirmDiscard = false
     @State private var saved = false
+    @State private var photos: [DraftPhoto] = []
+    @State private var loadingPhotos = false
 
     init(record: Prescription? = nil, today: Day, defaults: [Int]) {
         let initial = PrescriptionDraft(original: record, today: today, defaults: defaults)
@@ -17,7 +19,7 @@ struct PrescriptionEditor: View {
         _draft = State(initialValue: initial)
     }
 
-    private var changed: Bool { draft != initial || !reminderInput.isEmpty }
+    private var changed: Bool { draft != initial || !reminderInput.isEmpty || !photos.isEmpty || loadingPhotos }
 
     var body: some View {
         NavigationStack {
@@ -65,6 +67,7 @@ struct PrescriptionEditor: View {
                         .lineLimit(3...10)
                         .accessibilityIdentifier("prescription.notes")
                 }
+                if draft.original == nil { NewPhotos(photos: $photos, loading: $loadingPhotos) }
                 Section {
                     NumberRow(title: "Days to reorder", hint: "10", value: $draft.buffer, identifier: "prescription.buffer")
                 } footer: {
@@ -93,7 +96,7 @@ struct PrescriptionEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
-                        .disabled(saved || Input.tidy(draft.name).isEmpty || (draft.original != nil && !changed))
+                        .disabled(saved || loadingPhotos || Input.tidy(draft.name).isEmpty || (draft.original != nil && !changed))
                         .accessibilityIdentifier("prescription.save")
                 }
             }
@@ -115,7 +118,7 @@ struct PrescriptionEditor: View {
                 throw TrackerError("The selected category is no longer available. Choose another category.")
             }
             if form.original == nil {
-                try tracker.add(form.validated(), images: [])
+                try tracker.add(form.validated(), images: photos.map(\.bytes))
             } else {
                 try tracker.save(form.changes())
             }

@@ -11,6 +11,7 @@
 		002788C5B4971F2B6D5AEDC1 /* EmulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A06C35CE4BC02C17C508941 /* EmulatorTests.swift */; };
 		01132E5E6DBC7286B60AA4EB /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A3D84BAE6DD0BC91A8B522A2 /* GoogleSignIn */; };
 		034388F2691CB118CA2CA222 /* PrescriptionDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7044C0AEA48F5BC10D4B6CC /* PrescriptionDraft.swift */; };
+		06F7D38ECC91CE22F9384285 /* PackPhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F53D3F8DAF1E6F24FF0FB5 /* PackPhotos.swift */; };
 		07DD6A7C39FF4B7BD795E0A0 /* FirebaseBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1434C2FCE127D2A4F86CE2F2 /* FirebaseBackend.swift */; };
 		0A7CEE4B4ABB6790CD92E2B9 /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 021714A993FC7C96106C2047 /* Tracker.swift */; };
 		0B9257E6E6B2EB01D6BC96B7 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A6D76C1B4FF81847187F1D40 /* AppIcon.icon */; };
@@ -34,6 +35,7 @@
 		897318C51DF19026D618D76C /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 651BACC27203A8F17ECAF3BF /* Reminders.swift */; };
 		8A15B71F92C09576D99F7AF2 /* AuthenticationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EB93D5CD1470D3016C68543 /* AuthenticationView.swift */; };
 		8B0EBA3432BB3F64B0B363A4 /* FirebaseBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1434C2FCE127D2A4F86CE2F2 /* FirebaseBackend.swift */; };
+		8DC4B4E9C6817C1D8716CADF /* PackImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667C7A054273F03274354531 /* PackImage.swift */; };
 		8FB1BCB72C54D4F266676610 /* PrescriptionsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 483088B82BA50AF637FB596C /* PrescriptionsApp.swift */; };
 		944058ED253C3E68A235F75D /* Day.swift in Sources */ = {isa = PBXBuildFile; fileRef = F89E0C0A36C99C18028A1AFA /* Day.swift */; };
 		96A46E3350182CC093C95A02 /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D288EADDF5A6B1756AB3EF3 /* Journal.swift */; };
@@ -54,6 +56,7 @@
 		E85C603DEB8BCFEF882463A7 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 554EE7E20FE86C408D4DA368 /* GoogleSignInSwift */; };
 		EAF86C928000B88EC18EAFA4 /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B0F129E16D6B06F2392E48F /* AppSession.swift */; };
 		F1DB7A73D371D40F08C1C2D2 /* Supply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A710A510BD22F4861424FF0 /* Supply.swift */; };
+		F37DD26E6C13C68A027808D1 /* PackImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667C7A054273F03274354531 /* PackImage.swift */; };
 		F8B0DFAC58238C6A4F06A9B9 /* CategoriesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58D4654162711851728EF84E /* CategoriesScreen.swift */; };
 /* End PBXBuildFile section */
 
@@ -70,6 +73,7 @@
 /* Begin PBXFileReference section */
 		021714A993FC7C96106C2047 /* Tracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
 		024473F6ABFDAEC3B824D928 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		07F53D3F8DAF1E6F24FF0FB5 /* PackPhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackPhotos.swift; sourceTree = "<group>"; };
 		0A0C86761489342F4396F57C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		0A710A510BD22F4861424FF0 /* Supply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Supply.swift; sourceTree = "<group>"; };
 		0D288EADDF5A6B1756AB3EF3 /* Journal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
@@ -84,6 +88,7 @@
 		58D4654162711851728EF84E /* CategoriesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoriesScreen.swift; sourceTree = "<group>"; };
 		5D599F797E5AD1BA102A423A /* SyncScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncScreen.swift; sourceTree = "<group>"; };
 		651BACC27203A8F17ECAF3BF /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
+		667C7A054273F03274354531 /* PackImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackImage.swift; sourceTree = "<group>"; };
 		6A06C35CE4BC02C17C508941 /* EmulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorTests.swift; sourceTree = "<group>"; };
 		6B0F129E16D6B06F2392E48F /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
 		6B440E4A54F25D8F5DB8B604 /* CloudCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudCodecTests.swift; sourceTree = "<group>"; };
@@ -149,6 +154,7 @@
 				B3EECE2898827140DC7D92F6 /* CalendarScreen.swift */,
 				58D4654162711851728EF84E /* CategoriesScreen.swift */,
 				DB144972FAFED5737EF34DD1 /* DeliveryEditor.swift */,
+				07F53D3F8DAF1E6F24FF0FB5 /* PackPhotos.swift */,
 				E8A6776E6FBB625C3CB50119 /* PrescriptionDetail.swift */,
 				3860492EA4EC875D4CF6AC6B /* PrescriptionEditor.swift */,
 				FA6319DEDD12F49348B34BA9 /* PrescriptionList.swift */,
@@ -186,6 +192,7 @@
 			children = (
 				F89E0C0A36C99C18028A1AFA /* Day.swift */,
 				0D288EADDF5A6B1756AB3EF3 /* Journal.swift */,
+				667C7A054273F03274354531 /* PackImage.swift */,
 				E7044C0AEA48F5BC10D4B6CC /* PrescriptionDraft.swift */,
 				DD316A50FBAC24C50A27D591 /* Records.swift */,
 				651BACC27203A8F17ECAF3BF /* Reminders.swift */,
@@ -392,6 +399,8 @@
 				C0AE9E8D778607D14A8A28F0 /* DeliveryEditor.swift in Sources */,
 				8B0EBA3432BB3F64B0B363A4 /* FirebaseBackend.swift in Sources */,
 				5F57A4E664FDADDCB45321BB /* Journal.swift in Sources */,
+				8DC4B4E9C6817C1D8716CADF /* PackImage.swift in Sources */,
+				06F7D38ECC91CE22F9384285 /* PackPhotos.swift in Sources */,
 				8752BF4E4D5ED70DFAFF77E6 /* PrescriptionDetail.swift in Sources */,
 				CFCE9E0AC52202C6A89B9D46 /* PrescriptionDraft.swift in Sources */,
 				3B7FEE9E8551E213BE9E9A3C /* PrescriptionEditor.swift in Sources */,
@@ -426,6 +435,7 @@
 				002788C5B4971F2B6D5AEDC1 /* EmulatorTests.swift in Sources */,
 				07DD6A7C39FF4B7BD795E0A0 /* FirebaseBackend.swift in Sources */,
 				96A46E3350182CC093C95A02 /* Journal.swift in Sources */,
+				F37DD26E6C13C68A027808D1 /* PackImage.swift in Sources */,
 				034388F2691CB118CA2CA222 /* PrescriptionDraft.swift in Sources */,
 				C7639E2437A7323AD72050DA /* Records.swift in Sources */,
 				6AD881BBA8EAA5EF5CCD8E9C /* Reminders.swift in Sources */,
