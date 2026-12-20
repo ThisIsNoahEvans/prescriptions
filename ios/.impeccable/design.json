@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T16:39:03Z",
+  "title": "Design System: Prescription Tracker for iPhone",
+  "extensions": {
+    "colorMeta": {
+      "action-blue": {
+        "role": "primary",
+        "displayName": "Action blue",
+        "canonical": "rgb(10% 30.5% 81%)",
+        "tonalRamp": [
+          "oklch(15% 0.047 263.6)",
+          "oklch(26% 0.09 263.6)",
+          "oklch(38% 0.145 263.6)",
+          "oklch(49% 0.192 263.6)",
+          "oklch(61% 0.176 263.6)",
+          "oklch(72% 0.13 263.6)",
+          "oklch(84% 0.076 263.6)",
+          "oklch(95% 0.023 263.6)"
+        ]
+      },
+      "action-blue-dark": {
+        "role": "primary",
+        "displayName": "Action blue in dark appearance",
+        "canonical": "rgb(41.4% 67.5% 100%)",
+        "tonalRamp": [
+          "oklch(15% 0.047 254.7)",
+          "oklch(26% 0.09 254.7)",
+          "oklch(38% 0.145 254.7)",
+          "oklch(49% 0.192 254.7)",
+          "oklch(61% 0.176 254.7)",
+          "oklch(72% 0.13 254.7)",
+          "oklch(84% 0.076 254.7)",
+          "oklch(95% 0.023 254.7)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "stock": {
+        "displayName": "Estimated balance",
+        "purpose": "Bold rounded largeTitle with monospaced digits."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Prescription names and reorder counts."
+      },
+      "order": {
+        "displayName": "Order status",
+        "purpose": "Medium subheadline for the order date or urgency."
+      },
+      "quantity": {
+        "displayName": "Quantity",
+        "purpose": "Monospaced digits in the stock display, entry fields and delivery history."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "filter-and-scroll",
+        "value": "withAnimation",
+        "purpose": "SwiftUI animates the due filter and return to the calendar."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Prominent button",
+      "kind": "button",
+      "refersTo": "button-prominent",
+      "description": "Primary action on the welcome and empty screens.",
+      "html": "<button class=\"ds-primary\">Sign In</button>",
+      "css": ".ds-primary{min-height:44px;border:0;border-radius:12px;padding:12px 16px;font:600 17px system-ui;width:100%;color:white;background:rgb(10% 30.5% 81%)}@media(prefers-color-scheme:dark){.ds-primary{background:rgb(41.4% 67.5% 100%);color:#101114}}.ds-primary:hover{filter:brightness(.91)}.ds-primary:focus-visible{outline:2px solid Highlight;outline-offset:2px}.ds-primary:active{opacity:.7}.ds-primary:disabled{opacity:.45}"
+    },
+    {
+      "name": "Bordered button",
+      "kind": "button",
+      "refersTo": "button-bordered",
+      "description": "Choose a device-only library.",
+      "html": "<button class=\"ds-secondary\"><svg aria-hidden=\"true\" width=\"13\" height=\"20\" viewBox=\"0 0 13 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M3 1h7q2 0 2 2v14q0 2-2 2H3q-2 0-2-2V3q0-2 2-2ZM5 3h3M5 17h3\"/></svg>Use This iPhone Only</button>",
+      "css": ".ds-secondary{min-height:44px;border:0;border-radius:12px;padding:12px 16px;font:600 17px system-ui;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:rgb(120 120 128/.14);color:rgb(10% 30.5% 81%)}@media(prefers-color-scheme:dark){.ds-secondary{color:rgb(41.4% 67.5% 100%)}}.ds-secondary:hover{filter:brightness(.91)}.ds-secondary:focus-visible{outline:2px solid Highlight;outline-offset:2px}.ds-secondary:active{opacity:.7}.ds-secondary:disabled{opacity:.45}"
+    },
+    {
+      "name": "Number row",
+      "kind": "input",
+      "refersTo": "number-row",
+      "description": "Keep the field label visible while entering a quantity.",
+      "html": "<label class=\"ds-number\">Tablets received<input inputmode=\"numeric\" value=\"28\" aria-label=\"Tablets received\"></label>",
+      "css": ".ds-number{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;font:17px system-ui;color:CanvasText;background:Canvas;padding:0 16px;color-scheme:light dark}.ds-number input{font:inherit;font-variant-numeric:tabular-nums;text-align:right;width:78px;min-height:34px;border:0;background:transparent;color:inherit}.ds-number input:hover{filter:brightness(.91)}.ds-number input:focus-visible{outline:2px solid Highlight;outline-offset:2px}.ds-number input:active{opacity:.7}.ds-number input:disabled{opacity:.45}"
+    },
+    {
+      "name": "Order summary",
+      "kind": "button",
+      "refersTo": "order-summary",
+      "description": "Toggle the list of prescriptions due to order.",
+      "html": "<button class=\"ds-due\" aria-pressed=\"false\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"currentColor\"><path d=\"M1 3h4l1 3h16l-3 10H7L4 5H1ZM8 18a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4Z\"/></svg><span><strong>1 to reorder</strong>Show only these</span><i aria-hidden=\"true\"></i></button>",
+      "css": ".ds-due{display:flex;width:100%;align-items:center;gap:14px;text-align:left;color:rgb(10% 30.5% 81%);background:Canvas;border:0;padding:4px 16px;font:15px system-ui;color-scheme:light dark}.ds-due svg{padding:12px;border-radius:50%;background:rgb(26 78 207/.12)}.ds-due strong{display:block;font:600 17px system-ui;color:CanvasText;margin-bottom:4px}.ds-due i{width:16px;height:16px;border:1.5px solid CanvasText;border-radius:50%;margin-left:auto}@media(prefers-color-scheme:dark){.ds-due{color:rgb(41.4% 67.5% 100%)}}.ds-due:hover{filter:brightness(.91)}.ds-due:focus-visible{outline:2px solid Highlight;outline-offset:2px}.ds-due:active{opacity:.7}.ds-due:disabled{opacity:.45}"
+    },
+    {
+      "name": "Prescription row",
+      "kind": "card",
+      "refersTo": "prescription-row",
+      "description": "A grouped list link with order status and full days left.",
+      "html": "<button class=\"ds-record\"><strong>Example pack</strong><span class=\"ds-category\">Regular</span><span class=\"ds-order\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"currentColor\"><path d=\"M1 3h4l1 3h16l-3 10H7L4 5H1ZM8 18a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4Z\"/></svg>Order overdue by 3 days</span><span>7 tablets · 7 full days left</span></button>",
+      "css": ".ds-record{display:grid;gap:6px;width:100%;text-align:left;font:15px system-ui;font-variant-numeric:tabular-nums;background:Canvas;color:CanvasText;border:0;padding:6px 16px;color-scheme:light dark}.ds-record strong{font:600 17px system-ui}.ds-record span:last-child,.ds-category{opacity:.76}.ds-category{font-size:12px}.ds-category:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#7c3aed;margin-right:6px}.ds-order{display:flex;align-items:center;gap:6px;font-weight:500}.ds-order svg{color:#ff9500}.ds-record:hover{filter:brightness(.91)}.ds-record:focus-visible{outline:2px solid Highlight;outline-offset:2px}.ds-record:active{opacity:.7}.ds-record:disabled{opacity:.45}"
+    },
+    {
+      "name": "Coverage strip",
+      "kind": "custom",
+      "refersTo": "coverage-strip",
+      "description": "A single accessible estimate for the seven days starting tomorrow.",
+      "html": "<div class=\"ds-strip\" role=\"img\" aria-label=\"5 of the next seven days covered\"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>",
+      "css": ".ds-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:10px 5px;background:rgb(120 120 128/.13);border-radius:14px;font:12px system-ui;color:CanvasText;color-scheme:light dark}.ds-strip span{display:grid;justify-items:center;gap:6px;position:relative}.ds-strip span:before{content:'';display:block;width:24px;height:24px;border-radius:50%;background:rgb(120 120 128/.17);outline:1px solid rgb(120 120 128/.12);outline-offset:-1px}.ds-strip span:nth-child(-n+5):before{background:linear-gradient(#456ce0,rgb(10% 30.5% 81%))}.ds-strip span:nth-child(-n+5):after{content:'';width:13px;height:2px;background:rgb(255 255 255/.8);border-radius:1px;position:absolute;top:11px;transform:rotate(-40deg)}@media(prefers-color-scheme:dark){.ds-strip span:nth-child(-n+5):before{background:linear-gradient(rgb(41.4% 67.5% 100%),#447bd5)}}"
+    },
+    {
+      "name": "Library tabs",
+      "kind": "nav",
+      "refersTo": "library-tabs",
+      "description": "Each tab has a navigation stack.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"Library\"><button aria-current=\"page\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 3a4 4 0 0 1 5.7 0l7.4 7.4a4 4 0 0 1-5.7 5.7L4 8.7A4 4 0 0 1 5 3ZM8.7 12.4l5.7-5.7M3 18h7M6.5 14.5v7\"/></svg>Prescriptions</button><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 5h18v16H3ZM3 10h18M8 2v6M16 2v6M7 14h3m4 0h3m-10 4h3\"/></svg>Calendar</button><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4a8 8 0 1 1 0 16 8 8 0 1 1 0-16ZM12 9a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2\"/></svg>Settings</button></nav>",
+      "css": ".ds-tabs{display:flex;background:Canvas;color:CanvasText;color-scheme:light dark}.ds-tabs button{display:grid;justify-items:center;gap:3px;flex:1;padding:6px 2px;font:500 11px system-ui;color:inherit;background:none;border:0}.ds-tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.ds-tabs [aria-current]{color:rgb(10% 30.5% 81%)}@media(prefers-color-scheme:dark){.ds-tabs [aria-current]{color:rgb(41.4% 67.5% 100%)}}.ds-tabs button:hover{filter:brightness(.91)}.ds-tabs button:focus-visible{outline:2px solid Highlight;outline-offset:2px}.ds-tabs button:active{opacity:.7}.ds-tabs button:disabled{opacity:.45}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The blister pack",
+    "overview": "A prescription row shows when to reorder and how many full days are left. Open it to see the estimated balance and seven wells representing the next seven days.\n\nThe overlapping blue heart appears on the welcome and privacy screens. Its source is `public/logo.png` at `6d631d9`, recorded in the Source field of both shipping PNGs.",
+    "keyCharacteristics": [
+      "Order status expressed in words and a symbol.",
+      "Full days of cover alongside the tablet count.",
+      "Native navigation and forms that respect the system appearance."
+    ],
+    "rules": [
+      {
+        "name": "The Status Rule",
+        "body": "Read the row without its colours. The order label and remaining supply must still explain what needs attention.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep “Last covered day” separate from “Reorder by”.",
+      "Do allow units to wrap below the stock figure.",
+      "Do indicate which estimates depend on a future delivery."
+    ],
+    "donts": [
+      "Don't use the seven wells as a dose log.",
+      "Don't rely on colour alone for urgency or selection.",
+      "Don't include scheduled deliveries in today’s balance."
+    ]
+  }
+}
