@@ -36,7 +36,7 @@ struct SyncLabel: View {
         } icon: {
             Image(systemName: tracker.issue != nil ? "exclamationmark.icloud" :
                     tracker.needsSyncAttention ? "arrow.triangle.2.circlepath.icloud" : "checkmark.icloud")
-                .foregroundStyle(tracker.issue == nil ? Color.accentColor : .orange)
+                .foregroundStyle(tracker.issue == nil ? Color.actionBlue : .orange)
         }
         .accessibilityElement(children: .combine)
     }

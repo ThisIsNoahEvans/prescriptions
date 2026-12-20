@@ -1,6 +1,8 @@
 import SwiftUI
 
 extension Color {
+    static let actionBlue = Color("AccentColor")
+
     init(hex: String) {
         let rgb = Int(hex.dropFirst(), radix: 16) ?? 0x2563EB
         self.init(.sRGB, red: Double((rgb >> 16) & 255) / 255,
@@ -27,17 +29,17 @@ extension Supply {
         if exhausted { return "No full days covered" }
         if startsLater { return "\(daysLeft) \(daysLeft == 1 ? "day" : "days") from start" }
         if daysLeft == 0 { return "Covered through today" }
-        return "\(daysLeft) \(daysLeft == 1 ? "day" : "days") after today"
+        return "\(daysLeft) full \(daysLeft == 1 ? "day" : "days") left"
     }
 
     var prominentColor: Color {
         if exhausted { return .red }
-        return needsOrder ? Color(uiColor: .systemOrange) : .accentColor
+        return needsOrder ? Color(uiColor: .systemOrange) : .actionBlue
     }
 
     var orderSymbol: String {
         if exhausted { return "exclamationmark.circle.fill" }
-        return needsOrder ? "cart.badge.exclamationmark.fill" : "cart"
+        return needsOrder ? "cart.fill" : "cart"
     }
 }
 
@@ -61,6 +63,7 @@ struct PrescriptionList: View {
     @State private var showingSync = false
     @State private var adding = false
     @State private var delivery: Prescription?
+    @State private var sharing = false
 
     private var items: [StockRow] {
         let library = tracker.library
@@ -136,7 +139,7 @@ struct PrescriptionList: View {
                                 NavigationLink(value: row.id) { PrescriptionRow(item: row) }
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
-                                            .tint(.accentColor)
+                                            .tint(.actionBlue)
                                     }
                                     .contextMenu {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
@@ -156,10 +159,18 @@ struct PrescriptionList: View {
             .navigationDestination(for: String.self) { PrescriptionDetail(id: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { orderMenu }
+                if !all.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Reorder List", systemImage: "list.clipboard") { sharing = true }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add Prescription", systemImage: "plus") { adding = true }
                         .accessibilityIdentifier("prescription.add")
                 }
+            }
+            .sheet(isPresented: $sharing) {
+                OrderListEditor(library: tracker.library, today: session.today)
             }
             .sheet(isPresented: $adding) {
                 PrescriptionEditor(today: session.today, defaults: tracker.library.defaults)
@@ -233,6 +244,8 @@ struct PrescriptionList: View {
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "cart.fill").font(.title2).foregroundStyle(.tint)
+                            .frame(width: 44, height: 44)
+                            .background(.tint.opacity(0.12), in: .circle)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(due) to reorder").font(.headline).foregroundStyle(.primary)
                             Text(dueOnly ? "Show all prescriptions" : "Show only these")
@@ -273,10 +286,12 @@ private struct PrescriptionRow: View {
                 CategoryLabel(category: category).font(.caption).foregroundStyle(.secondary)
             }
             if let supply = item.supply {
-                Label(supply.orderLabel, systemImage: supply.orderSymbol)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(supply.needsOrder ? .primary : .secondary)
-                Text("\(supply.remaining.display) tablets · \(supply.coverageLabel)")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: supply.orderSymbol).foregroundStyle(supply.prominentColor)
+                    Text(supply.orderLabel)
+                }
+                .font(.subheadline.weight(.medium))
+                Text("\(supply.remaining.display) \(supply.remaining == 1 ? "tablet" : "tablets") · \(supply.coverageLabel)")
                     .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             } else {
                 Label("Check supply details", systemImage: "exclamationmark.triangle")

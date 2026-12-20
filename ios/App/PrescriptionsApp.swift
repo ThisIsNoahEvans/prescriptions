@@ -11,6 +11,7 @@ struct PrescriptionsApp: App {
         WindowGroup {
             RootView()
                 .environment(session)
+                .tint(Color("AccentColor"))
                 .task { session.start() }
                 .onOpenURL { url in
                     if session.accounts?.googleAvailable == true { _ = GIDSignIn.sharedInstance.handle(url) }

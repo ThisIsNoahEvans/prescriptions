@@ -105,9 +105,12 @@ struct SupplyOverview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(supply.orderLabel, systemImage: supply.orderSymbol)
-                .font(.headline)
-                .symbolRenderingMode(.multicolor)
+            Label {
+                Text(supply.orderLabel)
+            } icon: {
+                Image(systemName: supply.orderSymbol).foregroundStyle(supply.prominentColor)
+            }
+            .font(.headline)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     amount
@@ -133,7 +136,8 @@ struct SupplyOverview: View {
     }
 
     private var caption: some View {
-        Text(supply.startsLater ? "tablets before start" : "tablets after today")
+        let unit = supply.remaining == 1 ? "tablet" : "tablets"
+        return Text(supply.startsLater ? "\(unit) before start" : "\(unit) after today")
             .font(.subheadline).foregroundStyle(.secondary)
     }
 }
@@ -154,7 +158,7 @@ struct CoverageStrip: View {
                 VStack(spacing: 6) {
                     ZStack {
                         Circle()
-                            .fill(covered(day) ? Color.accentColor.gradient : Color(uiColor: .tertiarySystemFill).gradient)
+                            .fill(covered(day) ? Color.actionBlue.gradient : Color(uiColor: .tertiarySystemFill).gradient)
                         Circle().inset(by: 0.5).stroke(.primary.opacity(0.12), lineWidth: 1)
                         if covered(day) {
                             if differentShapes {

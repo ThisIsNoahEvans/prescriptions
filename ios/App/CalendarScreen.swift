@@ -74,9 +74,9 @@ struct CalendarScreen: View {
     }
 
     @ViewBuilder private var legend: some View {
-        Label("Delivery", systemImage: "shippingbox.fill").foregroundStyle(.blue)
-        Label("Reorder", systemImage: "cart.fill").foregroundStyle(.orange)
-        Label("Last day", systemImage: "calendar.badge.clock").foregroundStyle(.red)
+        Label { Text("Delivery") } icon: { Image(systemName: "shippingbox.fill").foregroundStyle(.blue) }
+        Label { Text("Reorder") } icon: { Image(systemName: "cart.fill").foregroundStyle(.orange) }
+        Label { Text("Last day") } icon: { Image(systemName: "calendar.badge.clock").foregroundStyle(.red) }
     }
 
     private func sameMonth(_ lhs: Day, _ rhs: Day) -> Bool {
@@ -182,7 +182,7 @@ private struct MonthView: UIViewRepresentable {
             }
             if colours.count == 1 { return .default(color: first.kind.colour, size: .medium) }
             return .customView {
-                let stack = UIStackView()
+                let stack = UIStackView(frame: CGRect(x: 0, y: 0, width: colours.count * 7 - 2, height: 5))
                 stack.spacing = 2
                 for colour in colours {
                     let dot = UIView()
