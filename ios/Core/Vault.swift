@@ -22,7 +22,7 @@ enum Workspace: Hashable, Sendable {
 }
 
 struct Vault: Sendable {
-    #if os(iOS) && !targetEnvironment(simulator)
+    #if os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
     private static let protectedWrite: Data.WritingOptions = [.atomic, .completeFileProtection]
     #else
     // Simulator and host tests run on the Mac's filesystem without iOS data protection.
@@ -42,7 +42,7 @@ struct Vault: Sendable {
         var properties = URLResourceValues()
         properties.isExcludedFromBackup = true
         try directory.setResourceValues(properties)
-        #if os(iOS) && !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: directory.path)
         #endif
     }

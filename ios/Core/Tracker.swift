@@ -207,12 +207,20 @@ final class Tracker {
     }
 
     func add(_ prescription: Prescription, images: [Data]) throws {
-        var changes: [Change] = [.create(prescription)]
+        try savePhotos(images, to: prescription.id, after: [.create(prescription)])
+    }
+
+    func addPhotos(_ images: [Data], to id: String) throws {
+        try savePhotos(images, to: id, after: [])
+    }
+
+    private func savePhotos(_ images: [Data], to id: String, after prior: [Change]) throws {
+        var changes = prior
         var files = [String: Data]()
         for data in images {
             let photo = PackPhoto()
             files[photo.id] = data
-            changes.append(.attach(prescription.id, photo))
+            changes.append(.attach(id, photo))
         }
         try save(changes, files: files)
     }
