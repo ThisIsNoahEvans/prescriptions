@@ -1,0 +1,195 @@
+import Foundation
+
+/// Each remote edit touches one field allowed by the deployed rules. The prior
+/// value guards against overwriting a newer edit after a long time offline.
+enum FieldEdit: Codable, Equatable, Sendable {
+    case notes(from: String, to: String)
+    case category(from: String?, to: String?)
+    case thresholds(from: [Int]?, to: [Int]?)
+    case buffer(from: Int, to: Int)
+
+    func apply(to record: inout Prescription, checkConflict: Bool) throws {
+        func assign<T: Equatable>(_ value: inout T, _ before: T, _ after: T) throws {
+            if checkConflict && value != before && value != after { throw TrackerError.conflict }
+            value = after
+        }
+        switch self {
+        case .notes(let before, let after): try assign(&record.notes, before, after)
+        case .category(let before, let after): try assign(&record.categoryID, before, after)
+        case .thresholds(let before, let after): try assign(&record.thresholds, before, after)
+        case .buffer(let before, let after): try assign(&record.bufferDays, before, after)
+        }
+    }
+}
+
+enum Change: Codable, Equatable, Sendable {
+    case create(Prescription)
+    case edit(String, FieldEdit)
+    case deliver(String, Delivery)
+    case attach(String, PackPhoto)
+    case detach(String, PackPhoto)
+    case remove(String, [PackPhoto])
+    case category(before: Category?, after: Category)
+    case deleteCategory(String)
+    case defaults(before: [Int], after: [Int])
+    case cleanup(String, [String])
+
+    var title: String {
+        switch self {
+        case .create: "Add prescription"
+        case .edit: "Edit prescription"
+        case .deliver: "Log delivery"
+        case .attach: "Upload photo"
+        case .detach: "Remove photo"
+        case .remove: "Delete prescription"
+        case .category: "Save category"
+        case .deleteCategory: "Delete category"
+        case .defaults: "Save reminder settings"
+        case .cleanup: "Remove unlinked photos"
+        }
+    }
+
+    var cleanupAfterCommit: Change? {
+        switch self {
+        case .detach(let id, let photo): .cleanup(id, [photo.id])
+        case .remove(let id, let photos) where !photos.isEmpty: .cleanup(id, photos.map(\.id))
+        default: nil
+        }
+    }
+
+    var isCleanup: Bool {
+        if case .cleanup = self { return true }
+        return false
+    }
+}
+
+extension Library {
+    /// Idempotent for listener echoes and retries. Preserve independent web changes.
+    mutating func apply(_ change: Change, checkConflict: Bool = false) throws {
+        switch change {
+        case .create(let record):
+            try record.validate()
+            if prescription(record.id) == nil { prescriptions.append(record) }
+        case .remove(let id, let photos):
+            if checkConflict, let current = prescription(id),
+               Set(current.photos.map(\.id)) != Set(photos.map(\.id)) { throw TrackerError.conflict }
+            prescriptions.removeAll { $0.id == id }
+        case .category(let before, let after):
+            try after.validate()
+            if let index = categories.firstIndex(where: { $0.id == after.id }) {
+                let current = categories[index]
+                if checkConflict && current != before && current != after { throw TrackerError.conflict }
+                categories[index] = after
+            } else if checkConflict && before != nil {
+                throw TrackerError.missing
+            } else {
+                categories.append(after)
+            }
+        case .deleteCategory(let id):
+            categories.removeAll { $0.id == id }
+            for i in prescriptions.indices where prescriptions[i].categoryID == id {
+                prescriptions[i].categoryID = nil
+            }
+        case .defaults(let before, let after):
+            guard Thresholds.cleaned(after) == after else { throw TrackerError.invalidData }
+            if checkConflict && defaults != before && defaults != after { throw TrackerError.conflict }
+            defaults = after
+        case .cleanup: break
+        case .edit(let id, _), .deliver(let id, _), .attach(let id, _), .detach(let id, _):
+            guard let index = prescriptions.firstIndex(where: { $0.id == id }) else { throw TrackerError.missing }
+            var record = prescriptions[index]
+            switch change {
+            case .edit(_, let edit): try edit.apply(to: &record, checkConflict: checkConflict)
+            case .deliver(_, let delivery):
+                if let old = record.deliveries.first(where: { $0.id == delivery.id }) {
+                    guard old == delivery else { throw TrackerError.conflict }
+                } else {
+                    record.deliveries.append(delivery)
+                }
+            case .attach(_, let photo):
+                if let i = record.photos.firstIndex(where: { $0.id == photo.id }) {
+                    if photo.remoteURL != nil { record.photos[i] = photo }
+                } else {
+                    record.photos.append(photo)
+                }
+            case .detach(_, let photo): record.photos.removeAll { $0.id == photo.id }
+            default: break
+            }
+            try record.validate()
+            prescriptions[index] = record
+        }
+    }
+}
+
+struct Pending: Identifiable, Equatable, Codable, Sendable {
+    var id = UUID()
+    var change: Change
+    var attempted = false
+    var failure: String?
+}
+
+struct Journal: Codable, Equatable, Sendable {
+    var confirmed = Library()
+    var pending: [Pending] = []
+    var reminders = ReminderSettings()
+    var lastSync: Date?
+    var hasPrescriptionsSnapshot = false
+
+    var visible: Library {
+        var result = confirmed
+        for item in pending {
+            // A concurrently deleted item is absent from the list. Its queued edit
+            // remains in the journal until the server resolves it or reports a conflict.
+            try? result.apply(item.change)
+        }
+        return result
+    }
+
+    mutating func enqueue(_ changes: [Change], cloud: Bool) throws {
+        var result = visible
+        for change in changes {
+            try result.apply(change, checkConflict: true)
+        }
+        if cloud {
+            pending += changes.map { Pending(change: $0) }
+        } else {
+            confirmed = result
+        }
+    }
+
+    mutating func acknowledge(_ id: UUID, applied: Change) throws {
+        guard pending.first?.id == id else { return }
+        // A server snapshot may already contain the operation, or a later deletion.
+        do {
+            try confirmed.apply(applied)
+        } catch let error as TrackerError where error == .missing {
+            // A remote delete wins over a late acknowledgement.
+        }
+        pending.removeFirst()
+        if let cleanup = applied.cleanupAfterCommit {
+            pending.insert(Pending(change: cleanup), at: 0)
+        }
+        lastSync = .now
+    }
+
+    mutating func discardEdits() {
+        // Storage and Firestore aren't one transaction. Only delete abandoned
+        // uploads after the remote has confirmed that their paths are unlinked.
+        pending = pending.compactMap { item in
+            if item.change.isCleanup { return item }
+            guard item.attempted else { return nil }
+            if case .attach(let id, let photo) = item.change {
+                return Pending(change: .cleanup(id, [photo.id]))
+            }
+            return item.change.cleanupAfterCommit.map { Pending(change: $0) }
+        }
+    }
+
+    var neededFiles: Set<String> {
+        var ids = Set(confirmed.prescriptions.flatMap(\.photos).filter { $0.remoteURL == nil }.map(\.id))
+        for entry in pending {
+            if case .attach(_, let photo) = entry.change { ids.insert(photo.id) }
+        }
+        return ids
+    }
+}
