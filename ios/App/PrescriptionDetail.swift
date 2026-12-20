@@ -133,6 +133,7 @@ struct SupplyOverview: View {
 
     private var amount: some View {
         Text(supply.remaining.display).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
+            .accessibilityIdentifier("stock.amount")
     }
 
     private var caption: some View {

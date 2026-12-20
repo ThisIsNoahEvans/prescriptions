@@ -39,7 +39,8 @@ final class AppSession {
         }
         #endif
         accounts = isolated ? nil : AccountService()
-        requestedDevice = isolated || UserDefaults.standard.bool(forKey: "useLocalLibrary")
+        requestedDevice = isolated ? !ProcessInfo.processInfo.arguments.contains("-show-welcome") :
+            UserDefaults.standard.bool(forKey: "useLocalLibrary")
         let lock = !isolated && UserDefaults.standard.bool(forKey: "protectPrescriptions")
         lockEnabled = lock
         locked = lock

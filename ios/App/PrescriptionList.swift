@@ -137,6 +137,7 @@ struct PrescriptionList: View {
                         Section {
                             ForEach(filtered) { row in
                                 NavigationLink(value: row.id) { PrescriptionRow(item: row) }
+                                    .accessibilityIdentifier("prescription.row")
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
                                             .tint(.actionBlue)

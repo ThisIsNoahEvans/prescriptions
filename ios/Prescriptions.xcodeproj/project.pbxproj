@@ -27,6 +27,7 @@
 		45BEE13DE39B0BD381DF0F92 /* CalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3EECE2898827140DC7D92F6 /* CalendarScreen.swift */; };
 		48F99242990D2F663BC4A956 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 3A7167785C5E828098A0E636 /* FirebaseStorage */; };
 		5205DE106C63EF8FEECC44EA /* CloudCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10E28F25253EEEC97C41BD80 /* CloudCodec.swift */; };
+		56C973B9A6CE3CEDFBD4B5B3 /* PrescriptionsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72697898A47486A74A5D9935 /* PrescriptionsUITests.swift */; };
 		5BE7F8327C397D4D9BAB014D /* OrderListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A43025E3D928EE34EFB4940 /* OrderListEditor.swift */; };
 		5F57A4E664FDADDCB45321BB /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D288EADDF5A6B1756AB3EF3 /* Journal.swift */; };
 		61936B9FA3856CC1A5708DEC /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 3486FEC4621584511560B978 /* FirebaseAuth */; };
@@ -98,6 +99,7 @@
 		6B0F129E16D6B06F2392E48F /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
 		6B440E4A54F25D8F5DB8B604 /* CloudCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudCodecTests.swift; sourceTree = "<group>"; };
 		701BC87A14C5DEE003A6C54E /* PrescriptionsUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PrescriptionsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		72697898A47486A74A5D9935 /* PrescriptionsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrescriptionsUITests.swift; sourceTree = "<group>"; };
 		9D2B9228F49E7B7156D74273 /* StockAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockAlerts.swift; sourceTree = "<group>"; };
 		A6D76C1B4FF81847187F1D40 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		B3EECE2898827140DC7D92F6 /* CalendarScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarScreen.swift; sourceTree = "<group>"; };
@@ -143,6 +145,7 @@
 		281F23E1E23E31B6E0279332 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				72697898A47486A74A5D9935 /* PrescriptionsUITests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -431,6 +434,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				56C973B9A6CE3CEDFBD4B5B3 /* PrescriptionsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
