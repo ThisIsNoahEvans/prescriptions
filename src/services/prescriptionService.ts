@@ -24,7 +24,9 @@ function getPrescriptionCollection(userId: string) {
 }
 
 /**
- * Add a new prescription
+ * Add a new prescription. The record has no `id` field: its Firestore
+ * document ID (returned here) is its identity everywhere, including the
+ * scheduled reminder job.
  */
 export async function addPrescription(
   userId: string,
@@ -108,9 +110,11 @@ export function subscribeToPrescriptions(
   return onSnapshot(
     q,
     (snapshot: QuerySnapshot<DocumentData>) => {
+      // The document ID is the identity. Spread the data first so a stray
+      // embedded `id` field can never replace it (#52).
       const prescriptions: Prescription[] = snapshot.docs.map((doc) => ({
-        id: doc.id,
         ...(doc.data() as Omit<Prescription, 'id'>),
+        id: doc.id,
       }));
       callback(prescriptions);
     },
