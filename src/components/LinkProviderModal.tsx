@@ -2,7 +2,7 @@ import { useState, FormEvent, useEffect } from 'react';
 import { Modal } from './Modal';
 import { User } from 'firebase/auth';
 import { linkEmailPasswordProvider } from '../services/authService';
-import { logSafeError } from '../utils/safeLog';
+import { logSafeError, safeErrorCode } from '../utils/safeLog';
 
 interface LinkProviderModalProps {
   user: User;
@@ -57,13 +57,14 @@ export function LinkProviderModal({
       await updatedUser.reload();
       onSuccess('Email/password account linked successfully!');
       onClose();
-    } catch (error: any) {
+    } catch (error: unknown) {
       logSafeError('Error linking email/password', error);
-      if (error.code === 'auth/email-already-in-use') {
+      const code = safeErrorCode(error);
+      if (code === 'auth/email-already-in-use') {
         onError('This email is already associated with another account.');
-      } else if (error.code === 'auth/invalid-email') {
+      } else if (code === 'auth/invalid-email') {
         onError('Invalid email address.');
-      } else if (error.code === 'auth/weak-password') {
+      } else if (code === 'auth/weak-password') {
         onError('Password is too weak. Please choose a stronger password.');
       } else {
         onError('Error linking email/password. Please try again.');
