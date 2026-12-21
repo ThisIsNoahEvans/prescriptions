@@ -2,6 +2,7 @@ import { useState, FormEvent, useEffect } from 'react';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
+import { logSafeError } from '../utils/safeLog';
 
 interface LogDeliveryModalProps {
   prescription: Prescription | null;
@@ -55,7 +56,7 @@ export function LogDeliveryModal({
       setQuantity(prescription.packSize.toString());
       setDeliveryDate(formatDateYYYYMMDD(new Date()));
     } catch (error) {
-      console.error('Error logging delivery:', error);
+      logSafeError('Error logging delivery', error);
       onError('Error logging delivery. Please try again.');
     } finally {
       setIsSubmitting(false);

@@ -1,6 +1,7 @@
 import { getFirebaseDb } from '../firebase/config';
 import { collection, getDocs, deleteDoc, doc } from 'firebase/firestore';
 import { deletePrescriptionPhoto } from './storageService';
+import { logSafeError } from '../utils/safeLog';
 
 /**
  * Delete all user data from Firestore and Storage
@@ -22,7 +23,7 @@ export async function deleteAllUserData(userId: string): Promise<void> {
         try {
           await deletePrescriptionPhoto(photoUrl);
         } catch (error) {
-          console.error('Error deleting photo:', error);
+          logSafeError('Error deleting photo', error);
           // Continue even if photo deletion fails
         }
       }

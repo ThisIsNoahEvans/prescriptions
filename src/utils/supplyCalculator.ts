@@ -1,5 +1,6 @@
-import { Prescription, SupplyInfo } from '../types';
+import type { Prescription, SupplyInfo } from '../types';
 import { normalizeDate, dateDiffInDays, addDays } from './dateUtils';
+import { logSafeError } from './safeLog';
 
 const DEFAULT_REORDER_BUFFER_DAYS = 10;
 
@@ -18,16 +19,6 @@ export function calculateSupplyInfo(prescription: Prescription): SupplyInfo {
     const startDate = normalizeDate(prescription.startDate.toDate());
     const dailyDose = prescription.dailyDose;
 
-    console.log(`[SupplyCalc] Starting calculation for: ${prescription.name}`, {
-      id: prescription.id,
-      startDate: startDate.toISOString(),
-      startSupply: prescription.startSupply,
-      dailyDose,
-      supplyLogCount: prescription.supplyLog.length,
-      reorderBufferDays: prescription.reorderBufferDays,
-      emailThresholds: prescription.emailThresholds,
-    });
-
     // 1. Calculate total supply added
     let totalAdded = prescription.startSupply;
     prescription.supplyLog.forEach((log) => {
@@ -44,14 +35,6 @@ export function calculateSupplyInfo(prescription: Prescription): SupplyInfo {
     // 3. Calculate current supply
     const currentSupply = totalAdded - totalConsumed;
 
-    console.log(`[SupplyCalc] ${prescription.name} - Supply calculation:`, {
-      totalAdded,
-      daysPassed,
-      daysIncludingToday,
-      totalConsumed,
-      currentSupply,
-    });
-
     // 4. Calculate future dates
     const daysRemaining = dailyDose > 0 ? Math.floor(currentSupply / dailyDose) : 9999;
     const runOutDate = addDays(today, daysRemaining);
@@ -64,40 +47,15 @@ export function calculateSupplyInfo(prescription: Prescription): SupplyInfo {
     const validReorderBufferDays = (typeof reorderBufferDays === 'number' && reorderBufferDays > 0) 
       ? reorderBufferDays 
       : DEFAULT_REORDER_BUFFER_DAYS;
-    
-    console.log(`[SupplyCalc] ${prescription.name} - Reorder buffer calculation:`, {
-      prescriptionReorderBufferDays: prescription.reorderBufferDays,
-      reorderBufferDays,
-      validReorderBufferDays,
-      default: DEFAULT_REORDER_BUFFER_DAYS,
-    });
-    
+
     const reorderDate = addDays(runOutDate, -validReorderBufferDays);
-    
-    console.log(`[SupplyCalc] ${prescription.name} - Date calculations:`, {
-      today: today.toISOString(),
-      daysRemaining,
-      runOutDate: runOutDate.toISOString(),
-      reorderDate: reorderDate.toISOString(),
-      reorderDateValid: !isNaN(reorderDate.getTime()),
-      reorderDateType: typeof reorderDate,
-      reorderDateInstance: reorderDate instanceof Date,
-    });
-    
+
     // Ensure reorder date is a valid Date object
     if (isNaN(reorderDate.getTime())) {
-      console.error(`[SupplyCalc] ${prescription.name} - Invalid reorder date calculated:`, { 
-        runOutDate: runOutDate.toISOString(), 
-        reorderDate: reorderDate.toString(), 
-        daysRemaining, 
-        reorderBufferDays: validReorderBufferDays,
-        prescription: prescription.name,
-        reorderDateType: typeof reorderDate,
-        reorderDateInstance: reorderDate instanceof Date,
-      });
+      // Log no record values here: names and dates are personal data.
+      console.warn('[SupplyCalc] invalid reorder date; using fallback');
       // Fallback to a safe date if calculation fails
       const fallbackDate = addDays(today, -1);
-      console.warn(`[SupplyCalc] ${prescription.name} - Using fallback reorder date:`, fallbackDate.toISOString());
       return {
         currentSupply: Math.max(0, currentSupply),
         runOutDate,
@@ -112,19 +70,10 @@ export function calculateSupplyInfo(prescription: Prescription): SupplyInfo {
       reorderDate,
       daysRemaining: Math.max(0, daysRemaining),
     };
-    
-    console.log(`[SupplyCalc] ${prescription.name} - Final result:`, {
-      currentSupply: result.currentSupply,
-      runOutDate: result.runOutDate.toISOString(),
-      reorderDate: result.reorderDate.toISOString(),
-      daysRemaining: result.daysRemaining,
-      reorderDateValid: !isNaN(result.reorderDate.getTime()),
-      reorderDateType: typeof result.reorderDate,
-    });
-    
+
     return result;
   } catch (error) {
-    console.error(`[SupplyCalc] ${prescription.name} - Error calculating supply info:`, error, prescription);
+    logSafeError('SupplyCalc', error);
     // Return safe defaults on error
     return {
       currentSupply: 0,

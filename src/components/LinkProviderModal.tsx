@@ -2,6 +2,7 @@ import { useState, FormEvent, useEffect } from 'react';
 import { Modal } from './Modal';
 import { User } from 'firebase/auth';
 import { linkEmailPasswordProvider } from '../services/authService';
+import { logSafeError } from '../utils/safeLog';
 
 interface LinkProviderModalProps {
   user: User;
@@ -57,7 +58,7 @@ export function LinkProviderModal({
       onSuccess('Email/password account linked successfully!');
       onClose();
     } catch (error: any) {
-      console.error('Error linking email/password:', error);
+      logSafeError('Error linking email/password', error);
       if (error.code === 'auth/email-already-in-use') {
         onError('This email is already associated with another account.');
       } else if (error.code === 'auth/invalid-email') {

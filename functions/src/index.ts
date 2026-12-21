@@ -5,6 +5,7 @@ import { calculateSupplyInfo, PrescriptionData } from './utils/supplyCalculator'
 import { generateReorderEmailHTML, generateCombinedReorderEmailHTML, generateRunOutDayReminderHTML } from './utils/emailService';
 import { normalizeDate, dateDiffInDays, addDays } from './utils/dateUtils';
 import sgMail from '@sendgrid/mail';
+import { logSafeError, safeErrorCode } from './utils/safeLog';
 
 admin.initializeApp()
 
@@ -68,8 +69,11 @@ export const checkReorderDates = scheduler.onSchedule(
         return;
       }
 
+      // Aggregate counts only. Never log user IDs, emails, names, document
+      // paths or prescription details from this job.
       let emailsSent = 0;
       let errors = 0;
+      let skippedNoEmail = 0;
 
       // Process each user
       for (const userId of userIds) {
@@ -82,11 +86,12 @@ export const checkReorderDates = scheduler.onSchedule(
           userEmail = userRecord.email || null;
           userName = userRecord.displayName || userRecord.email?.split('@')[0] || null;
         } catch (error) {
-          console.error(`Error getting user ${userId} from auth:`, error);
+          errors++;
+          logSafeError('Reorder check: auth lookup', error);
         }
 
         if (!userEmail) {
-          console.log(`No email found for user ${userId}, skipping...`);
+          skippedNoEmail++;
           continue;
         }
 
@@ -106,7 +111,7 @@ export const checkReorderDates = scheduler.onSchedule(
             }
           }
         } catch (error) {
-          console.error(`Error getting user settings for ${userId}:`, error);
+          logSafeError('Reorder check: settings lookup', error);
         }
 
         // Get all prescriptions for this user
@@ -213,7 +218,6 @@ export const checkReorderDates = scheduler.onSchedule(
 
         // Send email if there are prescriptions needing reorder
         if (prescriptionsNeedingReorder.length > 0) {
-          console.log(`Sending email to ${userEmail} for ${prescriptionsNeedingReorder.length} prescription(s)`);
           try {
             let subject: string;
             let html: string;
@@ -250,19 +254,14 @@ export const checkReorderDates = scheduler.onSchedule(
             await sgMail.send(msg);
 
             emailsSent++;
-            console.log(`Email sent to ${userEmail} for ${prescriptionsNeedingReorder.length} prescription(s)`);
           } catch (error) {
             errors++;
-            console.error(`Error sending email to ${userEmail}:`, error);
-            if (error instanceof Error) {
-              console.error('Error details:', error.message);
-            }
+            logSafeError('Reorder check: send reorder reminder', error);
           }
         }
 
         // Send run-out day reminder email if there are prescriptions running out today
         if (prescriptionsRunOutToday.length > 0) {
-          console.log(`Sending run-out day reminder to ${userEmail} for ${prescriptionsRunOutToday.length} prescription(s)`);
           try {
             const subject = prescriptionsRunOutToday.length === 1
               ? `Run Out Day Reminder: ${prescriptionsRunOutToday[0].prescription.name}`
@@ -284,21 +283,22 @@ export const checkReorderDates = scheduler.onSchedule(
             await sgMail.send(msg);
 
             emailsSent++;
-            console.log(`Run-out day reminder sent to ${userEmail} for ${prescriptionsRunOutToday.length} prescription(s)`);
           } catch (error) {
             errors++;
-            console.error(`Error sending run-out day reminder to ${userEmail}:`, error);
-            if (error instanceof Error) {
-              console.error('Error details:', error.message);
-            }
+            logSafeError('Reorder check: send run-out reminder', error);
           }
         }
       }
 
-      console.log(`Reorder check completed. Emails sent: ${emailsSent}, Errors: ${errors}`);
+      console.log(
+        `Reorder check completed. Users: ${userIds.size}, emails sent: ${emailsSent}, ` +
+        `skipped without email: ${skippedNoEmail}, errors: ${errors}`
+      );
     } catch (error) {
-      console.error('Error in checkReorderDates function:', error);
-      throw error;
+      // Rethrow a sanitised error: the runtime logs thrown errors in full, and
+      // Firestore or Auth messages can include paths and identifiers.
+      logSafeError('Reorder check', error);
+      throw new Error(`Reorder check failed (code: ${safeErrorCode(error)})`);
     }
   });
 

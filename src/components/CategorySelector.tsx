@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Category } from '../types';
 import { subscribeToCategories, addCategory } from '../services/categoryService';
+import { logSafeError } from '../utils/safeLog';
 
 interface CategorySelectorProps {
   userId: string;
@@ -86,7 +87,7 @@ export function CategorySelector({
       onCategoryChange(categoryId);
       onSuccess('Category added successfully.');
     } catch (error) {
-      console.error('Error adding category:', error);
+      logSafeError('Error adding category', error);
       onError('Error adding category. Please try again.');
     } finally {
       setIsSubmitting(false);

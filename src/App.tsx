@@ -19,6 +19,7 @@ import { Toast } from './components/Toast';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useDarkMode } from './hooks/useDarkMode';
 import { UserMenu } from './components/UserMenu';
+import { logSafeError } from './utils/safeLog';
 
 function App() {
   // Initialize dark mode detection
@@ -47,7 +48,7 @@ function App() {
     try {
       initializeFirebase();
     } catch (error) {
-      console.error('Error initializing Firebase:', error);
+      logSafeError('Error initializing Firebase', error);
       showToast('Error initializing app. Please check your Firebase configuration.', true);
       setIsLoading(false);
       return;
@@ -128,7 +129,7 @@ function App() {
       setIsDeleteModalOpen(false);
       setSelectedPrescriptionForDelete(null);
     } catch (error) {
-      console.error('Error deleting prescription:', error);
+      logSafeError('Error deleting prescription', error);
       showToast(`Error deleting ${prescription.name}. Please try again.`, true);
       throw error; // Re-throw so modal can handle it
     }
@@ -145,7 +146,7 @@ function App() {
       showToast('Signed out successfully.');
       setIsSignOutModalOpen(false);
     } catch (error) {
-      console.error('Error signing out:', error);
+      logSafeError('Error signing out', error);
       showToast('Error signing out. Please try again.', true);
       throw error; // Re-throw so modal can handle it
     }

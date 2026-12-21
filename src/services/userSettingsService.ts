@@ -1,5 +1,6 @@
 import { getFirebaseDb } from '../firebase/config';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { logSafeError } from '../utils/safeLog';
 
 export interface UserSettings {
   defaultEmailThresholds?: number[]; // Array of days before run out date (e.g., [10, 5])
@@ -24,7 +25,7 @@ export async function getUserSettings(userId: string): Promise<UserSettings> {
       defaultEmailThresholds: DEFAULT_EMAIL_THRESHOLDS,
     };
   } catch (error) {
-    console.error('Error getting user settings:', error);
+    logSafeError('Error getting user settings', error);
     // Return default settings on error
     return {
       defaultEmailThresholds: DEFAULT_EMAIL_THRESHOLDS,

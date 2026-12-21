@@ -8,6 +8,7 @@ import {
   resolveMfaSignIn,
 } from '../services/authService';
 import { MultiFactorResolver } from 'firebase/auth';
+import { logSafeError } from '../utils/safeLog';
 
 interface SignInFormProps {
   onError: (message: string) => void;
@@ -80,7 +81,7 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
         }
       }
     } catch (error: any) {
-      console.error('Error with email/password:', error);
+      logSafeError('Error with email/password', error);
       let errorMessage = 'An error occurred. Please try again.';
       
       if (error.code === 'auth/email-already-in-use') {
@@ -128,7 +129,7 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
       setMfaResolver(null);
       setMfaCode('');
     } catch (error: any) {
-      console.error('Error verifying MFA code:', error);
+      logSafeError('Error verifying MFA code', error);
       if (error.code === 'auth/invalid-verification-code') {
         onError('Invalid verification code. Please try again.');
       } else {
@@ -157,7 +158,7 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
         throw mfaError;
       }
     } catch (error: unknown) {
-      console.error('Error signing in with Google:', error);
+      logSafeError('Error signing in with Google', error);
       const firebaseError = error as { code?: string; message?: string };
       let errorMessage = 'Error signing in with Google. Please try again.';
       
@@ -190,7 +191,7 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
       setShowPasswordReset(false);
       setResetEmail('');
     } catch (error: any) {
-      console.error('Error sending password reset:', error);
+      logSafeError('Error sending password reset', error);
       if (error.code === 'auth/user-not-found') {
         onError('No account found with this email address.');
       } else if (error.code === 'auth/invalid-email') {
@@ -225,7 +226,7 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
         onSuccess('Verification email sent! Please check your inbox.');
       }
     } catch (error: any) {
-      console.error('Error resending verification email:', error);
+      logSafeError('Error resending verification email', error);
       if (error.code === 'auth/too-many-requests') {
         onError('Too many requests. Please wait a few minutes before requesting another verification email.');
       } else {
