@@ -9,9 +9,18 @@ import {
   Timestamp,
   QuerySnapshot,
   DocumentData,
+  where,
+  getDocsFromServer,
+  runTransaction,
+  deleteField,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
 import { Category } from '../types';
+import {
+  CategoryDeletionResult,
+  CategoryDeletionStore,
+  deleteCategoryAndClearReferences,
+} from './categoryCleanup';
 
 const COLLECTION_NAME = 'categories';
 
@@ -52,12 +61,54 @@ export async function updateCategory(
 }
 
 /**
- * Delete a category
+ * Firestore operations for one owner. Every path is under users/{userId}, so the
+ * cleanup can only see and change that owner's prescriptions.
  */
-export async function deleteCategory(userId: string, categoryId: string): Promise<void> {
+function categoryDeletionStore(userId: string): CategoryDeletionStore {
   const db = getFirebaseDb();
-  const docRef = doc(db, 'users', userId, COLLECTION_NAME, categoryId);
-  await deleteDoc(docRef);
+  const prescriptionRef = (prescriptionId: string) =>
+    doc(db, 'users', userId, 'prescriptions', prescriptionId);
+
+  return {
+    async deleteCategoryDoc(categoryId) {
+      await deleteDoc(doc(db, 'users', userId, COLLECTION_NAME, categoryId));
+    },
+    async findPrescriptionIdsWithCategory(categoryId) {
+      // From the server, so references only in another client's writes are not missed.
+      const snapshot = await getDocsFromServer(
+        query(collection(db, 'users', userId, 'prescriptions'), where('categoryId', '==', categoryId))
+      );
+      return snapshot.docs.map((prescription) => prescription.id);
+    },
+    runTransaction(fn) {
+      return runTransaction(db, (transaction) =>
+        fn({
+          async readCategoryId(prescriptionId) {
+            const snapshot = await transaction.get(prescriptionRef(prescriptionId));
+            return {
+              exists: snapshot.exists(),
+              categoryId: snapshot.exists() ? snapshot.get('categoryId') : undefined,
+            };
+          },
+          clearCategoryId(prescriptionId) {
+            // Only categoryId changes, which firestore.rules allows on its own.
+            transaction.update(prescriptionRef(prescriptionId), { categoryId: deleteField() });
+          },
+        })
+      );
+    },
+  };
+}
+
+/**
+ * Delete a category and remove it from the owner's prescriptions that still use it.
+ * A prescription reassigned to another category while this runs keeps its new one.
+ */
+export async function deleteCategory(
+  userId: string,
+  categoryId: string
+): Promise<CategoryDeletionResult> {
+  return deleteCategoryAndClearReferences(categoryDeletionStore(userId), categoryId);
 }
 
 /**

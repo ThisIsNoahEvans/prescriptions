@@ -89,8 +89,12 @@ export function CategoryManager({ userId, isOpen, onClose, onError, onSuccess }:
 
   const handleConfirmDelete = async (category: Category) => {
     try {
-      await deleteCategory(userId, category.id);
-      onSuccess('Category deleted successfully.');
+      const { cleared } = await deleteCategory(userId, category.id);
+      onSuccess(
+        cleared > 0
+          ? `Category deleted and removed from ${cleared} prescription${cleared === 1 ? '' : 's'}.`
+          : 'Category deleted successfully.'
+      );
       setIsDeleteModalOpen(false);
       setSelectedCategoryForDelete(null);
     } catch (error) {

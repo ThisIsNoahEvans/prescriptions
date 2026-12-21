@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Prescription, SupplyInfo, Category } from '../types';
 import { formatDisplayDate, normalizeDate } from '../utils/dateUtils';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
+import { resolveCategory } from '../services/categoryCleanup';
 import { NotesModal } from './NotesModal';
 
 interface PrescriptionCardProps {
@@ -75,9 +76,8 @@ export function PrescriptionCard({
   });
   const hasPhotos = prescription.photoUrls && prescription.photoUrls.length > 0;
   const hasNotes = prescription.notes && prescription.notes.trim().length > 0;
-  const category = prescription.categoryId
-    ? categories.find((cat) => cat.id === prescription.categoryId)
-    : null;
+  // A categoryId whose category was deleted shows as uncategorised.
+  const category = resolveCategory(categories, prescription.categoryId);
   
   // Truncate notes for display (show first 100 characters)
   const MAX_NOTES_PREVIEW = 100;

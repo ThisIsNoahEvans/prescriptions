@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Category } from '../types';
 import { subscribeToCategories, addCategory } from '../services/categoryService';
+import { resolveCategory } from '../services/categoryCleanup';
 
 interface CategorySelectorProps {
   userId: string;
@@ -66,7 +67,23 @@ export function CategorySelector({
     };
   }, [isOpen]);
 
-  const selectedCategory = categories.find((cat) => cat.id === selectedCategoryId);
+  const selectedCategory = resolveCategory(categories, selectedCategoryId);
+
+  // If the selected category is deleted (here or on another device) while the
+  // form is open, fall back to no category instead of saving a dangling ID.
+  // Only clear after the selection has been seen in the list, so a category
+  // created a moment ago is not dropped before its snapshot arrives.
+  const seenSelectedId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!selectedCategoryId) {
+      seenSelectedId.current = undefined;
+    } else if (selectedCategory) {
+      seenSelectedId.current = selectedCategoryId;
+    } else if (seenSelectedId.current === selectedCategoryId) {
+      seenSelectedId.current = undefined;
+      onCategoryChange(undefined);
+    }
+  }, [selectedCategoryId, selectedCategory, onCategoryChange]);
 
   const handleAddCategory = async () => {
     if (!newCategoryName.trim()) {
