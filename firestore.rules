@@ -16,14 +16,14 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // True if `list` is shorter than `i + 1` or has a positive int at index `i`.
-    function positiveIntAt(list, i) {
-      return list.size() <= i || (list[i] is int && list[i] > 0);
+    // True if `values` has no index `i` or has a positive int there.
+    function positiveIntAt(values, i) {
+      return values.size() <= i || (values[i] is int && values[i] > 0);
     }
 
-    // True if `list` is shorter than `i + 1` or has a string at index `i`.
-    function stringAt(list, i) {
-      return list.size() <= i || list[i] is string;
+    // True if `values` has no index `i` or has a string there.
+    function stringAt(values, i) {
+      return values.size() <= i || values[i] is string;
     }
 
     // Photo download URLs: at most five, each a string.
@@ -70,17 +70,17 @@ service cloud.firestore {
     // Rules cannot loop over a list, so supplyLog only grows by one valid
     // entry per write and earlier entries must be unchanged. This is the only
     // delivery change the web and iOS clients make.
-    function appendsOneDelivery(before, after) {
-      return after is list
-        && before is list
-        && after.size() == before.size() + 1
-        && after[0:before.size()] == before
-        && isDelivery(after[before.size()]);
+    function appendsOneDelivery(oldLog, newLog) {
+      return newLog is list
+        && oldLog is list
+        && newLog.size() == oldLog.size() + 1
+        && newLog[0:oldLog.size()] == oldLog
+        && isDelivery(newLog[oldLog.size()]);
     }
 
     function isValidPrescriptionUpdate() {
       let changed = changedKeys();
-      let data = request.resource.data;
+      let updated = request.resource.data;
       // Each update changes one supported field, or supplyLog and photoUrls
       // together. Name, dose, pack size, start values and createdAt are fixed.
       return (
@@ -92,24 +92,24 @@ service cloud.firestore {
         )
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
-          || appendsOneDelivery(resource.data.get('supplyLog', []), data.get('supplyLog', null)))
-        && (!('photoUrls' in changed) || isPhotoList(data.get('photoUrls', null)))
-        && (!('categoryId' in changed) || !('categoryId' in data)
-          || (data.categoryId is string && data.categoryId.size() > 0))
-        && (!('notes' in changed) || !('notes' in data) || data.notes is string)
-        && (!('emailThresholds' in changed) || !('emailThresholds' in data)
-          || isThresholdList(data.emailThresholds))
-        && (!('reorderBufferDays' in changed) || !('reorderBufferDays' in data)
-          || (data.reorderBufferDays is int && data.reorderBufferDays > 0));
+          || appendsOneDelivery(resource.data.get('supplyLog', []), updated.get('supplyLog', null)))
+        && (!('photoUrls' in changed) || isPhotoList(updated.get('photoUrls', null)))
+        && (!('categoryId' in changed) || !('categoryId' in updated)
+          || (updated.categoryId is string && updated.categoryId.size() > 0))
+        && (!('notes' in changed) || !('notes' in updated) || updated.notes is string)
+        && (!('emailThresholds' in changed) || !('emailThresholds' in updated)
+          || isThresholdList(updated.emailThresholds))
+        && (!('reorderBufferDays' in changed) || !('reorderBufferDays' in updated)
+          || (updated.reorderBufferDays is int && updated.reorderBufferDays > 0));
     }
 
     function isValidCategoryUpdate() {
       let changed = changedKeys();
-      let data = request.resource.data;
+      let updated = request.resource.data;
       // Only name and color can change, alone or together. createdAt is fixed.
       return changed.hasOnly(['name', 'color'])
-        && (!('name' in changed) || data.get('name', null) is string)
-        && (!('color' in changed) || data.get('color', null) is string);
+        && (!('name' in changed) || updated.get('name', null) is string)
+        && (!('color' in changed) || updated.get('color', null) is string);
     }
     
     // Users can only read and write their own prescriptions
