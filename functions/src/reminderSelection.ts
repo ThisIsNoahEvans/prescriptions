@@ -1,6 +1,6 @@
 import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
-import { normalizeDate, dateDiffInDays, addDays } from './utils/dateUtils';
+import { accountDay, storedDay } from './utils/dateUtils';
 import {
   generateReorderEmailHTML,
   generateCombinedReorderEmailHTML,
@@ -55,7 +55,7 @@ export function prescriptionFromSnapshot(snapshot: PrescriptionSnapshot): Prescr
 
 /**
  * Picks the prescriptions that need a reorder reminder or a run-out-day
- * reminder today. Each prescription appears at most once in each list, keyed
+ * reminder on the account day for `now` (see ACCOUNT_TIME_ZONE). Each prescription appears at most once in each list, keyed
  * by its Firestore document ID.
  */
 export function selectReminders(
@@ -63,26 +63,23 @@ export function selectReminders(
   defaultThresholds: number[],
   now: Date = new Date()
 ): ReminderSelection {
-  const today = normalizeDate(now);
-  const todayStr = today.toISOString().split('T')[0];
+  const today = accountDay(now);
   const reorder = new Map<string, ReorderItem>();
   const runOutToday = new Map<string, RunOutItem>();
 
   for (const snapshot of snapshots) {
     const prescriptionId = snapshot.id;
     const prescription = prescriptionFromSnapshot(snapshot);
-    const supplyInfo = calculateSupplyInfo(prescription);
+    const supplyInfo = calculateSupplyInfo(prescription, now);
 
-    const normalizedRunOutDate = normalizeDate(supplyInfo.runOutDate);
-    const runOutDateStr = normalizedRunOutDate.toISOString().split('T')[0];
+    // No full dose in stock: nothing to warn about ahead of time.
+    if (!supplyInfo.hasCoverage) continue;
 
-    // Run out today with no delivery logged today. Checked before supply,
-    // because the user may have received a delivery but not logged it yet.
-    if (runOutDateStr === todayStr) {
-      const hasDeliveryToday = (prescription.supplyLog ?? []).some((log) => {
-        const logDateStr = normalizeDate(log.date.toDate()).toISOString().split('T')[0];
-        return logDateStr === todayStr;
-      });
+    // Today is the last covered day and no delivery is logged today. A
+    // delivery logged today has usually moved the last day already; the log
+    // check also covers one too small to cover another full dose.
+    if (supplyInfo.lastDay === today) {
+      const hasDeliveryToday = (prescription.supplyLog ?? []).some((log) => storedDay(log.date) === today);
       if (!hasDeliveryToday && !runOutToday.has(prescriptionId)) {
         runOutToday.set(prescriptionId, {
           prescriptionId,
@@ -94,31 +91,29 @@ export function selectReminders(
       continue; // Don't check thresholds if running out today
     }
 
-    // Skip if already run out (in the past) or no supply
-    if (normalizedRunOutDate < today || supplyInfo.currentSupply <= 0) {
-      continue;
-    }
+    // Already run out
+    if (supplyInfo.lastDay < today) continue;
 
     const thresholds = prescription.emailThresholds && prescription.emailThresholds.length > 0
       ? prescription.emailThresholds
       : defaultThresholds;
 
     for (const thresholdDays of thresholds) {
-      const thresholdDate = addDays(supplyInfo.runOutDate, -thresholdDays);
-      if (dateDiffInDays(thresholdDate, today) <= 0) {
-        const existing = reorder.get(prescriptionId);
-        if (!existing) {
-          reorder.set(prescriptionId, {
-            prescriptionId,
-            prescription,
-            runOutDate: supplyInfo.runOutDate,
-            currentSupply: supplyInfo.currentSupply,
-            thresholdDays,
-          });
-        } else if (thresholdDays < existing.thresholdDays) {
-          // Keep the most urgent qualifying threshold.
-          existing.thresholdDays = thresholdDays;
-        }
+      // Exact-day reminders, as before: a threshold fires only on the day it
+      // falls on, so a missed run is not caught up (tracked in #64).
+      if (supplyInfo.lastDay - thresholdDays !== today) continue;
+      const existing = reorder.get(prescriptionId);
+      if (!existing) {
+        reorder.set(prescriptionId, {
+          prescriptionId,
+          prescription,
+          runOutDate: supplyInfo.runOutDate,
+          currentSupply: supplyInfo.currentSupply,
+          thresholdDays,
+        });
+      } else if (thresholdDays < existing.thresholdDays) {
+        // Keep the most urgent qualifying threshold.
+        existing.thresholdDays = thresholdDays;
       }
     }
   }

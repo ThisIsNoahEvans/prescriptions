@@ -1,6 +1,6 @@
 import { Modal } from './Modal';
 import { Prescription } from '../types';
-import { formatDisplayDate } from '../utils/dateUtils';
+import { formatDisplayDate, storedDateToLocal } from '../utils/dateUtils';
 
 interface DeliveryLogsModalProps {
   prescription: Prescription | null;
@@ -22,7 +22,7 @@ export function DeliveryLogsModal({
     return b.date.toMillis() - a.date.toMillis();
   });
 
-  const startDate = formatDisplayDate(prescription.startDate.toDate());
+  const startDate = formatDisplayDate(storedDateToLocal(prescription.startDate.toDate()));
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="2xl" contentClassName="p-8">
@@ -103,7 +103,7 @@ export function DeliveryLogsModal({
                         Delivery Date
                       </p>
                       <p className="text-base text-gray-900 dark:text-white mt-1">
-                        {formatDisplayDate(log.date.toDate())}
+                        {formatDisplayDate(storedDateToLocal(log.date.toDate()))}
                       </p>
                     </div>
                     <div className="text-right">

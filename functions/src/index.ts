@@ -19,6 +19,8 @@ const db = getFirestore("prescriptions")
 export const checkReorderDates = scheduler.onSchedule(
   {
     schedule: '0 9 * * *', // Runs daily at 9:00 AM UTC
+    // The account day ("today" for reminders) is the UTC date of this run.
+    // Keep in step with ACCOUNT_TIME_ZONE in utils/dateUtils.ts.
     timeZone: 'UTC',
     secrets: ['SENDGRID_API_KEY', 'SENDGRID_FROM_EMAIL'],
   },
