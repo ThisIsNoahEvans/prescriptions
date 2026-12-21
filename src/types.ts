@@ -1,6 +1,11 @@
 import { Timestamp } from 'firebase/firestore';
 
 export interface SupplyLogEntry {
+  /**
+   * Unique ID of the submitted delivery, shared by retries of that submission.
+   * Absent on legacy entries written before #51; iOS writes the same field.
+   */
+  eventId?: string;
   date: Timestamp;
   quantity: number;
 }

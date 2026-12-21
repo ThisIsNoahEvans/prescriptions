@@ -94,7 +94,7 @@ export function DeliveryLogsModal({
               </h3>
               {sortedLogs.map((log, index) => (
                 <div
-                  key={index}
+                  key={log.eventId ?? `legacy-${index}`}
                   className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
                 >
                   <div className="flex justify-between items-center">

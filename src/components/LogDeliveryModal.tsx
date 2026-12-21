@@ -1,13 +1,19 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
+import {
+  DeliveryEvent,
+  PendingDelivery,
+  isValidDeliveryQuantity,
+  prepareDeliverySubmission,
+} from '../services/deliveryLog';
 
 interface LogDeliveryModalProps {
   prescription: Prescription | null;
   isOpen: boolean;
   onClose: () => void;
-  onSave: (prescriptionId: string, deliveryDate: Date, quantity: number) => Promise<void>;
+  onSave: (prescriptionId: string, event: DeliveryEvent) => Promise<void>;
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
 }
@@ -23,6 +29,10 @@ export function LogDeliveryModal({
   const [deliveryDate, setDeliveryDate] = useState(formatDateYYYYMMDD(new Date()));
   const [quantity, setQuantity] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The last submission that has not succeeded yet. Submitting the same values
+  // again reuses its event ID, so a retry after a lost response cannot log the
+  // delivery twice. Cleared on success, so the next delivery gets a new ID.
+  const pendingDelivery = useRef<PendingDelivery | null>(null);
 
   useEffect(() => {
     if (prescription && isOpen) {
@@ -41,15 +51,25 @@ export function LogDeliveryModal({
     const deliveryDateObj = new Date(deliveryDate);
     const quantityNum = Number(quantity);
 
-    if (isNaN(deliveryDateObj.getTime()) || isNaN(quantityNum) || quantityNum <= 0) {
-      onError('Please enter a valid date and quantity.');
+    if (isNaN(deliveryDateObj.getTime()) || !isValidDeliveryQuantity(quantityNum)) {
+      onError('Please enter a valid date and a whole-number quantity.');
       return;
     }
 
+    const submission = prepareDeliverySubmission(
+      pendingDelivery.current,
+      prescription.id,
+      deliveryDateObj,
+      quantityNum
+    );
+    pendingDelivery.current = submission;
     setIsSubmitting(true);
 
     try {
-      await onSave(prescription.id, deliveryDateObj, quantityNum);
+      await onSave(prescription.id, submission.event);
+      if (pendingDelivery.current === submission) {
+        pendingDelivery.current = null;
+      }
       onSuccess(`Delivery logged for ${prescription.name}.`);
       onClose();
       setQuantity(prescription.packSize.toString());
