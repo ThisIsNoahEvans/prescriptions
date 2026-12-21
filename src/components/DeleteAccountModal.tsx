@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Modal } from './Modal';
 import { User } from 'firebase/auth';
-import { deleteAccount } from '../services/authService';
-import { deleteAllUserData } from '../services/userDataService';
+import { accountDeleteErrorMessage, deleteAccountAndData } from '../services/userDataService';
+import { safeFirebaseErrorCode } from '../services/storageService';
 import { ReauthenticateModal } from './ReauthenticateModal';
 
 interface DeleteAccountModalProps {
@@ -23,6 +23,9 @@ export function DeleteAccountModal({
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [showReauthModal, setShowReauthModal] = useState(false);
+  // Set once re-authentication succeeds, so the re-auth modal closing itself
+  // afterwards is not mistaken for the user cancelling.
+  const reauthenticatedRef = useRef(false);
   const requiredText = 'DELETE';
 
   useEffect(() => {
@@ -31,59 +34,51 @@ export function DeleteAccountModal({
     }
   }, [isOpen]);
 
+  // Deletion only ever starts here, after re-authentication has succeeded.
+  // Photos, records and settings go first and the Auth account last, so an
+  // interrupted or failed run leaves an account the user can retry from.
   const performDelete = async () => {
+    setIsDeleting(true);
     try {
-      // Delete all user data first
-      await deleteAllUserData(user.uid);
-      
-      // Then delete the auth account
-      await deleteAccount(user);
-      
-      // Call the parent's onConfirm to handle sign out
-      await onConfirm();
-      onClose();
+      await deleteAccountAndData(user);
     } catch (error) {
-      console.error('Error deleting account:', error);
-      onError('Error deleting account. Please try again.');
+      console.error(`[Delete account] failed (code: ${safeFirebaseErrorCode(error)})`);
+      onError(accountDeleteErrorMessage(error));
+      setIsDeleting(false);
+      return;
     }
+
+    // The account is gone: let the parent sign out and tidy up.
+    try {
+      await onConfirm();
+    } catch (error) {
+      console.error(`[Delete account] sign-out after delete failed (code: ${safeFirebaseErrorCode(error)})`);
+    }
+    setIsDeleting(false);
+    onClose();
   };
 
-  const handleConfirm = async () => {
+  const handleConfirm = () => {
     if (confirmText !== requiredText) {
       onError(`Please type "${requiredText}" to confirm.`);
       return;
     }
 
-    setIsDeleting(true);
-    try {
-      await performDelete();
-    } catch (error) {
-      console.error('Error deleting account:', error);
-      const errorCode = (error as { code?: string }).code;
-      if (errorCode === 'auth/requires-recent-login' || errorCode === 'auth/user-token-expired') {
-        // Need to re-authenticate before deleting
-        setShowReauthModal(true);
-        setIsDeleting(false);
-      } else {
-        onError('Error deleting account. Please try again.');
-        setIsDeleting(false);
-      }
-    }
+    // Always re-authenticate first. Nothing is deleted until it succeeds.
+    reauthenticatedRef.current = false;
+    setShowReauthModal(true);
   };
 
-  const handleReauthSuccess = async () => {
+  const handleReauthSuccess = () => {
+    reauthenticatedRef.current = true;
     setShowReauthModal(false);
-    setIsDeleting(true);
-    try {
-      await performDelete();
-    } catch (error) {
-      console.error('Error deleting account after re-auth:', error);
-      const errorCode = (error as { code?: string }).code;
-      if (errorCode === 'auth/requires-recent-login' || errorCode === 'auth/user-token-expired') {
-        onError('Re-authentication failed. Please try again.');
-      } else {
-        onError('Error deleting account. Please try again.');
-      }
+    void performDelete();
+  };
+
+  const handleReauthCancel = () => {
+    // Cancelled or dismissed before re-authenticating: delete nothing.
+    setShowReauthModal(false);
+    if (!reauthenticatedRef.current) {
       setIsDeleting(false);
     }
   };
@@ -95,7 +90,7 @@ export function DeleteAccountModal({
           Are you sure you want to delete your account?
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-          This action cannot be undone. All your prescriptions, categories, photos, and account data will be permanently deleted.
+          This action cannot be undone. All your prescriptions, categories, photos, settings, and account data will be permanently deleted. You'll be asked to sign in again first.
         </p>
 
         <div className="mb-6">
@@ -127,7 +122,7 @@ export function DeleteAccountModal({
           </button>
           <button
             onClick={handleConfirm}
-            disabled={isDeleting || confirmText !== requiredText}
+            disabled={isDeleting || showReauthModal || confirmText !== requiredText}
             className="bg-red-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-red-700 shadow-md focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isDeleting ? 'Deleting...' : 'Delete Account'}
@@ -137,15 +132,12 @@ export function DeleteAccountModal({
       <ReauthenticateModal
         user={user}
         isOpen={showReauthModal}
-        onClose={() => {
-          setShowReauthModal(false);
-          setIsDeleting(false);
-        }}
+        onClose={handleReauthCancel}
         onSuccess={handleReauthSuccess}
         onError={(message) => {
+          // Re-authentication failed: nothing has been deleted.
           onError(message);
-          setShowReauthModal(false);
-          setIsDeleting(false);
+          handleReauthCancel();
         }}
       />
     </Modal>

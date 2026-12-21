@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
+import { prescriptionDeleteErrorMessage } from '../services/prescriptionService';
+import { safeFirebaseErrorCode } from '../services/storageService';
 
 interface DeleteConfirmationModalProps {
   prescription: Prescription | null;
@@ -37,8 +39,8 @@ export function DeleteConfirmationModal({
       await onConfirm(prescription);
       onClose();
     } catch (error) {
-      console.error('Error deleting prescription:', error);
-      onError('Error deleting prescription. Please try again.');
+      console.error(`[Delete prescription] failed (code: ${safeFirebaseErrorCode(error)})`);
+      onError(prescriptionDeleteErrorMessage(error));
       setIsDeleting(false);
     }
   };
@@ -52,7 +54,7 @@ export function DeleteConfirmationModal({
           Are you sure you want to delete <strong>{displayName}</strong>?
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-8">
-          This action cannot be undone. All prescription data will be permanently deleted.
+          This action cannot be undone. All prescription data and its photos will be permanently deleted.
         </p>
 
         <div className="flex justify-end gap-4">

@@ -122,16 +122,12 @@ function App() {
       return;
     }
 
-    try {
-      await deletePrescription(user.uid, prescription.id);
-      showToast(`${prescription.name} deleted successfully.`);
-      setIsDeleteModalOpen(false);
-      setSelectedPrescriptionForDelete(null);
-    } catch (error) {
-      console.error('Error deleting prescription:', error);
-      showToast(`Error deleting ${prescription.name}. Please try again.`, true);
-      throw error; // Re-throw so modal can handle it
-    }
+    // Removes the linked photos before the record. On failure the record and
+    // its photo references are kept, and the modal shows a retryable message.
+    await deletePrescription(user.uid, prescription.id);
+    showToast(`${prescription.name} deleted successfully.`);
+    setIsDeleteModalOpen(false);
+    setSelectedPrescriptionForDelete(null);
   };
 
 
