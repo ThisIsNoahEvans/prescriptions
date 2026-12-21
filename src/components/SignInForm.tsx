@@ -3,12 +3,11 @@ import {
   signInWithGoogle,
   signInWithEmail,
   createAccountWithEmail,
-  sendVerificationEmail,
   sendPasswordReset,
   resolveMfaSignIn,
 } from '../services/authService';
 import { MultiFactorResolver } from 'firebase/auth';
-import { logSafeError } from '../utils/safeLog';
+import { logSafeError, safeErrorCode } from '../utils/safeLog';
 
 interface SignInFormProps {
   onError: (message: string) => void;
@@ -20,9 +19,6 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [needsVerification, setNeedsVerification] = useState(false);
-  const [verificationEmail, setVerificationEmail] = useState('');
-  const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [isSendingReset, setIsSendingReset] = useState(false);
@@ -47,32 +43,25 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
     setIsLoading(true);
 
     try {
+      // Unverified accounts stay signed in. The app shows the verification
+      // screen (resend, check again, sign out or delete) until the address is
+      // verified, for new and restored sessions alike, as on iOS.
       if (isSignUp) {
-        await createAccountWithEmail(email, password);
-        setNeedsVerification(true);
-        setVerificationEmail(email);
-        onSuccess('Account created! Please check your email to verify your account.');
+        const { verificationSent } = await createAccountWithEmail(email, password);
+        onSuccess(
+          verificationSent
+            ? 'Account created! Please check your email to verify your account.'
+            : 'Account created. We could not send the verification email; use Resend to try again.'
+        );
       } else {
         try {
           const user = await signInWithEmail(email, password);
-          
-          // Check if email is verified
-          if (!user.emailVerified) {
-            setNeedsVerification(true);
-            setVerificationEmail(email);
-            onError('Please verify your email address before signing in. Check your inbox for the verification email.');
-            // Sign out the user since email is not verified
-            const { signOut } = await import('firebase/auth');
-            const { getFirebaseAuth } = await import('../firebase/config');
-            await signOut(getFirebaseAuth());
-            return;
-          }
-          
-          onSuccess('Signed in successfully!');
-        } catch (mfaError: any) {
+          onSuccess(user.emailVerified ? 'Signed in successfully!' : 'Please verify your email address to continue.');
+        } catch (mfaError: unknown) {
           // Handle MFA required error
-          if (mfaError.code === 'auth/multi-factor-auth-required' && mfaError.resolver) {
-            setMfaResolver(mfaError.resolver);
+          const { resolver } = mfaError as { resolver?: MultiFactorResolver };
+          if (safeErrorCode(mfaError) === 'auth/multi-factor-auth-required' && resolver) {
+            setMfaResolver(resolver);
             setNeedsMfa(true);
             setIsLoading(false);
             return;
@@ -80,26 +69,23 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
           throw mfaError;
         }
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       logSafeError('Error with email/password', error);
       let errorMessage = 'An error occurred. Please try again.';
-      
-      if (error.code === 'auth/email-already-in-use') {
+      const code = safeErrorCode(error);
+
+      if (code === 'auth/email-already-in-use') {
         errorMessage = 'This email is already registered. Please sign in instead.';
-      } else if (error.code === 'auth/invalid-email') {
+      } else if (code === 'auth/invalid-email') {
         errorMessage = 'Please enter a valid email address.';
-      } else if (error.code === 'auth/weak-password') {
+      } else if (code === 'auth/weak-password') {
         errorMessage = 'Password is too weak. Please use a stronger password.';
-      } else if (error.code === 'auth/user-not-found') {
+      } else if (code === 'auth/user-not-found') {
         errorMessage = 'No account found with this email. Please sign up instead.';
-      } else if (error.code === 'auth/wrong-password') {
+      } else if (code === 'auth/wrong-password') {
         errorMessage = 'Incorrect password. Please try again.';
-      } else if (error.code === 'auth/invalid-credential') {
+      } else if (code === 'auth/invalid-credential') {
         errorMessage = 'Invalid email or password. Please try again.';
-      } else if (error.code === 'auth/email-not-verified') {
-        errorMessage = 'Please verify your email address before signing in.';
-        setNeedsVerification(true);
-        setVerificationEmail(email);
       }
       
       onError(errorMessage);
@@ -128,9 +114,9 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
       setNeedsMfa(false);
       setMfaResolver(null);
       setMfaCode('');
-    } catch (error: any) {
+    } catch (error: unknown) {
       logSafeError('Error verifying MFA code', error);
-      if (error.code === 'auth/invalid-verification-code') {
+      if (safeErrorCode(error) === 'auth/invalid-verification-code') {
         onError('Invalid verification code. Please try again.');
       } else {
         onError('Error verifying code. Please try again.');
@@ -190,50 +176,18 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
       onSuccess('Password reset email sent! Please check your inbox.');
       setShowPasswordReset(false);
       setResetEmail('');
-    } catch (error: any) {
+    } catch (error: unknown) {
       logSafeError('Error sending password reset', error);
-      if (error.code === 'auth/user-not-found') {
+      const code = safeErrorCode(error);
+      if (code === 'auth/user-not-found') {
         onError('No account found with this email address.');
-      } else if (error.code === 'auth/invalid-email') {
+      } else if (code === 'auth/invalid-email') {
         onError('Please enter a valid email address.');
       } else {
         onError('Error sending password reset email. Please try again.');
       }
     } finally {
       setIsSendingReset(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    setIsResendingVerification(true);
-    try {
-      // Get the current user (they should be signed in but not verified)
-      const { getFirebaseAuth } = await import('../firebase/config');
-      const { sendEmailVerification } = await import('firebase/auth');
-      const auth = getFirebaseAuth();
-      const currentUser = auth.currentUser;
-      
-      if (currentUser && currentUser.email === verificationEmail) {
-        await sendEmailVerification(currentUser);
-        onSuccess('Verification email sent! Please check your inbox.');
-      } else {
-        // If user is not signed in, try to sign them in first
-        const user = await signInWithEmail(verificationEmail, password);
-        await sendVerificationEmail(user);
-        // Sign them out again
-        const { signOut } = await import('firebase/auth');
-        await signOut(auth);
-        onSuccess('Verification email sent! Please check your inbox.');
-      }
-    } catch (error: any) {
-      logSafeError('Error resending verification email', error);
-      if (error.code === 'auth/too-many-requests') {
-        onError('Too many requests. Please wait a few minutes before requesting another verification email.');
-      } else {
-        onError('Error sending verification email. Please try again.');
-      }
-    } finally {
-      setIsResendingVerification(false);
     }
   };
 
@@ -344,49 +298,6 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
         >
           Back to Sign In
         </button>
-      </div>
-    );
-  }
-
-  // Show verification message if needed
-  if (needsVerification) {
-    return (
-      <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700">
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 text-center">
-          Verify Your Email
-        </h2>
-        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6">
-          <p className="text-blue-800 dark:text-blue-200 text-sm mb-2">
-            <strong>Verification email sent!</strong>
-          </p>
-          <p className="text-blue-700 dark:text-blue-300 text-sm mb-4">
-            We've sent a verification email to <strong>{verificationEmail}</strong>. Please check your inbox and click the verification link to activate your account.
-          </p>
-          <p className="text-blue-600 dark:text-blue-400 text-xs">
-            Didn't receive the email? Check your spam folder or click the button below to resend.
-          </p>
-        </div>
-        
-        <div className="space-y-3">
-          <button
-            onClick={handleResendVerification}
-            disabled={isResendingVerification}
-            className="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isResendingVerification ? 'Sending...' : 'Resend Verification Email'}
-          </button>
-          <button
-            onClick={() => {
-              setNeedsVerification(false);
-              setVerificationEmail('');
-              setEmail('');
-              setPassword('');
-            }}
-            className="w-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold py-3 px-6 rounded-lg shadow-md hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-all duration-200"
-          >
-            Back to Sign In
-          </button>
-        </div>
       </div>
     );
   }

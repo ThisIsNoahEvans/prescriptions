@@ -32,21 +32,18 @@ export function DeleteAccountModal({
     }
   }, [isOpen]);
 
+  // Errors propagate so callers can ask for re-authentication when Firebase
+  // requires a recent sign-in (common for restored sessions).
   const performDelete = async () => {
-    try {
-      // Delete all user data first
-      await deleteAllUserData(user.uid);
-      
-      // Then delete the auth account
-      await deleteAccount(user);
-      
-      // Call the parent's onConfirm to handle sign out
-      await onConfirm();
-      onClose();
-    } catch (error) {
-      logSafeError('Error deleting account', error);
-      onError('Error deleting account. Please try again.');
-    }
+    // Delete all user data first
+    await deleteAllUserData(user.uid);
+
+    // Then delete the auth account
+    await deleteAccount(user);
+
+    // Call the parent's onConfirm to handle sign out
+    await onConfirm();
+    onClose();
   };
 
   const handleConfirm = async () => {
