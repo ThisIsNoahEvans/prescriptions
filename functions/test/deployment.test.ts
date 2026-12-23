@@ -16,6 +16,16 @@ test('checkReorderDates deploys as a daily 09:00 UTC schedule with its secrets',
   ]);
 });
 
+// The ine-things project also hosts other apps' functions, in the `default`
+// codebase. A deploy offers to delete functions of its own codebase that are
+// missing from the source, so this repo must never share theirs.
+test('functions deploy under their own codebase, not the shared default', () => {
+  const config = JSON.parse(readFileSync(join(process.cwd(), '../firebase.json'), 'utf8'));
+  assert.equal(config.functions.codebase, 'prescriptions');
+  const { scripts } = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+  assert.equal(scripts.deploy, 'firebase deploy --only functions:prescriptions');
+});
+
 test('the upload leaves out bun.lock so that Cloud Build installs with npm', () => {
   // npm runs the tests from functions/.
   const config = JSON.parse(readFileSync(join(process.cwd(), '../firebase.json'), 'utf8'));
