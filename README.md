@@ -47,6 +47,15 @@ rm bun.lock && npx bun@1.2.23 install --lockfile-only
 
 Bun migrates `bun.lock` from `package-lock.json` when no `bun.lock` exists, so both files keep the same versions. The committed files use lockfile format 1, which Bun 1.2 writes. Bun 1.4 and later write format 2, and Bun 1.3 and older ignore that format, so a frozen install with them fails. Pin the Bun version as shown, or upgrade every machine that deploys to Bun 1.4 or later before you commit a format 2 lockfile.
 
+## Checks on pull requests
+
+GitHub Actions (`.github/workflows/checks.yml`) runs on every pull request and every push to `main`. It needs no secrets and deploys nothing.
+
+- Web, on Node 24: `npm ci`, `npm run lint`, `npm run build`, `npm test`.
+- Functions, on Node 22: `npm ci`, `npm run build`, `npm test` in `functions/`.
+
+The tests need an official Node build of 23.6 or later for the web app, or 22.18 or later for the Functions. Some Linux distribution packages of Node cannot run TypeScript and fail with `ERR_UNKNOWN_FILE_EXTENSION`.
+
 ## Releasing the web app
 
 The build writes `dist/sw.js` from the template in `service-worker/`. It lists the release's files and their hashes, so browsers pick up each new release without any manual version change. Page loads go to the network first. The stored copy is only used offline, and it always holds the files of a single release. `npm run dev` does not register a service worker.
