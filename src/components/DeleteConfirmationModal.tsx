@@ -40,6 +40,7 @@ export function DeleteConfirmationModal({
     } catch (error) {
       logSafeError('Error deleting prescription', error);
       onError('Error deleting prescription. Please try again.');
+    } finally {
       setIsDeleting(false);
     }
   };
