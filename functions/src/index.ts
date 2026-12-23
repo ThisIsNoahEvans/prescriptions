@@ -1,10 +1,11 @@
 import * as scheduler from 'firebase-functions/v2/scheduler';
-import * as admin from 'firebase-admin';
+import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { sendUserReminders } from './reminderSelection';
 import sgMail from '@sendgrid/mail';
 
-admin.initializeApp()
+initializeApp()
 
 // Access the prescriptions database
 const db = getFirestore("prescriptions")
@@ -77,7 +78,7 @@ export const checkReorderDates = scheduler.onSchedule(
         let userName: string | null = null;
 
         try {
-          const userRecord = await admin.auth().getUser(userId);
+          const userRecord = await getAuth().getUser(userId);
           userEmail = userRecord.email || null;
           userName = userRecord.displayName || userRecord.email?.split('@')[0] || null;
         } catch (error) {
