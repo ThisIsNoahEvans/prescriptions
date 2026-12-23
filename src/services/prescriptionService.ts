@@ -11,7 +11,8 @@ import {
   DocumentData,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
-import { Prescription, SupplyLogEntry } from '../types';
+import { Prescription } from '../types';
+import { type DeliveryEvent, recordDelivery } from './deliveryLog';
 
 const COLLECTION_NAME = 'prescriptions';
 
@@ -43,36 +44,19 @@ export async function addPrescription(
 }
 
 /**
- * Log a delivery for a prescription
+ * Log a delivery for a prescription.
+ *
+ * Pass the same event (same eventId, date and quantity) when retrying a failed
+ * submission: the write is idempotent. Two separate deliveries with the same date
+ * and quantity have different event IDs, so both are kept.
  */
 export async function logDelivery(
   userId: string,
   prescriptionId: string,
-  deliveryDate: Date,
-  quantity: number
+  event: DeliveryEvent
 ): Promise<void> {
-  const db = getFirebaseDb();
-  const docRef = doc(db, 'users', userId, COLLECTION_NAME, prescriptionId);
-
-  // Get current prescription to update supply log
-  const { getDoc } = await import('firebase/firestore');
-  const docSnap = await getDoc(docRef);
-
-  if (!docSnap.exists()) {
-    throw new Error('Prescription not found');
-  }
-
-  const currentData = docSnap.data() as Prescription;
-  const newLogEntry: SupplyLogEntry = {
-    date: Timestamp.fromDate(deliveryDate),
-    quantity,
-  };
-
-  const updatedLog = [...currentData.supplyLog, newLogEntry];
-
-  await updateDoc(docRef, {
-    supplyLog: updatedLog,
-  });
+  const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
+  await recordDelivery(ref, event);
 }
 
 /**

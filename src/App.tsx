@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import { initializeFirebase } from './firebase/config';
 import { onAuthStateChange, signOutAuth } from './services/authService';
 import { subscribeToPrescriptions, logDelivery, deletePrescription } from './services/prescriptionService';
+import type { DeliveryEvent } from './services/deliveryLog';
 import { Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
@@ -100,15 +101,11 @@ function App() {
     setIsLogsModalOpen(true);
   };
 
-  const handleSaveDelivery = async (
-    prescriptionId: string,
-    deliveryDate: Date,
-    quantity: number
-  ) => {
+  const handleSaveDelivery = async (prescriptionId: string, event: DeliveryEvent) => {
     if (!user) {
       throw new Error('User not authenticated');
     }
-    await logDelivery(user.uid, prescriptionId, deliveryDate, quantity);
+    await logDelivery(user.uid, prescriptionId, event);
   };
 
   const handleDeletePrescription = (prescription: Prescription) => {
