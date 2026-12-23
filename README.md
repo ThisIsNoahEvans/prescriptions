@@ -47,6 +47,17 @@ rm bun.lock && npx bun@1.2.23 install --lockfile-only
 
 Bun migrates `bun.lock` from `package-lock.json` when no `bun.lock` exists, so both files keep the same versions. The committed files use lockfile format 1, which Bun 1.2 writes. Bun 1.4 and later write format 2, and Bun 1.3 and older ignore that format, so a frozen install with them fails. Pin the Bun version as shown, or upgrade every machine that deploys to Bun 1.4 or later before you commit a format 2 lockfile.
 
+## Releasing the web app
+
+The build writes `dist/sw.js` from the template in `service-worker/`. It lists the release's files and their hashes, so browsers pick up each new release without any manual version change. Page loads go to the network first. The stored copy is only used offline, and it always holds the files of a single release. `npm run dev` does not register a service worker.
+
+Build with the `VITE_FIREBASE_*` values in `.env`, then deploy Hosting only:
+
+```sh
+npm run build
+firebase deploy --only hosting --project ine-things
+```
+
 ## Deploying the Functions
 
 The `ine-things` Firebase project also hosts functions that belong to other apps. Those use the `default` codebase. This repo sets `"codebase": "prescriptions"` in `firebase.json`, so a deploy from here only compares, updates or deletes this repo's functions. Do not remove that setting: without it, a deploy offers to delete the other apps' functions, and `--force` deletes them without asking.
