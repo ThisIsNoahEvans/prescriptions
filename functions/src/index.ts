@@ -109,11 +109,11 @@ export const checkReorderDates = scheduler.onSchedule(
         }
 
         // Get all prescriptions for this user
-        const prescriptionsSnapshot = await db
+        const prescriptionsRef = db
           .collection('users')
           .doc(userId)
-          .collection('prescriptions')
-          .get();
+          .collection('prescriptions');
+        const prescriptionsSnapshot = await prescriptionsRef.get();
 
         if (prescriptionsSnapshot.empty) {
           continue;
@@ -130,7 +130,9 @@ export const checkReorderDates = scheduler.onSchedule(
             subject: message.subject,
             text: message.subject, // Plain text version (you can enhance this)
             html: message.html,
-          })
+          }),
+          // Updates this one field, and fails if the record was just deleted.
+          (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ reorderReminder: { ...sent } })
         );
         emailsSent += result.emailsSent;
         errors += result.errors;
