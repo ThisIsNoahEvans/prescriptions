@@ -2,6 +2,7 @@ import { logSafeError } from './utils/safeLog';
 import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
 import { accountDay, storedDay } from './utils/dateUtils';
+import type { CivilDay } from './utils/civilDay';
 import {
   generateReorderEmailHTML,
   generateCombinedReorderEmailHTML,
@@ -24,6 +25,7 @@ export interface ReorderItem {
   runOutDate: Date;
   currentSupply: number;
   thresholdDays: number; // Which threshold triggered this email
+  lastDay: CivilDay; // runOutDate as a calendar date, recorded once sent
 }
 
 export interface RunOutItem {
@@ -47,6 +49,29 @@ export interface ReminderMessage {
 export type ReminderSender = (message: ReminderMessage) => Promise<unknown>;
 
 /**
+ * The last reorder reminder sent for a prescription. The job stores it on the
+ * prescription document as `reorderReminder`, so it is deleted with it.
+ */
+export interface SentReorderReminder {
+  lastDay: CivilDay; // The run-out date the reminder was about (days since 1970-01-01)
+  thresholdDays: number; // The threshold it was sent for
+}
+
+/** Stores the reminder just sent, so later runs do not repeat it. */
+export type ReminderRecorder = (prescriptionId: string, sent: SentReorderReminder) => Promise<unknown>;
+
+/**
+ * True if a reminder at least as urgent as `thresholdDays` was already sent
+ * for this run-out date. A delivery that moves the run-out date starts afresh.
+ */
+function alreadyReminded(stored: unknown, lastDay: CivilDay, thresholdDays: number): boolean {
+  const sent = stored as Partial<SentReorderReminder> | null | undefined;
+  return sent?.lastDay === lastDay
+    && typeof sent.thresholdDays === 'number'
+    && sent.thresholdDays <= thresholdDays;
+}
+
+/**
  * Reads a snapshot's data and makes the document ID its `id`, replacing any
  * embedded `id` field, so identity never depends on what the writer stored.
  */
@@ -56,8 +81,14 @@ export function prescriptionFromSnapshot(snapshot: PrescriptionSnapshot): Prescr
 
 /**
  * Picks the prescriptions that need a reorder reminder or a run-out-day
- * reminder on the account day for `now` (see ACCOUNT_TIME_ZONE). Each prescription appears at most once in each list, keyed
- * by its Firestore document ID.
+ * reminder on the account day for `now` (see ACCOUNT_TIME_ZONE). Each
+ * prescription appears at most once in each list, keyed by its Firestore
+ * document ID.
+ *
+ * A reorder threshold is due from the day it falls on until the day before
+ * the run-out date, so a failed or skipped run, or a prescription added
+ * inside its window, is caught up on the next run (#64). Only the most
+ * urgent due threshold is used, and only if it was not already sent.
  */
 export function selectReminders(
   snapshots: Iterable<PrescriptionSnapshot>,
@@ -99,24 +130,19 @@ export function selectReminders(
       ? prescription.emailThresholds
       : defaultThresholds;
 
-    for (const thresholdDays of thresholds) {
-      // Exact-day reminders, as before: a threshold fires only on the day it
-      // falls on, so a missed run is not caught up (tracked in #64).
-      if (supplyInfo.lastDay - thresholdDays !== today) continue;
-      const existing = reorder.get(prescriptionId);
-      if (!existing) {
-        reorder.set(prescriptionId, {
-          prescriptionId,
-          prescription,
-          runOutDate: supplyInfo.runOutDate,
-          currentSupply: supplyInfo.currentSupply,
-          thresholdDays,
-        });
-      } else if (thresholdDays < existing.thresholdDays) {
-        // Keep the most urgent qualifying threshold.
-        existing.thresholdDays = thresholdDays;
-      }
-    }
+    const due = thresholds.map(Number).filter((days) => supplyInfo.lastDay - days <= today);
+    if (due.length === 0) continue;
+    const thresholdDays = Math.min(...due);
+    if (alreadyReminded(prescription.reorderReminder, supplyInfo.lastDay, thresholdDays)) continue;
+
+    reorder.set(prescriptionId, {
+      prescriptionId,
+      prescription,
+      runOutDate: supplyInfo.runOutDate,
+      currentSupply: supplyInfo.currentSupply,
+      thresholdDays,
+      lastDay: supplyInfo.lastDay,
+    });
   }
 
   return { reorder: [...reorder.values()], runOutToday: [...runOutToday.values()] };
@@ -170,12 +196,17 @@ export function buildReminderEmails(
 /**
  * Selects, builds and sends one account's reminders through `send`.
  * A failed send is counted and does not stop the other email.
+ *
+ * Reorder reminders are passed to `record` only after their email is sent,
+ * so a failed send is retried on the next run. If recording fails, the
+ * reminder may repeat: a second email is better than a missed one.
  */
 export async function sendUserReminders(
   snapshots: Iterable<PrescriptionSnapshot>,
   defaultThresholds: number[],
   recipient: { email: string; name: string },
   send: ReminderSender,
+  record: ReminderRecorder,
   now: Date = new Date()
 ): Promise<{ emailsSent: number; errors: number }> {
   const selection = selectReminders(snapshots, defaultThresholds, now);
@@ -189,6 +220,19 @@ export async function sendUserReminders(
     } catch (error) {
       errors++;
       logSafeError('Reminder send', error);
+      continue;
+    }
+
+    if (email.kind !== 'reorder') continue;
+    const results = await Promise.allSettled(
+      selection.reorder.map(async ({ prescriptionId, lastDay, thresholdDays }) =>
+        record(prescriptionId, { lastDay, thresholdDays })
+      )
+    );
+    for (const result of results) {
+      if (result.status === 'fulfilled') continue;
+      errors++;
+      logSafeError('Reminder record', result.reason);
     }
   }
 

@@ -17,6 +17,8 @@ The web app, the reminder emails and the iPhone app work out stock the same way:
 
 "Today" is your device's date in the web app. Reminder emails are sent at 09:00 UTC and use that day's UTC date. That is the same as your local date anywhere from UTC−9 to UTC+14. The web app and the reminder job share the same code for this arithmetic (`src/utils/supplyMath.ts` and `src/utils/civilDay.ts`, copied into `functions/src/utils/`).
 
+Each reorder reminder is sent once, on the day its threshold falls on. If that day's run was missed, or you add a prescription that is already inside its threshold, the next run sends it. Only the most urgent reminder due is sent. A delivery that moves the run-out date starts the reminders again.
+
 ## Development
 
 The web app is in the repository root and the Cloud Functions are in `functions/`. Each has its own `package.json`.
