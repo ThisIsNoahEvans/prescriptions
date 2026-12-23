@@ -23,6 +23,7 @@ interface PrescriptionRunOutItem {
   };
   runOutDate: Date;
   currentSupply: number;
+  daysAgo: number; // 0 if it runs out today
 }
 
 /**
@@ -376,7 +377,8 @@ export function generateCombinedReorderEmailHTML(
 }
 
 /**
- * Generates HTML email template for run-out day reminder
+ * Generates HTML email template for run-out reminder, sent on the run-out
+ * day or, if that day's run was missed, a few days later.
  * Reminds user to log delivery if they haven't already
  */
 export function generateRunOutDayReminderHTML(
@@ -392,18 +394,22 @@ export function generateRunOutDayReminderHTML(
         day: "numeric",
       });
 
+      const when = item.daysAgo === 0
+        ? "Today!"
+        : item.daysAgo === 1 ? "Yesterday" : `${item.daysAgo} days ago`;
+
       return `
         <div class="card">
           <h2 class="prescription-name">${item.prescription.name}</h2>
           
           <div class="info-row">
             <span class="info-label">Run Out Date:</span>
-            <span class="info-value" style="color: #dc2626;">${runOutDateStr} (Today!)</span>
+            <span class="info-value" style="color: #dc2626;">${runOutDateStr} (${when})</span>
           </div>
           
           <div class="info-row">
             <span class="info-label">Current Supply:</span>
-            <span class="info-value">~${Math.round(item.currentSupply)} tablets left after today</span>
+            <span class="info-value">~${Math.round(item.currentSupply)} tablets left${item.daysAgo === 0 ? ' after today' : ''}</span>
           </div>
         </div>
       `;
@@ -411,6 +417,13 @@ export function generateRunOutDayReminderHTML(
     .join("");
 
   const prescriptionNames = prescriptions.map(p => p.prescription.name).join(", ");
+  const allToday = prescriptions.every((item) => item.daysAgo === 0);
+  const allPast = prescriptions.every((item) => item.daysAgo > 0);
+  // Reads after "Your prescription X" or "You have N prescriptions".
+  const single = allToday ? "is running out today" : "has run out";
+  const several = allToday
+    ? "running out today"
+    : allPast ? "that have run out" : "that have run out or are running out today";
 
   return `
     <!DOCTYPE html>
@@ -425,15 +438,15 @@ export function generateRunOutDayReminderHTML(
     <body>
       <div class="container">
         <div class="header">
-          <h1>Run Out Day Reminder</h1>
+          <h1>${allToday ? 'Run Out Day Reminder' : 'Run Out Reminder'}</h1>
         </div>
         
         <p class="greeting">Hi ${userName},</p>
         
         <p class="intro-text">
           ${prescriptions.length === 1 
-            ? `Your prescription <strong>${prescriptionNames}</strong> is running out today.`
-            : `You have ${prescriptions.length} prescriptions running out today.`
+            ? `Your prescription <strong>${prescriptionNames}</strong> ${single}.`
+            : `You have ${prescriptions.length} prescriptions ${several}.`
           }
         </p>
         
@@ -441,7 +454,7 @@ export function generateRunOutDayReminderHTML(
         
         <div class="alert-box" style="background-color: #fef3c7; border-color: #f59e0b;">
           <p class="alert-text" style="color: #92400e;">
-            <strong>📦 Important:</strong> If you've received your medication, please log the delivery in Prescription Tracker to keep your supply calculations accurate!
+            <strong>📦 Important:</strong> If you've received your medication, please log the delivery in Prescription Tracker to keep your supply calculations accurate!${allToday ? '' : ' If you have not reordered yet, please do so as soon as possible.'}
           </p>
         </div>
         

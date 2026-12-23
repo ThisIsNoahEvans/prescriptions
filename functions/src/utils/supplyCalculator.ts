@@ -18,6 +18,7 @@ export interface PrescriptionData {
   emailThresholds?: number[]; // Array of days before run out date
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time)
   reorderReminder?: unknown; // Last reorder reminder sent; written only by the job (see SentReorderReminder)
+  runOutReminder?: unknown; // Last run-out reminder sent; written only by the job (see SentRunOutReminder)
 }
 
 export interface SupplyInfo {
