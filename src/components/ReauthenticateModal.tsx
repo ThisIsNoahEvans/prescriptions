@@ -5,6 +5,7 @@ import {
   reauthenticateWithPassword,
   reauthenticateWithGoogle,
 } from '../services/authService';
+import { logSafeError } from '../utils/safeLog';
 
 interface ReauthenticateModalProps {
   user: User;
@@ -52,7 +53,7 @@ export function ReauthenticateModal({
       setPassword('');
       onClose();
     } catch (error) {
-      console.error('Error re-authenticating:', error);
+      logSafeError('Error re-authenticating', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/wrong-password') {
         onError('Incorrect password. Please try again.');
@@ -73,7 +74,7 @@ export function ReauthenticateModal({
       onSuccess();
       onClose();
     } catch (error) {
-      console.error('Error re-authenticating with Google:', error);
+      logSafeError('Error re-authenticating with Google', error);
       onError('Error re-authenticating with Google. Please try again.');
     } finally {
       setIsReauthenticatingGoogle(false);

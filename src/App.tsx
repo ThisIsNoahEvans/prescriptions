@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import { initializeFirebase } from './firebase/config';
 import { onAuthStateChange, signOutAuth } from './services/authService';
 import { subscribeToPrescriptions, logDelivery, deletePrescription } from './services/prescriptionService';
+import type { DeliveryEvent } from './services/deliveryLog';
 import { Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
@@ -19,6 +20,7 @@ import { Toast } from './components/Toast';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useDarkMode } from './hooks/useDarkMode';
 import { UserMenu } from './components/UserMenu';
+import { logSafeError } from './utils/safeLog';
 
 function App() {
   // Initialize dark mode detection
@@ -47,7 +49,7 @@ function App() {
     try {
       initializeFirebase();
     } catch (error) {
-      console.error('Error initializing Firebase:', error);
+      logSafeError('Error initializing Firebase', error);
       showToast('Error initializing app. Please check your Firebase configuration.', true);
       setIsLoading(false);
       return;
@@ -100,15 +102,11 @@ function App() {
     setIsLogsModalOpen(true);
   };
 
-  const handleSaveDelivery = async (
-    prescriptionId: string,
-    deliveryDate: Date,
-    quantity: number
-  ) => {
+  const handleSaveDelivery = async (prescriptionId: string, event: DeliveryEvent) => {
     if (!user) {
       throw new Error('User not authenticated');
     }
-    await logDelivery(user.uid, prescriptionId, deliveryDate, quantity);
+    await logDelivery(user.uid, prescriptionId, event);
   };
 
   const handleDeletePrescription = (prescription: Prescription) => {
@@ -128,7 +126,7 @@ function App() {
       setIsDeleteModalOpen(false);
       setSelectedPrescriptionForDelete(null);
     } catch (error) {
-      console.error('Error deleting prescription:', error);
+      logSafeError('Error deleting prescription', error);
       showToast(`Error deleting ${prescription.name}. Please try again.`, true);
       throw error; // Re-throw so modal can handle it
     }
@@ -145,7 +143,7 @@ function App() {
       showToast('Signed out successfully.');
       setIsSignOutModalOpen(false);
     } catch (error) {
-      console.error('Error signing out:', error);
+      logSafeError('Error signing out', error);
       showToast('Error signing out. Please try again.', true);
       throw error; // Re-throw so modal can handle it
     }

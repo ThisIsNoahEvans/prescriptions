@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
 import { Category } from '../types';
+import { logSafeError } from '../utils/safeLog';
 
 const COLLECTION_NAME = 'categories';
 
@@ -80,7 +81,7 @@ export function subscribeToCategories(
       callback(categories);
     },
     (error) => {
-      console.error('Error listening to categories:', error);
+      logSafeError('Error listening to categories', error);
       callback([]);
     }
   );

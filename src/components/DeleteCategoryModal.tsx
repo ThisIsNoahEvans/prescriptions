@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { Category } from '../types';
+import { logSafeError } from '../utils/safeLog';
 
 interface DeleteCategoryModalProps {
   category: Category | null;
@@ -37,7 +38,7 @@ export function DeleteCategoryModal({
       await onConfirm(category);
       onClose();
     } catch (error) {
-      console.error('Error deleting category:', error);
+      logSafeError('Error deleting category', error);
       onError('Error deleting category. Please try again.');
       setIsDeleting(false);
     }

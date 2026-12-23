@@ -1,3 +1,5 @@
+import { captureConsole } from './captureConsole.ts';
+import { runReminderCheck } from '../src/reminderDiagnostics.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { selectReminders, sendUserReminders } from '../src/reminderSelection.ts';
@@ -106,18 +108,40 @@ test('a failed send is counted and the other email still goes', async () => {
     snapshot('doc-b', { name: 'Bravo', startSupply: 2, dailyDose: 2 }),
   ];
   const sent: string[] = [];
-  const originalError = console.error;
-  console.error = () => {};
-  try {
+  const output = await captureConsole(() => runReminderCheck(async () => {
     const result = await sendUserReminders(docs, [10], recipient, async (message) => {
-      if (message.subject.startsWith('Reorder')) throw new Error('mailer down');
+      if (message.subject.startsWith('Reorder')) {
+        throw Object.assign(new Error(JSON.stringify(message)), { code: 403 });
+      }
       sent.push(message.subject);
     }, noRecord, RUN);
     assert.deepEqual(result, { emailsSent: 1, errors: 1 });
     assert.deepEqual(sent, ['Run Out Day Reminder: Bravo']);
-  } finally {
-    console.error = originalError;
-  }
+  }));
+  assert.equal(output, '[Reminder send] failed (code: 403)');
+});
+
+test('a successful reminder sends without logging the recipient or record', async () => {
+  const mailer = stubMailer();
+  const docs = [snapshot('private-doc', { name: 'Private medicine', startSupply: 11, dailyDose: 1 })];
+  const output = await captureConsole(() => runReminderCheck(async () => {
+    await sendUserReminders(docs, [10], recipient, mailer.send, noRecord, RUN);
+  }));
+  assert.equal(mailer.sent.length, 1);
+  assert.equal(output, '');
+});
+
+test('the scheduler receives a fresh error with no private message, cause or stack', async () => {
+  const original = Object.assign(new Error('users/private-id/prescriptions/private-doc'), {
+    code: 7, url: 'https://example.test/image?token=secret',
+  });
+  await assert.rejects(runReminderCheck(async () => { throw original; }), (error: Error) => {
+    assert.equal(error.message, 'Reorder check failed (code: 7)');
+    assert.doesNotMatch(error.stack ?? '', /private-id|private-doc|secret/);
+    assert.equal('cause' in error, false);
+    assert.deepEqual(Object.keys(error), []);
+    return true;
+  });
 });
 
 test('a delivery logged for a later date does not silence today\'s reminder', () => {
@@ -161,15 +185,11 @@ function account(fixtures: Record<string, Fixture>) {
   return { docs, stored, run };
 }
 
-async function quietly<T>(work: () => Promise<T>): Promise<{ value: T; logged: string }> {
-  const original = console.error;
-  const lines: string[] = [];
-  console.error = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
-  try {
-    return { value: await work(), logged: lines.join('\n') };
-  } finally {
-    console.error = original;
-  }
+/** Runs `work` and returns its result with everything it logged. */
+async function logged<T>(work: () => Promise<T>): Promise<{ value: T; output: string }> {
+  let value!: T;
+  const output = await captureConsole(async () => { value = await work(); });
+  return { value, output };
 }
 
 test('a threshold that fell yesterday is caught up once', async () => {
@@ -223,7 +243,7 @@ test('a delivery that moves the run-out date starts the reminders again', async 
 
 test('a failed send is not recorded and is retried on the next run', async () => {
   const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 11, dailyDose: 1 } });
-  const { value } = await quietly(() => run(0, { send: async () => { throw new Error('mailer down'); } }));
+  const { value } = await logged(() => run(0, { send: async () => { throw new Error('mailer down'); } }));
   assert.deepEqual([value.emailsSent, value.errors], [0, 1]);
   assert.equal(stored('doc-a').reorderReminder, undefined);
   assert.equal((await run(1)).emailsSent, 1);
@@ -235,15 +255,15 @@ test('one failed record is counted, logged without its path, and leaves the othe
     'doc-a': { name: 'Alpha', startSupply: 11, dailyDose: 1 },
     'doc-b': { name: 'Bravo', startSupply: 11, dailyDose: 1 },
   });
-  const { value, logged } = await quietly(() => run(0, {
+  const { value, output } = await logged(() => run(0, {
     record: async (id, sent) => {
       if (id === 'doc-a') throw Object.assign(new Error('No document: users/u1/prescriptions/doc-a'), { code: 5 });
       stored(id).reorderReminder = sent;
     },
   }));
   assert.deepEqual([value.emailsSent, value.errors], [1, 1]);
-  assert.match(logged, /: 5$/);
-  assert.doesNotMatch(logged, /doc-a|users/);
+  // The whole output: no names, document IDs or paths.
+  assert.equal(output, '[Reminder record] failed (code: 5)');
   assert.deepEqual((await run(1)).subjects, ['Reorder Reminder: Alpha']);
 });
 

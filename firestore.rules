@@ -10,6 +10,108 @@ service cloud.firestore {
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
+
+    // Keys changed by an update: added, removed or given a new value.
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // True if `values` has no index `i` or has a positive int there.
+    function positiveIntAt(values, i) {
+      return values.size() <= i || (values[i] is int && values[i] > 0);
+    }
+
+    // True if `values` has no index `i` or has a string there.
+    function stringAt(values, i) {
+      return values.size() <= i || values[i] is string;
+    }
+
+    // Photo download URLs: at most five, each a string.
+    function isPhotoList(urls) {
+      return urls is list
+        && urls.size() <= 5
+        && stringAt(urls, 0)
+        && stringAt(urls, 1)
+        && stringAt(urls, 2)
+        && stringAt(urls, 3)
+        && stringAt(urls, 4);
+    }
+
+    // Reminder offsets in days: one to ten positive integers.
+    function isThresholdList(days) {
+      return days is list
+        && days.size() > 0
+        && days.size() <= 10
+        && positiveIntAt(days, 0)
+        && positiveIntAt(days, 1)
+        && positiveIntAt(days, 2)
+        && positiveIntAt(days, 3)
+        && positiveIntAt(days, 4)
+        && positiveIntAt(days, 5)
+        && positiveIntAt(days, 6)
+        && positiveIntAt(days, 7)
+        && positiveIntAt(days, 8)
+        && positiveIntAt(days, 9);
+    }
+
+    // A supplyLog entry. Web entries have no eventId; iOS entries carry a
+    // stable eventId so retried appends stay idempotent.
+    function isDelivery(entry) {
+      return entry is map
+        && entry.keys().hasAll(['date', 'quantity'])
+        && entry.keys().hasOnly(['date', 'quantity', 'eventId'])
+        && entry.date is timestamp
+        && entry.quantity is int
+        && entry.quantity > 0
+        && (!('eventId' in entry)
+          || (entry.eventId is string && entry.eventId.size() > 0 && entry.eventId.size() <= 1500));
+    }
+
+    // Rules cannot loop over a list, so supplyLog only grows by one valid
+    // entry per write and earlier entries must be unchanged. This is the only
+    // delivery change the web and iOS clients make. An empty log is compared by
+    // size alone because the slice [0:0] is an evaluation error in rules.
+    function appendsOneDelivery(oldLog, newLog) {
+      return newLog is list
+        && oldLog is list
+        && newLog.size() == oldLog.size() + 1
+        && (oldLog.size() == 0 || newLog[0:oldLog.size()] == oldLog)
+        && isDelivery(newLog[oldLog.size()]);
+    }
+
+    function isValidPrescriptionUpdate() {
+      let changed = changedKeys();
+      let updated = request.resource.data;
+      // Each update changes one supported field, or supplyLog and photoUrls
+      // together. Name, dose, pack size, start values and createdAt are fixed.
+      return (
+          changed.hasOnly(['supplyLog', 'photoUrls'])
+          || changed.hasOnly(['categoryId'])
+          || changed.hasOnly(['notes'])
+          || changed.hasOnly(['emailThresholds'])
+          || changed.hasOnly(['reorderBufferDays'])
+        )
+        // Validate each field that changed. Untouched legacy values are left alone.
+        && (!('supplyLog' in changed)
+          || appendsOneDelivery(resource.data.get('supplyLog', []), updated.get('supplyLog', null)))
+        && (!('photoUrls' in changed) || isPhotoList(updated.get('photoUrls', null)))
+        && (!('categoryId' in changed) || !('categoryId' in updated)
+          || (updated.categoryId is string && updated.categoryId.size() > 0))
+        && (!('notes' in changed) || !('notes' in updated) || updated.notes is string)
+        && (!('emailThresholds' in changed) || !('emailThresholds' in updated)
+          || isThresholdList(updated.emailThresholds))
+        && (!('reorderBufferDays' in changed) || !('reorderBufferDays' in updated)
+          || (updated.reorderBufferDays is int && updated.reorderBufferDays > 0));
+    }
+
+    function isValidCategoryUpdate() {
+      let changed = changedKeys();
+      let updated = request.resource.data;
+      // Only name and color can change, alone or together. createdAt is fixed.
+      return changed.hasOnly(['name', 'color'])
+        && (!('name' in changed) || updated.get('name', null) is string)
+        && (!('color' in changed) || updated.get('color', null) is string);
+    }
     
     // Users can only read and write their own prescriptions
     match /users/{userId}/prescriptions/{prescriptionId} {
@@ -33,28 +135,9 @@ service cloud.firestore {
         && (!('emailThresholds' in request.resource.data) || (request.resource.data.emailThresholds is list && request.resource.data.emailThresholds.size() <= 10 && request.resource.data.emailThresholds.size() > 0))
         && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0));
       
-      // Allow update if user is authenticated and owns the prescription
-      // Allow updating the supplyLog, photoUrls, categoryId, and notes fields
-      allow update: if isOwner(userId)
-        && (
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['supplyLog'])
-            && request.resource.data.supplyLog is list)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrls'])
-            && request.resource.data.photoUrls is list
-            && request.resource.data.photoUrls.size() <= 5)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasAll(['supplyLog', 'photoUrls'])
-            && request.resource.data.supplyLog is list
-            && request.resource.data.photoUrls is list
-            && request.resource.data.photoUrls.size() <= 5)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['categoryId'])
-            && (!('categoryId' in request.resource.data) || request.resource.data.categoryId is string))
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes'])
-            && (!('notes' in request.resource.data) || request.resource.data.notes is string))
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailThresholds'])
-            && (!('emailThresholds' in request.resource.data) || (request.resource.data.emailThresholds is list && request.resource.data.emailThresholds.size() <= 10 && request.resource.data.emailThresholds.size() > 0)))
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reorderBufferDays'])
-            && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0)))
-        );
+      // Allow update if user is authenticated and owns the prescription.
+      // Only the documented mutable fields may change; see isValidPrescriptionUpdate.
+      allow update: if isOwner(userId) && isValidPrescriptionUpdate();
       
       // Allow delete if user is authenticated and owns the prescription
       allow delete: if isOwner(userId);
@@ -72,17 +155,9 @@ service cloud.firestore {
         && request.resource.data.color is string
         && request.resource.data.createdAt is timestamp;
       
-      // Allow update if user is authenticated and owns the category
-      allow update: if isOwner(userId)
-        && (
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-            && request.resource.data.name is string)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['color'])
-            && request.resource.data.color is string)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasAll(['name', 'color'])
-            && request.resource.data.name is string
-            && request.resource.data.color is string)
-        );
+      // Allow update if user is authenticated and owns the category.
+      // Only name and color may change; see isValidCategoryUpdate.
+      allow update: if isOwner(userId) && isValidCategoryUpdate();
       
       // Allow delete if user is authenticated and owns the category
       allow delete: if isOwner(userId);
@@ -100,4 +175,3 @@ service cloud.firestore {
     }
   }
 }
-

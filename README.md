@@ -34,7 +34,7 @@ npm ci                                  # or: bun install --frozen-lockfile
 npm run build                           # or: bun run build
 ```
 
-The Firebase `predeploy` hook in `firebase.json` uses Bun to build the Functions.
+The Firebase `predeploy` hook in `firebase.json` uses Bun to build the Functions. Cloud Build then installs their dependencies with npm: `firebase.json` leaves `functions/bun.lock` out of the upload, because the Bun buildpack rejects the package.
 
 When you change dependencies, update `package-lock.json` with npm first. Dependabot reads that file. Then rebuild `bun.lock` from it in the same directory:
 

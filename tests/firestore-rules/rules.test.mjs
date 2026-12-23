@@ -1,0 +1,527 @@
+// Firestore security rules tests for issue #54.
+// Run with `npm test` in this directory (JDK 25+ and the Firebase CLI required).
+// All data is synthetic; the demo- project ID keeps the emulator offline.
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  arrayUnion,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  runTransaction,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
+
+const PROJECT_ID = 'demo-prescriptions-rules';
+const RULES = readFileSync(fileURLToPath(new URL('../../firestore.rules', import.meta.url)), 'utf8');
+
+const ALICE = 'alice';
+const BOB = 'bob';
+const RX = 'rx-1';
+const LEGACY_RX = 'rx-legacy';
+const CATEGORY = 'cat-1';
+const LEGACY_CATEGORY = 'cat-legacy';
+
+const day = (iso) => Timestamp.fromDate(new Date(`${iso}T00:00:00Z`));
+const CREATED = Timestamp.fromDate(new Date('2026-01-01T09:30:00Z'));
+const WEB_DELIVERY = { date: day('2026-02-01'), quantity: 28 };
+const IOS_DELIVERY = { eventId: 'evt-ios-1', date: day('2026-03-01'), quantity: 56 };
+const photo = (n) =>
+  `https://firebasestorage.googleapis.com/v0/b/demo-prescriptions.appspot.com/o/prescriptions%2Falice%2Frx-1%2Fphoto-${n}.jpg?alt=media`;
+
+// A record as the current web and iOS clients create it.
+const prescription = () => ({
+  name: 'Example tablets',
+  packSize: 28,
+  dailyDose: 1,
+  startDate: day('2026-01-01'),
+  startSupply: 28,
+  supplyLog: [WEB_DELIVERY],
+  photoUrls: [],
+  createdAt: CREATED,
+  categoryId: CATEGORY,
+  notes: 'Take with food',
+  emailThresholds: [10, 5],
+  reorderBufferDays: 10,
+});
+
+// An older record: no supplyLog, photoUrls or optional fields, a fractional
+// dose and an unknown field that updates must leave untouched.
+const legacyPrescription = () => ({
+  name: 'Legacy capsules',
+  packSize: 30,
+  dailyDose: 0.5,
+  startDate: day('2025-06-01'),
+  startSupply: 30,
+  createdAt: CREATED,
+  legacyReminderEmail: true,
+});
+
+const category = () => ({ name: 'Morning', color: '#3B82F6', createdAt: CREATED });
+const legacyCategory = () => ({ name: 'Old group', createdAt: CREATED });
+
+let env;
+
+const db = (uid) => env.authenticatedContext(uid).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+const rxRef = (store, id = RX, owner = ALICE) => doc(store, 'users', owner, 'prescriptions', id);
+const catRef = (store, id = CATEGORY, owner = ALICE) => doc(store, 'users', owner, 'categories', id);
+const settingsRef = (store, owner = ALICE) => doc(store, 'users', owner, 'settings', 'email');
+
+async function readAsAdmin(ref) {
+  let data;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    data = (await getDoc(ref(ctx.firestore()))).data();
+  });
+  return data;
+}
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: PROJECT_ID, firestore: { rules: RULES } });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const store = ctx.firestore();
+    await setDoc(rxRef(store), prescription());
+    await setDoc(rxRef(store, LEGACY_RX), legacyPrescription());
+    await setDoc(catRef(store), category());
+    await setDoc(catRef(store, LEGACY_CATEGORY), legacyCategory());
+    await setDoc(settingsRef(store), { defaultEmailThresholds: [10] });
+  });
+});
+
+describe('prescriptions: supported owner updates succeed', () => {
+  test('web delivery log rewrites supplyLog with one appended entry', async () => {
+    const entry = { date: day('2026-02-28'), quantity: 28 };
+    await assertSucceeds(updateDoc(rxRef(db(ALICE)), { supplyLog: [WEB_DELIVERY, entry] }));
+  });
+
+  test('iOS delivery appends an entry with an eventId via arrayUnion', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE)), { supplyLog: arrayUnion(IOS_DELIVERY) }));
+    const data = await readAsAdmin((s) => rxRef(s));
+    if (data.supplyLog.length !== 2 || data.supplyLog[1].eventId !== IOS_DELIVERY.eventId) {
+      throw new Error('expected the iOS delivery to be appended');
+    }
+  });
+
+  test('a retried iOS delivery with the same eventId is a no-op', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE)), { supplyLog: arrayUnion(IOS_DELIVERY) }));
+    await assertSucceeds(updateDoc(rxRef(db(ALICE)), { supplyLog: arrayUnion(IOS_DELIVERY) }));
+  });
+
+  test('iOS delivery inside a transaction succeeds', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(
+      runTransaction(store, async (tx) => {
+        const snap = await tx.get(rxRef(store));
+        if (!snap.exists()) throw new Error('missing');
+        tx.update(rxRef(store), { supplyLog: arrayUnion(IOS_DELIVERY) });
+      }),
+    );
+  });
+
+  test('a new record with an empty supplyLog accepts its first web or iOS delivery', async () => {
+    const store = db(ALICE);
+    for (const [id, supplyLog] of [['rx-web', [WEB_DELIVERY]], ['rx-ios', arrayUnion(IOS_DELIVERY)]]) {
+      await assertSucceeds(setDoc(rxRef(store, id), { ...prescription(), supplyLog: [] }));
+      await assertSucceeds(updateDoc(rxRef(store, id), { supplyLog }));
+    }
+  });
+
+  test('a first delivery is still type-checked', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(setDoc(rxRef(store, 'rx-new'), { ...prescription(), supplyLog: [] }));
+    await assertFails(updateDoc(rxRef(store, 'rx-new'), { supplyLog: [{ ...WEB_DELIVERY, quantity: 0 }] }));
+    await assertFails(updateDoc(rxRef(store, 'rx-new'), { supplyLog: [WEB_DELIVERY, IOS_DELIVERY] }));
+  });
+
+  test('a delivery can be appended to a legacy record without supplyLog', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE), LEGACY_RX), { supplyLog: [WEB_DELIVERY] }));
+    const data = await readAsAdmin((s) => rxRef(s, LEGACY_RX));
+    if (data.legacyReminderEmail !== true) throw new Error('legacy field was not preserved');
+  });
+
+  test('photoUrls can be set, filled to five and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { photoUrls: [photo(1)] }));
+    await assertSucceeds(updateDoc(rxRef(store), { photoUrls: [1, 2, 3, 4, 5].map(photo) }));
+    await assertSucceeds(updateDoc(rxRef(store), { photoUrls: [] }));
+  });
+
+  test('photoUrls can be added to a legacy record without photoUrls', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE), LEGACY_RX), { photoUrls: [photo(1)] }));
+  });
+
+  test('supplyLog and photoUrls can change together', async () => {
+    await assertSucceeds(
+      updateDoc(rxRef(db(ALICE)), {
+        supplyLog: [WEB_DELIVERY, IOS_DELIVERY],
+        photoUrls: [photo(1), photo(2)],
+      }),
+    );
+  });
+
+  test('categoryId can be changed, added and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { categoryId: 'cat-2' }));
+    await assertSucceeds(updateDoc(rxRef(store), { categoryId: deleteField() }));
+    await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { categoryId: CATEGORY }));
+  });
+
+  test('notes can be changed, added and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { notes: 'Take after breakfast' }));
+    await assertSucceeds(updateDoc(rxRef(store), { notes: deleteField() }));
+    await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { notes: 'Added later' }));
+  });
+
+  test('emailThresholds can be changed, filled to ten and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { emailThresholds: [14, 7, 3] }));
+    await assertSucceeds(updateDoc(rxRef(store), { emailThresholds: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1] }));
+    await assertSucceeds(updateDoc(rxRef(store), { emailThresholds: deleteField() }));
+  });
+
+  test('reorderBufferDays can be changed, added and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { reorderBufferDays: 1 }));
+    await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { reorderBufferDays: 3650 }));
+    await assertSucceeds(updateDoc(rxRef(store), { reorderBufferDays: deleteField() }));
+  });
+
+  test('a legacy record keeps its unknown fields through a single-field edit', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE), LEGACY_RX), { notes: 'Still on these' }));
+    const data = await readAsAdmin((s) => rxRef(s, LEGACY_RX));
+    if (data.legacyReminderEmail !== true) throw new Error('legacy field was not preserved');
+  });
+
+  test('an update that changes nothing succeeds', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE)), { notes: 'Take with food' }));
+  });
+
+  test('the owner can still create, read and delete prescriptions', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(getDoc(rxRef(store)));
+    await assertSucceeds(setDoc(rxRef(store, 'rx-new'), { ...prescription(), supplyLog: [] }));
+    await assertSucceeds(deleteDoc(rxRef(store, 'rx-new')));
+  });
+});
+
+describe('prescriptions: unrelated changes bundled into an update fail', () => {
+  const bundles = {
+    'supplyLog + photoUrls + name': { name: 'Something else' },
+    'supplyLog + photoUrls + packSize': { packSize: 100 },
+    'supplyLog + photoUrls + dailyDose': { dailyDose: 4 },
+    'supplyLog + photoUrls + startDate': { startDate: day('2020-01-01') },
+    'supplyLog + photoUrls + startSupply': { startSupply: 9999 },
+    'supplyLog + photoUrls + createdAt': { createdAt: day('2020-01-01') },
+    'supplyLog + photoUrls + a new field': { ownerOverride: BOB },
+    'supplyLog + photoUrls + categoryId': { categoryId: 'cat-2' },
+    'supplyLog + photoUrls + notes': { notes: 'changed' },
+  };
+  for (const [label, extra] of Object.entries(bundles)) {
+    test(label, async () => {
+      await assertFails(
+        updateDoc(rxRef(db(ALICE)), {
+          supplyLog: [WEB_DELIVERY, IOS_DELIVERY],
+          photoUrls: [photo(1)],
+          ...extra,
+        }),
+      );
+    });
+  }
+
+  test('supplyLog alone plus name fails', async () => {
+    await assertFails(
+      updateDoc(rxRef(db(ALICE)), { supplyLog: arrayUnion(IOS_DELIVERY), name: 'Renamed' }),
+    );
+  });
+
+  test('photoUrls alone plus createdAt fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: [photo(1)], createdAt: day('2020-01-01') }));
+  });
+
+  for (const field of ['categoryId', 'notes', 'emailThresholds', 'reorderBufferDays']) {
+    test(`${field} plus name fails`, async () => {
+      const values = { categoryId: 'cat-2', notes: 'x', emailThresholds: [3], reorderBufferDays: 2 };
+      await assertFails(updateDoc(rxRef(db(ALICE)), { [field]: values[field], name: 'Renamed' }));
+    });
+  }
+
+  test('two single-field edits bundled together fail (categoryId + notes)', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { categoryId: 'cat-2', notes: 'changed' }));
+  });
+
+  test('two single-field edits bundled together fail (emailThresholds + reorderBufferDays)', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { emailThresholds: [3], reorderBufferDays: 2 }));
+  });
+
+  for (const [field, value] of Object.entries({
+    name: 'Renamed',
+    packSize: 56,
+    dailyDose: 2,
+    startDate: day('2026-01-02'),
+    startSupply: 0,
+    createdAt: day('2026-01-02'),
+  })) {
+    test(`changing fixed field ${field} on its own fails`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { [field]: value }));
+    });
+  }
+
+  test('adding an unknown field on its own fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { shared: true }));
+  });
+
+  test('removing a legacy unknown field fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE), LEGACY_RX), { legacyReminderEmail: deleteField() }));
+  });
+
+  test('a full overwrite that renames the record fails', async () => {
+    await assertFails(setDoc(rxRef(db(ALICE)), { ...prescription(), name: 'Overwritten' }));
+  });
+});
+
+describe('prescriptions: changed fields must have valid types', () => {
+  const badDeliveries = {
+    'quantity as a string': { date: day('2026-04-01'), quantity: '28' },
+    'zero quantity': { date: day('2026-04-01'), quantity: 0 },
+    'negative quantity': { date: day('2026-04-01'), quantity: -1 },
+    'fractional quantity': { date: day('2026-04-01'), quantity: 1.5 },
+    'date as a string': { date: '2026-04-01', quantity: 28 },
+    'missing date': { quantity: 28 },
+    'missing quantity': { date: day('2026-04-01') },
+    'an extra key': { date: day('2026-04-01'), quantity: 28, note: 'x' },
+    'an empty eventId': { eventId: '', date: day('2026-04-01'), quantity: 28 },
+    'a numeric eventId': { eventId: 7, date: day('2026-04-01'), quantity: 28 },
+    'a non-map entry': 'delivery',
+  };
+  for (const [label, entry] of Object.entries(badDeliveries)) {
+    test(`supplyLog append with ${label} fails`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { supplyLog: [WEB_DELIVERY, entry] }));
+    });
+  }
+
+  test('supplyLog that edits an earlier delivery fails', async () => {
+    await assertFails(
+      updateDoc(rxRef(db(ALICE)), {
+        supplyLog: [{ ...WEB_DELIVERY, quantity: 999 }, IOS_DELIVERY],
+      }),
+    );
+  });
+
+  test('supplyLog that drops a delivery fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { supplyLog: [] }));
+  });
+
+  test('supplyLog that appends two deliveries at once fails', async () => {
+    await assertFails(
+      updateDoc(rxRef(db(ALICE)), {
+        supplyLog: [WEB_DELIVERY, IOS_DELIVERY, { ...IOS_DELIVERY, eventId: 'evt-ios-2' }],
+      }),
+    );
+  });
+
+  test('supplyLog that is not a list fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { supplyLog: { 0: WEB_DELIVERY } }));
+  });
+
+  test('deleting supplyLog fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { supplyLog: deleteField() }));
+  });
+
+  test('photoUrls with six entries fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: [1, 2, 3, 4, 5, 6].map(photo) }));
+  });
+
+  for (const index of [0, 4]) {
+    test(`photoUrls with a non-string at index ${index} fails`, async () => {
+      const urls = [1, 2, 3, 4, 5].map(photo);
+      urls[index] = 42;
+      await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: urls }));
+    });
+  }
+
+  test('photoUrls that is not a list fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: photo(1) }));
+  });
+
+  test('deleting photoUrls fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: deleteField() }));
+  });
+
+  test('categoryId that is not a string fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { categoryId: 12 }));
+  });
+
+  test('categoryId that is empty fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { categoryId: '' }));
+  });
+
+  test('notes that are not a string fail', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { notes: ['x'] }));
+  });
+
+  const badThresholds = {
+    'an empty list': [],
+    'eleven entries': [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+    'a string entry': [10, '5'],
+    'a zero entry': [0],
+    'a negative entry': [-3],
+    'a fractional entry': [1.5],
+    'a non-integer in the last slot': [10, 9, 8, 7, 6, 5, 4, 3, 2, 'x'],
+    'a non-list value': 10,
+  };
+  for (const [label, value] of Object.entries(badThresholds)) {
+    test(`emailThresholds with ${label} fails`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { emailThresholds: value }));
+    });
+  }
+
+  for (const [label, value] of Object.entries({ zero: 0, negative: -5, fractional: 2.5, string: '5' })) {
+    test(`reorderBufferDays that is ${label} fails`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { reorderBufferDays: value }));
+    });
+  }
+});
+
+describe('categories', () => {
+  test('the owner can rename a category (web)', async () => {
+    await assertSucceeds(updateDoc(catRef(db(ALICE)), { name: 'Evening' }));
+  });
+
+  test('the owner can recolour a category', async () => {
+    await assertSucceeds(updateDoc(catRef(db(ALICE)), { color: '#10B981' }));
+  });
+
+  test('the owner can change name and color together (iOS)', async () => {
+    await assertSucceeds(updateDoc(catRef(db(ALICE)), { name: 'Evening', color: '#10B981' }));
+  });
+
+  test('a legacy category without a color can be renamed', async () => {
+    await assertSucceeds(updateDoc(catRef(db(ALICE), LEGACY_CATEGORY), { name: 'Renamed group' }));
+  });
+
+  test('the owner can create, read and delete categories', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(getDoc(catRef(store)));
+    await assertSucceeds(setDoc(catRef(store, 'cat-new'), category()));
+    await assertSucceeds(deleteDoc(catRef(store, 'cat-new')));
+  });
+
+  test('name + color + createdAt fails', async () => {
+    await assertFails(
+      updateDoc(catRef(db(ALICE)), { name: 'Evening', color: '#10B981', createdAt: day('2020-01-01') }),
+    );
+  });
+
+  test('name + color + a new field fails', async () => {
+    await assertFails(updateDoc(catRef(db(ALICE)), { name: 'Evening', color: '#10B981', shared: true }));
+  });
+
+  test('name + a new field fails', async () => {
+    await assertFails(updateDoc(catRef(db(ALICE)), { name: 'Evening', shared: true }));
+  });
+
+  test('changing createdAt alone fails', async () => {
+    await assertFails(updateDoc(catRef(db(ALICE)), { createdAt: day('2020-01-01') }));
+  });
+
+  test('a non-string name fails', async () => {
+    await assertFails(updateDoc(catRef(db(ALICE)), { name: 5 }));
+  });
+
+  test('a non-string color fails', async () => {
+    await assertFails(updateDoc(catRef(db(ALICE)), { name: 'Evening', color: null }));
+  });
+
+  test('deleting the name fails', async () => {
+    await assertFails(updateDoc(catRef(db(ALICE)), { name: deleteField() }));
+  });
+});
+
+describe('settings', () => {
+  test('the owner can read and merge default reminder days', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(getDoc(settingsRef(store)));
+    await assertSucceeds(setDoc(settingsRef(store), { defaultEmailThresholds: [14, 7] }, { merge: true }));
+  });
+});
+
+describe('other users are denied', () => {
+  test('cannot read, update, overwrite, create or delete a prescription', async () => {
+    const store = db(BOB);
+    await assertFails(getDoc(rxRef(store)));
+    await assertFails(updateDoc(rxRef(store), { supplyLog: arrayUnion(IOS_DELIVERY) }));
+    await assertFails(updateDoc(rxRef(store), { notes: 'hijacked' }));
+    await assertFails(setDoc(rxRef(store), prescription()));
+    await assertFails(setDoc(rxRef(store, 'rx-bob'), { ...prescription(), supplyLog: [] }));
+    await assertFails(deleteDoc(rxRef(store)));
+  });
+
+  test('cannot read, update, create or delete a category', async () => {
+    const store = db(BOB);
+    await assertFails(getDoc(catRef(store)));
+    await assertFails(updateDoc(catRef(store), { name: 'hijacked' }));
+    await assertFails(setDoc(catRef(store, 'cat-bob'), category()));
+    await assertFails(deleteDoc(catRef(store)));
+  });
+
+  test('cannot read or write settings', async () => {
+    const store = db(BOB);
+    await assertFails(getDoc(settingsRef(store)));
+    await assertFails(setDoc(settingsRef(store), { defaultEmailThresholds: [1] }, { merge: true }));
+  });
+
+  test('access to their own path grants nothing under another user', async () => {
+    // Bob writing to his own path is fine; the owner boundary is the path, not the payload.
+    await assertSucceeds(setDoc(rxRef(db(BOB), 'rx-bob', BOB), { ...prescription(), supplyLog: [] }));
+    await assertFails(getDoc(rxRef(db(BOB), 'rx-bob', ALICE)));
+  });
+});
+
+describe('signed-out clients are denied', () => {
+  test('cannot read or write prescriptions', async () => {
+    const store = anon();
+    await assertFails(getDoc(rxRef(store)));
+    await assertFails(updateDoc(rxRef(store), { notes: 'x' }));
+    await assertFails(setDoc(rxRef(store, 'rx-anon'), { ...prescription(), supplyLog: [] }));
+    await assertFails(deleteDoc(rxRef(store)));
+  });
+
+  test('cannot read or write categories', async () => {
+    const store = anon();
+    await assertFails(getDoc(catRef(store)));
+    await assertFails(updateDoc(catRef(store), { name: 'x' }));
+    await assertFails(setDoc(catRef(store, 'cat-anon'), category()));
+    await assertFails(deleteDoc(catRef(store)));
+  });
+
+  test('cannot read or write settings', async () => {
+    const store = anon();
+    await assertFails(getDoc(settingsRef(store)));
+    await assertFails(setDoc(settingsRef(store), { defaultEmailThresholds: [1] }));
+  });
+
+  test('cannot read or write documents outside the user collections', async () => {
+    const store = anon();
+    await assertFails(getDoc(doc(store, 'users', ALICE)));
+    await assertFails(setDoc(doc(store, 'other', 'doc'), { a: 1 }));
+    await assertFails(getDoc(doc(db(ALICE), 'users', ALICE)));
+  });
+});

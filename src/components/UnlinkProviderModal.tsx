@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Modal } from './Modal';
+import { logSafeError } from '../utils/safeLog';
 
 interface UnlinkProviderModalProps {
   providerName: string;
@@ -24,7 +25,7 @@ export function UnlinkProviderModal({
       await onConfirm();
       onClose();
     } catch (error) {
-      console.error('Error unlinking provider:', error);
+      logSafeError('Error unlinking provider', error);
       onError('Error unlinking sign-in method. Please try again.');
       setIsUnlinking(false);
     }
