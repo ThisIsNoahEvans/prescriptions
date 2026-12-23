@@ -1,0 +1,14 @@
+{
+  "name": "prescription-tracker-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security rules tests. The emulator suite needs JDK 25+ (firebase-tools 16) and the Firebase CLI on PATH.",
+  "scripts": {
+    "test": "cd ../.. && firebase emulators:exec --only firestore --project demo-prescriptions-rules 'node --test tests/firestore-rules/rules.test.mjs'",
+    "test:static": "node --test static.test.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0"
+  }
+}
