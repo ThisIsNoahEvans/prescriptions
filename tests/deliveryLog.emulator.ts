@@ -1,0 +1,55 @@
+// firebase emulators:exec --only firestore --project demo-delivery --config firebase.delivery.json 'node --test tests/deliveryLog.emulator.ts'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deleteApp, initializeApp } from 'firebase/app';
+import {
+  connectFirestoreEmulator, doc, getDocFromServer, getFirestore, setDoc, Timestamp,
+} from 'firebase/firestore';
+import { prepareDeliverySubmission, recordDelivery, toSupplyLogEntry } from '../src/services/deliveryLog.ts';
+
+test('concurrent deliveries and retries preserve existing prescription data', async (t) => {
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:18551');
+  const id = crypto.randomUUID();
+  function client(name: string) {
+    const app = initializeApp({ projectId: 'demo-delivery' }, name);
+    t.after(() => deleteApp(app));
+    const db = getFirestore(app);
+    connectFirestoreEmulator(db, '127.0.0.1', 18551, {
+      mockUserToken: { sub: 'synthetic-owner' },
+    });
+    return doc(db, 'users', 'synthetic-owner', 'prescriptions', id);
+  }
+
+  const a = client('a');
+  const b = client('b');
+  const day = new Date('2026-12-01');
+  const legacy = { date: Timestamp.fromDate(day), quantity: 28 };
+  const ios = { ...legacy, eventId: 'ios-event' };
+  const original = {
+    name: 'Synthetic medicine', packSize: 28, dailyDose: 1, startDate: legacy.date,
+    startSupply: 14, photoUrls: [], categoryId: 'cat-a', notes: 'keep',
+    emailThresholds: [10, 5], reorderBufferDays: 7, createdAt: legacy.date,
+    supplyLog: [legacy, legacy, ios],
+  };
+  await setDoc(a, original);
+  const first = prepareDeliverySubmission(null, id, day, 28);
+  const second = prepareDeliverySubmission(null, id, day, 28);
+  await Promise.all([recordDelivery(a, first.event), recordDelivery(b, second.event)]);
+
+  // Check before retrying so that a replay cannot hide a lost concurrent write.
+  const after = (await getDocFromServer(b)).data()!;
+  assert.deepEqual({ ...after, supplyLog: after.supplyLog.slice(0, 3) }, original);
+  assert.deepEqual(new Set(after.supplyLog.slice(3)), new Set([
+    toSupplyLogEntry(first.event), toSupplyLogEntry(second.event),
+  ]));
+  assert.equal(after.supplyLog.length, 5);
+
+  const retry = prepareDeliverySubmission(first, id, new Date(day), 28);
+  await recordDelivery(b, retry.event);
+  assert.deepEqual((await getDocFromServer(a)).data(), after);
+  const missing = doc(a.parent);
+  await assert.rejects(recordDelivery(missing, first.event), (error: { code: string }) =>
+    error.code === 'permission-denied' || error.code === 'not-found'
+  );
+  assert.equal((await getDocFromServer(missing)).exists(), false);
+});
