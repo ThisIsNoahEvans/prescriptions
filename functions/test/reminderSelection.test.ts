@@ -92,7 +92,7 @@ test('same-day run-out reminders respect delivery logs', async () => {
   const loggedToday = snapshot('doc-c', { name: 'Charlie', startSupply: 2, dailyDose: 2, deliveries: [[0, 1]] });
 
   const selection = selectReminders([noDelivery, loggedYesterday, loggedToday], [10], RUN);
-  assert.deepEqual(selection.runOutToday.map((item) => item.prescriptionId), ['doc-a', 'doc-b']);
+  assert.deepEqual(selection.runOut.map((item) => item.prescriptionId), ['doc-a', 'doc-b']);
   assert.equal(selection.reorder.length, 0);
 
   const mailer = stubMailer();
@@ -147,7 +147,7 @@ test('the scheduler receives a fresh error with no private message, cause or sta
 test('a delivery logged for a later date does not silence today\'s reminder', () => {
   const docs = [snapshot('doc-a', { name: 'Alpha', startSupply: 2, dailyDose: 2, deliveries: [[1, 28]] })];
   const selection = selectReminders(docs, [10], RUN);
-  assert.deepEqual(selection.runOutToday.map((item) => item.prescriptionId), ['doc-a']);
+  assert.deepEqual(selection.runOut.map((item) => item.prescriptionId), ['doc-a']);
 });
 
 test('a record that starts later is not treated as already consuming', () => {
@@ -173,7 +173,7 @@ test('an empty gap does not bring the reminder forward', () => {
 function account(fixtures: Record<string, Fixture>) {
   const docs = Object.entries(fixtures).map(([id, f]) => snapshot(id, f));
   const stored = (id: string) => docs.find((doc) => doc.id === id)!.data() as Record<string, unknown>;
-  const record: ReminderRecorder = async (id, sent) => { stored(id).reorderReminder = { ...sent }; };
+  const record: ReminderRecorder = async (id, sent) => { Object.assign(stored(id), sent); };
   const run = async (day: number, overrides: { send?: () => Promise<void>; record?: ReminderRecorder } = {}) => {
     const mailer = stubMailer();
     const result = await sendUserReminders(
@@ -258,7 +258,7 @@ test('one failed record is counted, logged without its path, and leaves the othe
   const { value, output } = await logged(() => run(0, {
     record: async (id, sent) => {
       if (id === 'doc-a') throw Object.assign(new Error('No document: users/u1/prescriptions/doc-a'), { code: 5 });
-      stored(id).reorderReminder = sent;
+      Object.assign(stored(id), sent);
     },
   }));
   assert.deepEqual([value.emailsSent, value.errors], [1, 1]);
@@ -272,5 +272,94 @@ test('a malformed stored reminder does not silence the real one', () => {
     const doc = snapshot('doc-a', { name: 'Alpha', startSupply: 10, dailyDose: 1 });
     (doc.data() as Record<string, unknown>).reorderReminder = reorderReminder;
     assert.equal(selectReminders([doc], [10], RUN).reorder.length, 1);
+  }
+});
+
+// Missed run-out day (#81). `startSupply: 3` runs out on day 2.
+test('a run-out day with no run is caught up once, worded for a past date', async () => {
+  const doc = snapshot('doc-a', { name: 'Alpha', startSupply: 3, dailyDose: 1, start: -3 }); // ran out yesterday
+  const mailer = stubMailer();
+  await sendUserReminders([doc], [10], recipient, mailer.send, noRecord, RUN);
+  assert.deepEqual(mailer.sent.map((message) => message.subject), ['Run Out Reminder: Alpha']);
+  assert.match(mailer.sent[0].html, /<strong>Alpha<\/strong> has run out\./);
+  assert.match(mailer.sent[0].html, /June 14, 2025 \(Yesterday\)/);
+  assert.doesNotMatch(mailer.sent[0].html, /today/i);
+
+  const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 3, dailyDose: 1 } });
+  assert.deepEqual((await run(3)).subjects, ['Run Out Reminder: Alpha']);
+  assert.deepEqual(stored('doc-a').runOutReminder, { lastDay: daysFromToday(2).getTime() / DAY_MS });
+  for (let day = 3; day < 12; day++) assert.deepEqual((await run(day)).subjects, [], `day ${day}`);
+});
+
+test('a run-out reminder sent on the day is not repeated that day or later', async () => {
+  const { run } = account({ 'doc-a': { name: 'Alpha', startSupply: 3, dailyDose: 1 } });
+  assert.deepEqual((await run(2)).subjects, ['Run Out Day Reminder: Alpha']);
+  for (let day = 2; day < 12; day++) assert.deepEqual((await run(day)).subjects, [], `day ${day}`);
+});
+
+test('a failed run-out send is not recorded and is retried on the next run', async () => {
+  const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 3, dailyDose: 1 } });
+  const { value } = await logged(() => run(2, { send: async () => { throw new Error('mailer down'); } }));
+  assert.deepEqual([value.emailsSent, value.errors], [0, 1]);
+  assert.equal(stored('doc-a').runOutReminder, undefined);
+  assert.deepEqual((await run(3)).subjects, ['Run Out Reminder: Alpha']);
+  assert.deepEqual((await run(4)).subjects, []);
+});
+
+test('a failed run-out record is counted and logged without its path', async () => {
+  const { run } = account({ 'doc-a': { name: 'Alpha', startSupply: 3, dailyDose: 1 } });
+  const { value, output } = await logged(() => run(3, {
+    record: async () => { throw Object.assign(new Error('No document: users/u1/prescriptions/doc-a'), { code: 5 }); },
+  }));
+  assert.deepEqual([value.emailsSent, value.errors], [1, 1]);
+  assert.equal(output, '[Reminder record] failed (code: 5)');
+});
+
+test('a delivery since the run-out day suppresses the catch-up', () => {
+  // Ran out on day -2. A full pack moves the date; one tablet at 2/day does not cover a dose.
+  const since = (deliveries: Array<[number, number]>) =>
+    selectReminders([snapshot('doc-a', { name: 'Alpha', startSupply: 4, dailyDose: 2, start: -3, deliveries })], [10], RUN);
+  assert.equal(since([]).runOut.length, 1);
+  assert.equal(since([[-1, 56]]).runOut.length, 0);
+  assert.equal(since([[-1, 1]]).runOut.length, 0);
+  assert.equal(since([[-2, 1]]).runOut.length, 0); // on the run-out day itself
+  assert.equal(since([[1, 56]]).runOut.length, 1); // dated tomorrow: not here yet
+});
+
+test('a delivery that moves the run-out date allows one new run-out reminder', async () => {
+  const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 3, dailyDose: 1, emailThresholds: [1] } });
+  assert.equal((await run(3)).emailsSent, 1);
+  stored('doc-a').supplyLog = [{ date: ts(daysFromToday(4)), quantity: 5 }]; // now runs out on day 8
+  assert.equal((await run(4)).emailsSent, 0);
+  assert.deepEqual((await run(9)).subjects, ['Run Out Reminder: Alpha']);
+  assert.equal((await run(10)).emailsSent, 0);
+});
+
+test('prescriptions that ran out more than seven days ago get nothing', () => {
+  const ranOut = (daysAgo: number) =>
+    selectReminders([snapshot('doc-a', { name: 'Alpha', startSupply: 1, dailyDose: 1, start: -daysAgo })], [10], RUN);
+  assert.deepEqual(ranOut(7).runOut.map((item) => item.daysAgo), [7]);
+  for (const daysAgo of [8, 30, 400]) {
+    assert.deepEqual(ranOut(daysAgo), { reorder: [], runOut: [] });
+  }
+});
+
+test('run-outs today and earlier share one email that dates each', async () => {
+  const mailer = stubMailer();
+  await sendUserReminders([
+    snapshot('doc-a', { name: 'Alpha', startSupply: 1, dailyDose: 1 }),
+    snapshot('doc-b', { name: 'Bravo', startSupply: 1, dailyDose: 1, start: -3 }),
+  ], [10], recipient, mailer.send, noRecord, RUN);
+  assert.deepEqual(mailer.sent.map((message) => message.subject), ['Run Out Reminders: 2 Prescription(s)']);
+  assert.match(mailer.sent[0].html, /2 prescriptions that have run out or are running out today\./);
+  assert.match(mailer.sent[0].html, /June 15, 2025 \(Today!\)/);
+  assert.match(mailer.sent[0].html, /June 12, 2025 \(3 days ago\)/);
+});
+
+test('a malformed stored run-out reminder does not silence the real one', () => {
+  for (const runOutReminder of [null, 'sent', {}, { lastDay: '1' }]) {
+    const doc = snapshot('doc-a', { name: 'Alpha', startSupply: 1, dailyDose: 1, start: -1 });
+    (doc.data() as Record<string, unknown>).runOutReminder = runOutReminder;
+    assert.equal(selectReminders([doc], [10], RUN).runOut.length, 1);
   }
 });

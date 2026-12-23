@@ -33,11 +33,13 @@ export interface RunOutItem {
   prescription: PrescriptionData;
   runOutDate: Date;
   currentSupply: number;
+  daysAgo: number; // 0 on the run-out day itself, more when that day's run was missed
+  lastDay: CivilDay; // runOutDate as a calendar date, recorded once sent
 }
 
 export interface ReminderSelection {
   reorder: ReorderItem[];
-  runOutToday: RunOutItem[];
+  runOut: RunOutItem[];
 }
 
 export interface ReminderMessage {
@@ -57,8 +59,24 @@ export interface SentReorderReminder {
   thresholdDays: number; // The threshold it was sent for
 }
 
+/** The last run-out reminder sent, stored on the prescription as `runOutReminder`. */
+export interface SentRunOutReminder {
+  lastDay: CivilDay; // The run-out date the reminder was about (days since 1970-01-01)
+}
+
+/** The prescription field to update for a reminder just sent. */
+export type SentReminder =
+  | { reorderReminder: SentReorderReminder }
+  | { runOutReminder: SentRunOutReminder };
+
 /** Stores the reminder just sent, so later runs do not repeat it. */
-export type ReminderRecorder = (prescriptionId: string, sent: SentReorderReminder) => Promise<unknown>;
+export type ReminderRecorder = (prescriptionId: string, sent: SentReminder) => Promise<unknown>;
+
+/**
+ * How many days after the run-out date a missed run-out reminder is still
+ * sent (#81). Older run-outs are most likely prescriptions no longer in use.
+ */
+export const RUN_OUT_CATCH_UP_DAYS = 7;
 
 /**
  * True if a reminder at least as urgent as `thresholdDays` was already sent
@@ -71,6 +89,11 @@ function alreadyReminded(stored: unknown, lastDay: CivilDay, thresholdDays: numb
     && sent.thresholdDays <= thresholdDays;
 }
 
+/** True if the run-out reminder for this run-out date was already sent. */
+function alreadyToldRunOut(stored: unknown, lastDay: CivilDay): boolean {
+  return (stored as Partial<SentRunOutReminder> | null | undefined)?.lastDay === lastDay;
+}
+
 /**
  * Reads a snapshot's data and makes the document ID its `id`, replacing any
  * embedded `id` field, so identity never depends on what the writer stored.
@@ -80,7 +103,7 @@ export function prescriptionFromSnapshot(snapshot: PrescriptionSnapshot): Prescr
 }
 
 /**
- * Picks the prescriptions that need a reorder reminder or a run-out-day
+ * Picks the prescriptions that need a reorder reminder or a run-out
  * reminder on the account day for `now` (see ACCOUNT_TIME_ZONE). Each
  * prescription appears at most once in each list, keyed by its Firestore
  * document ID.
@@ -89,6 +112,9 @@ export function prescriptionFromSnapshot(snapshot: PrescriptionSnapshot): Prescr
  * the run-out date, so a failed or skipped run, or a prescription added
  * inside its window, is caught up on the next run (#64). Only the most
  * urgent due threshold is used, and only if it was not already sent.
+ *
+ * A run-out reminder is due from the run-out date for RUN_OUT_CATCH_UP_DAYS
+ * more days, once, unless a delivery has arrived since (#81).
  */
 export function selectReminders(
   snapshots: Iterable<PrescriptionSnapshot>,
@@ -97,7 +123,7 @@ export function selectReminders(
 ): ReminderSelection {
   const today = accountDay(now);
   const reorder = new Map<string, ReorderItem>();
-  const runOutToday = new Map<string, RunOutItem>();
+  const runOut = new Map<string, RunOutItem>();
 
   for (const snapshot of snapshots) {
     const prescriptionId = snapshot.id;
@@ -107,24 +133,32 @@ export function selectReminders(
     // No full dose in stock: nothing to warn about ahead of time.
     if (!supplyInfo.hasCoverage) continue;
 
-    // Today is the last covered day and no delivery is logged today. A
-    // delivery logged today has usually moved the last day already; the log
-    // check also covers one too small to cover another full dose.
-    if (supplyInfo.lastDay === today) {
-      const hasDeliveryToday = (prescription.supplyLog ?? []).some((log) => storedDay(log.date) === today);
-      if (!hasDeliveryToday && !runOutToday.has(prescriptionId)) {
-        runOutToday.set(prescriptionId, {
+    // Today is the last covered day, or it has passed. A delivery since then
+    // has usually moved the last day already; the log check also covers one
+    // too small to cover another full dose.
+    const { lastDay } = supplyInfo;
+    if (lastDay <= today) {
+      const daysAgo = today - lastDay;
+      const deliveredSince = (prescription.supplyLog ?? []).some((log) => {
+        const day = storedDay(log.date);
+        return day >= lastDay && day <= today;
+      });
+      if (
+        daysAgo <= RUN_OUT_CATCH_UP_DAYS
+        && !deliveredSince
+        && !alreadyToldRunOut(prescription.runOutReminder, lastDay)
+      ) {
+        runOut.set(prescriptionId, {
           prescriptionId,
           prescription,
           runOutDate: supplyInfo.runOutDate,
           currentSupply: supplyInfo.currentSupply,
+          daysAgo,
+          lastDay,
         });
       }
-      continue; // Don't check thresholds if running out today
+      continue; // Thresholds only apply before the run-out date
     }
-
-    // Already run out
-    if (supplyInfo.lastDay < today) continue;
 
     const thresholds = prescription.emailThresholds && prescription.emailThresholds.length > 0
       ? prescription.emailThresholds
@@ -145,7 +179,7 @@ export function selectReminders(
     });
   }
 
-  return { reorder: [...reorder.values()], runOutToday: [...runOutToday.values()] };
+  return { reorder: [...reorder.values()], runOut: [...runOut.values()] };
 }
 
 /** Builds the reorder and run-out emails for one account, in send order. */
@@ -154,7 +188,7 @@ export function buildReminderEmails(
   userName: string
 ): Array<{ kind: 'reorder' | 'runOut'; subject: string; html: string; count: number }> {
   const emails: Array<{ kind: 'reorder' | 'runOut'; subject: string; html: string; count: number }> = [];
-  const { reorder, runOutToday } = selection;
+  const { reorder, runOut } = selection;
 
   if (reorder.length === 1) {
     const item = reorder[0];
@@ -179,14 +213,16 @@ export function buildReminderEmails(
     });
   }
 
-  if (runOutToday.length > 0) {
+  if (runOut.length > 0) {
+    // "Run Out Day" only fits when every item runs out today.
+    const label = runOut.every((item) => item.daysAgo === 0) ? 'Run Out Day' : 'Run Out';
     emails.push({
       kind: 'runOut',
-      subject: runOutToday.length === 1
-        ? `Run Out Day Reminder: ${runOutToday[0].prescription.name}`
-        : `Run Out Day Reminders: ${runOutToday.length} Prescription(s)`,
-      html: generateRunOutDayReminderHTML(userName, runOutToday),
-      count: runOutToday.length,
+      subject: runOut.length === 1
+        ? `${label} Reminder: ${runOut[0].prescription.name}`
+        : `${label} Reminders: ${runOut.length} Prescription(s)`,
+      html: generateRunOutDayReminderHTML(userName, runOut),
+      count: runOut.length,
     });
   }
 
@@ -197,7 +233,7 @@ export function buildReminderEmails(
  * Selects, builds and sends one account's reminders through `send`.
  * A failed send is counted and does not stop the other email.
  *
- * Reorder reminders are passed to `record` only after their email is sent,
+ * Reminders are passed to `record` only after their email is sent,
  * so a failed send is retried on the next run. If recording fails, the
  * reminder may repeat: a second email is better than a missed one.
  */
@@ -223,11 +259,12 @@ export async function sendUserReminders(
       continue;
     }
 
-    if (email.kind !== 'reorder') continue;
     const results = await Promise.allSettled(
-      selection.reorder.map(async ({ prescriptionId, lastDay, thresholdDays }) =>
-        record(prescriptionId, { lastDay, thresholdDays })
-      )
+      email.kind === 'reorder'
+        ? selection.reorder.map(async ({ prescriptionId, lastDay, thresholdDays }) =>
+            record(prescriptionId, { reorderReminder: { lastDay, thresholdDays } }))
+        : selection.runOut.map(async ({ prescriptionId, lastDay }) =>
+            record(prescriptionId, { runOutReminder: { lastDay } }))
     );
     for (const result of results) {
       if (result.status === 'fulfilled') continue;

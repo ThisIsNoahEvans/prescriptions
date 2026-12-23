@@ -131,7 +131,7 @@ export const checkReorderDates = scheduler.onSchedule(
             html: message.html,
           }),
           // Updates this one field, and fails if the record was just deleted.
-          (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ reorderReminder: { ...sent } })
+          (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ ...sent })
         );
         emailsSent += result.emailsSent;
         errors += result.errors;
