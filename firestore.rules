@@ -69,12 +69,13 @@ service cloud.firestore {
 
     // Rules cannot loop over a list, so supplyLog only grows by one valid
     // entry per write and earlier entries must be unchanged. This is the only
-    // delivery change the web and iOS clients make.
+    // delivery change the web and iOS clients make. An empty log is compared by
+    // size alone because the slice [0:0] is an evaluation error in rules.
     function appendsOneDelivery(oldLog, newLog) {
       return newLog is list
         && oldLog is list
         && newLog.size() == oldLog.size() + 1
-        && newLog[0:oldLog.size()] == oldLog
+        && (oldLog.size() == 0 || newLog[0:oldLog.size()] == oldLog)
         && isDelivery(newLog[oldLog.size()]);
     }
 

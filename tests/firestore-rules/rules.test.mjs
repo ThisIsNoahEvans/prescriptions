@@ -1,5 +1,5 @@
 // Firestore security rules tests for issue #54.
-// Run with `npm test` in this directory (Java 21 and the Firebase CLI required).
+// Run with `npm test` in this directory (JDK 25+ and the Firebase CLI required).
 // All data is synthetic; the demo- project ID keeps the emulator offline.
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -133,6 +133,21 @@ describe('prescriptions: supported owner updates succeed', () => {
         tx.update(rxRef(store), { supplyLog: arrayUnion(IOS_DELIVERY) });
       }),
     );
+  });
+
+  test('a new record with an empty supplyLog accepts its first web or iOS delivery', async () => {
+    const store = db(ALICE);
+    for (const [id, supplyLog] of [['rx-web', [WEB_DELIVERY]], ['rx-ios', arrayUnion(IOS_DELIVERY)]]) {
+      await assertSucceeds(setDoc(rxRef(store, id), { ...prescription(), supplyLog: [] }));
+      await assertSucceeds(updateDoc(rxRef(store, id), { supplyLog }));
+    }
+  });
+
+  test('a first delivery is still type-checked', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(setDoc(rxRef(store, 'rx-new'), { ...prescription(), supplyLog: [] }));
+    await assertFails(updateDoc(rxRef(store, 'rx-new'), { supplyLog: [{ ...WEB_DELIVERY, quantity: 0 }] }));
+    await assertFails(updateDoc(rxRef(store, 'rx-new'), { supplyLog: [WEB_DELIVERY, IOS_DELIVERY] }));
   });
 
   test('a delivery can be appended to a legacy record without supplyLog', async () => {
