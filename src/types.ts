@@ -29,9 +29,12 @@ export interface Category {
 }
 
 export interface SupplyInfo {
-  currentSupply: number;
-  runOutDate: Date;
-  reorderDate: Date;
-  daysRemaining: number;
+  currentSupply: number; // Stock left after today's dose
+  runOutDate: Date; // Last day with a full dose in stock
+  reorderDate: Date; // runOutDate minus the record's lead time
+  daysRemaining: number; // Whole days of doses left after today
+  hasCoverage: boolean; // False when stock does not cover one full dose
+  startsLater: boolean; // Start date is after today
+  gap: boolean; // Stock ran out before a later delivery arrived
 }
 

@@ -1,6 +1,7 @@
-import { normalizeDate, dateDiffInDays, addDays } from './dateUtils';
-
-const REORDER_BUFFER_DAYS = 10;
+import { civilDayToUtcDate } from './civilDay';
+import type { CivilDay } from './civilDay';
+import { accountDay, storedDay } from './dateUtils';
+import { estimateSupply } from './supplyMath';
 
 export interface PrescriptionData {
   id: string;
@@ -18,61 +19,67 @@ export interface PrescriptionData {
 }
 
 export interface SupplyInfo {
-  currentSupply: number;
-  runOutDate: Date;
-  reorderDate: Date;
-  daysRemaining: number;
+  currentSupply: number; // Stock left after the account day's dose
+  runOutDate: Date; // Last day with a full dose in stock (00:00 UTC on that date)
+  reorderDate: Date; // runOutDate minus the record's lead time (00:00 UTC)
+  daysRemaining: number; // Whole days of doses left after the account day
+  today: CivilDay; // The account day the estimate is for
+  lastDay: CivilDay; // runOutDate as a calendar date
+  reorderDay: CivilDay; // reorderDate as a calendar date
+  hasCoverage: boolean; // False when stock does not cover one full dose
+  startsLater: boolean; // Start date is after the account day
+  gap: boolean; // Stock ran out before a later delivery arrived
 }
 
 /**
- * Calculates supply information for a prescription.
+ * Calculates supply information for a prescription as of the account day
+ * (see ACCOUNT_TIME_ZONE in dateUtils.ts). The arithmetic lives in
+ * supplyMath.ts, which the web app shares byte for byte, so the web and the
+ * job agree for the same calendar date. Returned Dates are 00:00 UTC on the
+ * calendar date, which formats correctly in UTC.
  */
-export function calculateSupplyInfo(prescription: PrescriptionData): SupplyInfo {
+export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = new Date()): SupplyInfo {
+  const today = accountDay(now);
   try {
-    const today = normalizeDate(new Date());
-    const startDate = normalizeDate(prescription.startDate.toDate());
-    const dailyDose = prescription.dailyDose;
-
-    // 1. Calculate total supply added
-    let totalAdded = prescription.startSupply;
-    prescription.supplyLog.forEach((log) => {
-      totalAdded += log.quantity;
-    });
-
-    // 2. Calculate total consumed based on days passed
-    // Always include today's dose in the calculation for consistency
-    // This ensures the supply shown is "after today" regardless of time of day
-    const daysPassed = dateDiffInDays(today, startDate);
-    const daysIncludingToday = daysPassed < 0 ? 1 : daysPassed + 1; // Add 1 to include today
-    const totalConsumed = daysIncludingToday * dailyDose;
-
-    // 3. Calculate current supply
-    const currentSupply = totalAdded - totalConsumed;
-
-    // 4. Calculate future dates
-    const daysRemaining = dailyDose > 0 ? Math.floor(currentSupply / dailyDose) : 9999;
-    const runOutDate = addDays(today, daysRemaining);
-    
-    // Use prescription-specific reorder buffer (delivery time) if set, otherwise use default
-    // This is separate from email notification thresholds
-    const reorderBufferDays = prescription.reorderBufferDays ?? REORDER_BUFFER_DAYS;
-    
-    const reorderDate = addDays(runOutDate, -reorderBufferDays);
+    const estimate = estimateSupply(
+      {
+        startDay: storedDay(prescription.startDate),
+        startSupply: prescription.startSupply,
+        dailyDose: prescription.dailyDose,
+        deliveries: (prescription.supplyLog ?? []).map((log) => ({
+          day: storedDay(log.date),
+          quantity: log.quantity,
+        })),
+        reorderBufferDays: prescription.reorderBufferDays,
+      },
+      today
+    );
 
     return {
-      currentSupply: Math.max(0, currentSupply),
-      runOutDate,
-      reorderDate,
-      daysRemaining: Math.max(0, daysRemaining),
+      currentSupply: estimate.remaining,
+      runOutDate: civilDayToUtcDate(estimate.lastDay),
+      reorderDate: civilDayToUtcDate(estimate.reorderDay),
+      daysRemaining: estimate.daysLeft,
+      today,
+      lastDay: estimate.lastDay,
+      reorderDay: estimate.reorderDay,
+      hasCoverage: estimate.hasCoverage,
+      startsLater: estimate.startsLater,
+      gap: estimate.gap,
     };
   } catch (error) {
-    console.error('Error calculating supply info:', error, prescription);
+    console.error('Error calculating supply info:', error instanceof Error ? error.message : error);
     return {
       currentSupply: 0,
-      runOutDate: new Date(),
-      reorderDate: new Date(),
+      runOutDate: civilDayToUtcDate(today),
+      reorderDate: civilDayToUtcDate(today),
       daysRemaining: 0,
+      today,
+      lastDay: today,
+      reorderDay: today,
+      hasCoverage: false,
+      startsLater: false,
+      gap: false,
     };
   }
 }
-

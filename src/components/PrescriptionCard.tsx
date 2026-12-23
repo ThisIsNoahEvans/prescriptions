@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Prescription, SupplyInfo, Category } from '../types';
-import { formatDisplayDate, normalizeDate } from '../utils/dateUtils';
+import { formatDisplayDate, normalizeDate, dateDiffInDays } from '../utils/dateUtils';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
 
@@ -63,8 +63,9 @@ export function PrescriptionCard({
   }
   
   const normalizedReorderDate = reorderDate ? normalizeDate(reorderDate) : today;
-  const reorderDiff = reorderDate 
-    ? Math.floor((normalizedReorderDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+  // Calendar days, not elapsed milliseconds, so daylight-saving days count as one.
+  const reorderDiff = reorderDate
+    ? dateDiffInDays(normalizedReorderDate, today)
     : 0;
   
   console.log(`[PrescriptionCard] ${prescription.name} - Final reorder date state:`, {
