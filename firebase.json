@@ -38,6 +38,7 @@
     ]
   },
   "functions": {
+    "codebase": "prescriptions",
     "predeploy": [
       "bun --prefix \"$RESOURCE_DIR\" run build"
     ],

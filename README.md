@@ -45,6 +45,18 @@ rm bun.lock && npx bun@1.2.23 install --lockfile-only
 
 Bun migrates `bun.lock` from `package-lock.json` when no `bun.lock` exists, so both files keep the same versions. The committed files use lockfile format 1, which Bun 1.2 writes. Bun 1.4 and later write format 2, and Bun 1.3 and older ignore that format, so a frozen install with them fails. Pin the Bun version as shown, or upgrade every machine that deploys to Bun 1.4 or later before you commit a format 2 lockfile.
 
+## Deploying the Functions
+
+The `ine-things` Firebase project also hosts functions that belong to other apps. Those use the `default` codebase. This repo sets `"codebase": "prescriptions"` in `firebase.json`, so a deploy from here only compares, updates or deletes this repo's functions. Do not remove that setting: without it, a deploy offers to delete the other apps' functions, and `--force` deletes them without asking.
+
+From the repository root:
+
+```sh
+firebase deploy --only functions:prescriptions --project ine-things
+```
+
+To deploy one function, use `functions:prescriptions:checkReorderDates`. The older form `functions:checkReorderDates` looks in the `default` codebase and no longer matches anything here.
+
 ## Naming
 
 Suggestions for a better name are welcome in GitHub Issues.
