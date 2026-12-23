@@ -1,21 +1,19 @@
+import { civilDayFromLocalDate, civilDayFromStoredDate, civilDayToLocalDate, formatCivilDay } from './civilDay';
+
 /**
- * Normalizes a date to midnight (start of the day).
+ * Normalizes a date to local midnight (start of the day).
  */
 export function normalizeDate(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
 /**
- * Calculates the difference in days between two dates.
- * @param date1 - The later date
- * @param date2 - The earlier date
- * @returns The number of full days between dates
+ * Signed number of calendar days from `date2` to `date1` in local time
+ * (positive when `date1` is later). Counts calendar dates, not elapsed
+ * milliseconds, so a 23- or 25-hour daylight-saving day still counts as one.
  */
 export function dateDiffInDays(date1: Date, date2: Date): number {
-  const normalized1 = normalizeDate(date1);
-  const normalized2 = normalizeDate(date2);
-  const diffTime = Math.abs(normalized2.getTime() - normalized1.getTime());
-  return Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  return civilDayFromLocalDate(date1) - civilDayFromLocalDate(date2);
 }
 
 /**
@@ -28,10 +26,21 @@ export function addDays(date: Date, days: number): Date {
 }
 
 /**
- * Formats a date as YYYY-MM-DD for input fields.
+ * Converts a stored date-only Timestamp value (saved at 00:00 UTC) to local
+ * midnight on the same calendar date, for display and calendar grouping.
+ * Local getters on the raw value give the day before west of UTC.
+ */
+export function storedDateToLocal(date: Date): Date {
+  return civilDayToLocalDate(civilDayFromStoredDate(date));
+}
+
+/**
+ * Formats a date's local calendar date as YYYY-MM-DD for input fields.
+ * (toISOString would give the UTC date, which is tomorrow or yesterday
+ * for part of the day away from UTC.)
  */
 export function formatDateYYYYMMDD(date: Date): string {
-  return date.toISOString().split('T')[0];
+  return formatCivilDay(civilDayFromLocalDate(date));
 }
 
 /**
@@ -44,4 +53,3 @@ export function formatDisplayDate(date: Date): string {
     day: 'numeric',
   });
 }
-

@@ -165,6 +165,7 @@ export function generateReorderEmailHTML(
   thresholdDays: number
 ): string {
   const runOutDateStr = runOutDate.toLocaleDateString("en-US", {
+    timeZone: "UTC", // Dates are 00:00 UTC on the calendar date
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -273,6 +274,7 @@ export function generateCombinedReorderEmailHTML(
   const prescriptionsList = prescriptions
     .map((item) => {
       const runOutDateStr = item.runOutDate.toLocaleDateString("en-US", {
+        timeZone: "UTC", // Dates are 00:00 UTC on the calendar date
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -384,6 +386,7 @@ export function generateRunOutDayReminderHTML(
   const prescriptionsList = prescriptions
     .map((item) => {
       const runOutDateStr = item.runOutDate.toLocaleDateString("en-US", {
+        timeZone: "UTC", // Dates are 00:00 UTC on the calendar date
         year: "numeric",
         month: "long",
         day: "numeric",
