@@ -41,7 +41,12 @@
     "predeploy": [
       "bun --prefix \"$RESOURCE_DIR\" run build"
     ],
-    "source": "functions"
+    "source": "functions",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "bun.lock"
+    ]
   },
   "firestore": {
     "rules": "firestore.rules",
