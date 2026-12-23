@@ -100,4 +100,66 @@ for (const dialog of dialogs) {
       dom.window.close();
     }
   });
+
+  test(`${dialog.name} delete dialog ignores backdrop clicks while pending and allows them when idle`, async (t) => {
+    const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
+    const globals = {
+      window: dom.window,
+      document: dom.window.document,
+      requestAnimationFrame: dom.window.requestAnimationFrame,
+      IS_REACT_ACT_ENVIRONMENT: true,
+    };
+    Object.assign(globalThis, globals);
+    t.after(() => {
+      for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
+    });
+    const root = createRoot(document.getElementById('root')!);
+
+    try {
+      let finishDeletion!: () => void;
+      const deletion = new Promise<void>((resolve) => {
+        finishDeletion = resolve;
+      });
+      let closeCalls = 0;
+      const callbacks: Callbacks = {
+        onConfirm: () => deletion,
+        onClose: () => {
+          closeCalls += 1;
+          root.render(dialog.render(null, callbacks));
+        },
+        onError: () => {},
+      };
+      const backdrop = () => document.body.lastElementChild as HTMLDivElement;
+      const buttons = () => Array.from(document.querySelectorAll('button'));
+      const waitForCloseTimer = () =>
+        act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+        });
+
+      // Idle: clicking the backdrop closes the dialog.
+      await act(() => root.render(dialog.render('idle', callbacks)));
+      await act(() => backdrop().click());
+      await waitForCloseTimer();
+      assert.equal(closeCalls, 1);
+      assert.equal(buttons().length, 0);
+
+      // Pending: clicking the backdrop leaves the dialog open.
+      closeCalls = 0;
+      await act(() => root.render(dialog.render('pending', callbacks)));
+      await act(() => buttons()[1].click());
+      assert.deepEqual(buttons().map(({ disabled }) => disabled), [true, true]);
+      await act(() => backdrop().click());
+      await waitForCloseTimer();
+      assert.equal(closeCalls, 0);
+      assert.equal(buttons().length, 2);
+
+      // Once settled, success closes the dialog.
+      await act(finishDeletion);
+      assert.equal(closeCalls, 1);
+      assert.equal(buttons().length, 0);
+    } finally {
+      await act(() => root.unmount());
+      dom.window.close();
+    }
+  });
 }
