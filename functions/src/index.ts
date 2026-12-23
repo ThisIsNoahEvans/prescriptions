@@ -1,3 +1,5 @@
+import { runReminderCheck } from './reminderDiagnostics';
+import { logSafeError } from './utils/safeLog';
 import * as scheduler from 'firebase-functions/v2/scheduler';
 import * as admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -24,17 +26,14 @@ export const checkReorderDates = scheduler.onSchedule(
     timeZone: 'UTC',
     secrets: ['SENDGRID_API_KEY', 'SENDGRID_FROM_EMAIL'],
   },
-  async () => {
-    // Initialize SendGrid with secret value
-    // Secrets are automatically available in process.env when declared in secrets array
-    const sendgridApiKey = process.env.SENDGRID_API_KEY;
-    if (!sendgridApiKey) {
-      throw new Error('SENDGRID_API_KEY secret is not set');
-    }
-    sgMail.setApiKey(sendgridApiKey);
-    console.log('Starting reorder date check...');
+  () =>
+    runReminderCheck(async () => {
+      const sendgridApiKey = process.env.SENDGRID_API_KEY;
+      if (!sendgridApiKey) {
+        throw new Error('SENDGRID_API_KEY secret is not set');
+      }
+      sgMail.setApiKey(sendgridApiKey);
 
-    try {
       // Use collection group query to find all prescriptions across all users
       // This works even if user documents don't exist (only subcollections exist)
       console.log('Querying prescriptions collection group...');
@@ -81,11 +80,10 @@ export const checkReorderDates = scheduler.onSchedule(
           userEmail = userRecord.email || null;
           userName = userRecord.displayName || userRecord.email?.split('@')[0] || null;
         } catch (error) {
-          console.error(`Error getting user ${userId} from auth:`, error);
+          logSafeError('Reminder account lookup', error);
         }
 
         if (!userEmail) {
-          console.log(`No email found for user ${userId}, skipping...`);
           continue;
         }
 
@@ -105,7 +103,7 @@ export const checkReorderDates = scheduler.onSchedule(
             }
           }
         } catch (error) {
-          console.error(`Error getting user settings for ${userId}:`, error);
+          logSafeError('Reminder settings lookup', error);
         }
 
         // Get all prescriptions for this user
@@ -137,9 +135,5 @@ export const checkReorderDates = scheduler.onSchedule(
       }
 
       console.log(`Reorder check completed. Emails sent: ${emailsSent}, Errors: ${errors}`);
-    } catch (error) {
-      console.error('Error in checkReorderDates function:', error);
-      throw error;
-    }
-  });
-
+    })
+);

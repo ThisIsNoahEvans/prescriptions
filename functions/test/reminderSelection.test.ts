@@ -1,3 +1,5 @@
+import { captureConsole } from './captureConsole.ts';
+import { runReminderCheck } from '../src/reminderDiagnostics.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { selectReminders, sendUserReminders } from '../src/reminderSelection.ts';
@@ -105,18 +107,40 @@ test('a failed send is counted and the other email still goes', async () => {
     snapshot('doc-b', { name: 'Bravo', startSupply: 2, dailyDose: 2 }),
   ];
   const sent: string[] = [];
-  const originalError = console.error;
-  console.error = () => {};
-  try {
+  const output = await captureConsole(() => runReminderCheck(async () => {
     const result = await sendUserReminders(docs, [10], recipient, async (message) => {
-      if (message.subject.startsWith('Reorder')) throw new Error('mailer down');
+      if (message.subject.startsWith('Reorder')) {
+        throw Object.assign(new Error(JSON.stringify(message)), { code: 403 });
+      }
       sent.push(message.subject);
     }, RUN);
     assert.deepEqual(result, { emailsSent: 1, errors: 1 });
     assert.deepEqual(sent, ['Run Out Day Reminder: Bravo']);
-  } finally {
-    console.error = originalError;
-  }
+  }));
+  assert.equal(output, '[Reminder send] failed (code: 403)');
+});
+
+test('a successful reminder sends without logging the recipient or record', async () => {
+  const mailer = stubMailer();
+  const docs = [snapshot('private-doc', { name: 'Private medicine', startSupply: 11, dailyDose: 1 })];
+  const output = await captureConsole(() => runReminderCheck(async () => {
+    await sendUserReminders(docs, [10], recipient, mailer.send, RUN);
+  }));
+  assert.equal(mailer.sent.length, 1);
+  assert.equal(output, '');
+});
+
+test('the scheduler receives a fresh error with no private message, cause or stack', async () => {
+  const original = Object.assign(new Error('users/private-id/prescriptions/private-doc'), {
+    code: 7, url: 'https://example.test/image?token=secret',
+  });
+  await assert.rejects(runReminderCheck(async () => { throw original; }), (error: Error) => {
+    assert.equal(error.message, 'Reorder check failed (code: 7)');
+    assert.doesNotMatch(error.stack ?? '', /private-id|private-doc|secret/);
+    assert.equal('cause' in error, false);
+    assert.deepEqual(Object.keys(error), []);
+    return true;
+  });
 });
 
 test('a delivery logged for a later date does not silence today\'s reminder', () => {
