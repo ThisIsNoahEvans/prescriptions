@@ -17,7 +17,9 @@
  *   left once the dose on `asOf` is taken.
  *
  * Quantities are held in millionths so decimal doses (up to six places, the
- * iOS limit) divide exactly.
+ * iOS limit) divide exactly. They are capped at Number.MAX_SAFE_INTEGER
+ * millionths (about nine billion units): above that, adding one to a dose
+ * count can leave it unchanged, and wholeDoses would never finish.
  */
 import type { CivilDay } from './civilDay';
 
@@ -67,7 +69,7 @@ export function reorderBufferDays(value: unknown): number {
 }
 
 function toMicro(value: number): number {
-  return Math.round(value * MICRO);
+  return Math.min(Math.round(value * MICRO), Number.MAX_SAFE_INTEGER);
 }
 
 /** floor(stock / dose) for whole numbers, corrected for rounding. */
@@ -110,7 +112,7 @@ export function estimateSupply(record: SupplyRecord, asOf: CivilDay): SupplyEsti
     const elapsed = Math.max(0, delivery.day - cursor);
     const consumed = elapsed * dose;
     if (consumed > stock) gap = true;
-    stock = Math.max(0, stock - consumed) + toMicro(delivery.quantity);
+    stock = Math.min(Math.max(0, stock - consumed) + toMicro(delivery.quantity), Number.MAX_SAFE_INTEGER);
     cursor = Math.max(cursor, delivery.day);
   }
 
