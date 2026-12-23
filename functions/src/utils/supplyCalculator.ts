@@ -1,3 +1,4 @@
+import { logSafeError } from './safeLog';
 import { civilDayToUtcDate } from './civilDay';
 import type { CivilDay } from './civilDay';
 import { accountDay, storedDay } from './dateUtils';
@@ -68,7 +69,7 @@ export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = 
       gap: estimate.gap,
     };
   } catch (error) {
-    console.error('Error calculating supply info:', error instanceof Error ? error.message : error);
+    logSafeError('SupplyCalc', error);
     return {
       currentSupply: 0,
       runOutDate: civilDayToUtcDate(today),

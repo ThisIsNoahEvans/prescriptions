@@ -1,3 +1,4 @@
+import { logSafeError } from './safeLog';
 import type { Prescription, SupplyInfo } from '../types';
 import { civilDayFromLocalDate, civilDayFromStoredDate, civilDayToLocalDate } from './civilDay';
 import { estimateSupply } from './supplyMath';
@@ -40,7 +41,7 @@ export function calculateSupplyInfo(prescription: Prescription, now: Date = new 
       gap: estimate.gap,
     };
   } catch (error) {
-    console.error(`[SupplyCalc] ${prescription.name} - Error calculating supply info:`, error);
+    logSafeError('SupplyCalc', error);
     // Return safe defaults on error
     return {
       currentSupply: 0,
