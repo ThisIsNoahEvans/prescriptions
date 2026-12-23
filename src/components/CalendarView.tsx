@@ -7,7 +7,7 @@ import {
   isSameDay,
   normalizeDate,
 } from '../utils/calendarUtils';
-import { normalizeDate as normalizeDateUtil } from '../utils/dateUtils';
+import { normalizeDate as normalizeDateUtil, storedDateToLocal } from '../utils/dateUtils';
 
 interface CalendarViewProps {
   prescriptions: Prescription[];
@@ -52,7 +52,7 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
       events.push({
         type: 'delivery',
         prescription,
-        date: log.date.toDate(),
+        date: storedDateToLocal(log.date.toDate()),
         label: `${prescription.name} delivery (${log.quantity})`,
       });
     });

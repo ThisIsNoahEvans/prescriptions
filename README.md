@@ -8,6 +8,41 @@ The [native iPhone app](ios/README.md) runs on iOS 18 and later. It can use an e
 
 This project is in active development. **Do not rely on it for medical needs.** Counts and dates depend on the quantities and daily use you enter. Check the actual pack before you order. Data accuracy and permanence cannot be guaranteed.
 
+The web app, the reminder emails and the iPhone app work out stock the same way:
+
+- Start dates and delivery dates are calendar dates, so daylight saving changes and time zones do not shift them.
+- A delivery counts from its date, before that day's dose. A delivery dated after today does not count yet.
+- Nothing is used before the start date. Days with no stock left do not use up a later delivery.
+- Counts are after today's dose. The reorder date is the last covered day minus the prescription's delivery time (10 days unless set).
+
+"Today" is your device's date in the web app. Reminder emails are sent at 09:00 UTC and use that day's UTC date. That is the same as your local date anywhere from UTC−9 to UTC+14. The web app and the reminder job share the same code for this arithmetic (`src/utils/supplyMath.ts` and `src/utils/civilDay.ts`, copied into `functions/src/utils/`).
+
+## Development
+
+The web app is in the repository root and the Cloud Functions are in `functions/`. Each has its own `package.json`.
+
+You can install with npm or Bun. Each directory commits a lockfile for both, and they resolve to the same versions. Install without changing the lockfile:
+
+```sh
+npm ci                                  # or: bun install --frozen-lockfile
+npm run build                           # or: bun run build
+
+cd functions
+npm ci                                  # or: bun install --frozen-lockfile
+npm run build                           # or: bun run build
+```
+
+The Firebase `predeploy` hook in `firebase.json` uses Bun to build the Functions.
+
+When you change dependencies, update `package-lock.json` with npm first. Dependabot reads that file. Then rebuild `bun.lock` from it in the same directory:
+
+```sh
+npm install <package>
+rm bun.lock && npx bun@1.2.23 install --lockfile-only
+```
+
+Bun migrates `bun.lock` from `package-lock.json` when no `bun.lock` exists, so both files keep the same versions. The committed files use lockfile format 1, which Bun 1.2 writes. Bun 1.4 and later write format 2, and Bun 1.3 and older ignore that format, so a frozen install with them fails. Pin the Bun version as shown, or upgrade every machine that deploys to Bun 1.4 or later before you commit a format 2 lockfile.
+
 ## Naming
 
 Suggestions for a better name are welcome in GitHub Issues.

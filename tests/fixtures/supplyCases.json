@@ -1,0 +1,129 @@
+{
+  "_comment": "Synthetic records. Both tests/supplyCalculator.test.ts (web) and functions/test/supplyCalculator.test.ts (reminder job) run every case and must produce the same expected values. Dates are YYYY-MM-DD, stored as 00:00 UTC like the web form and iOS. 'timeZone' is the device or server zone for the run; 'localTime' is the browser's local clock time on 'today' (the job always runs at 09:00 UTC). lastDay is the last day with a full dose in stock; remaining and daysLeft are after today's dose.",
+  "cases": [
+    {
+      "name": "ordinary after-today estimate",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [] },
+      "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-20", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "per-record lead time",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [], "reorderBufferDays": 3 },
+      "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-27", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "out-of-range lead time falls back to 10 days",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [], "reorderBufferDays": 0 },
+      "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-20", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "future start is not an elapsed day",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-15", "startSupply": 10, "dailyDose": 1, "deliveries": [] },
+      "expect": { "remaining": 10, "daysLeft": 10, "lastDay": "2025-03-24", "reorderDay": "2025-03-14", "hasCoverage": true, "startsLater": true, "gap": false }
+    },
+    {
+      "name": "later arrival has not arrived yet",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-20", 28]] },
+      "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-20", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "later arrival counts from its date",
+      "today": "2025-03-20",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-20", 28]] },
+      "expect": { "remaining": 38, "daysLeft": 38, "lastDay": "2025-04-27", "reorderDay": "2025-04-17", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "empty gap is not owed by the next pack",
+      "today": "2025-03-12",
+      "record": { "start": "2025-03-01", "startSupply": 5, "dailyDose": 1, "deliveries": [["2025-03-10", 28]] },
+      "expect": { "remaining": 25, "daysLeft": 25, "lastDay": "2025-04-06", "reorderDay": "2025-03-27", "hasCoverage": true, "startsLater": false, "gap": true }
+    },
+    {
+      "name": "ran out with no delivery since",
+      "today": "2025-03-12",
+      "record": { "start": "2025-03-01", "startSupply": 5, "dailyDose": 1, "deliveries": [] },
+      "expect": { "remaining": 0, "daysLeft": 0, "lastDay": "2025-03-05", "reorderDay": "2025-02-23", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "same-day delivery arrives before today's dose",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 10, "dailyDose": 1, "deliveries": [["2025-03-10", 5]] },
+      "expect": { "remaining": 5, "daysLeft": 5, "lastDay": "2025-03-15", "reorderDay": "2025-03-05", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "same-day delivery just as stock ends is not a gap",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 9, "dailyDose": 1, "deliveries": [["2025-03-10", 5]] },
+      "expect": { "remaining": 4, "daysLeft": 4, "lastDay": "2025-03-14", "reorderDay": "2025-03-04", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "delivery before the start date adds to opening stock",
+      "today": "2025-03-12",
+      "record": { "start": "2025-03-10", "startSupply": 0, "dailyDose": 1, "deliveries": [["2025-03-05", 14]] },
+      "expect": { "remaining": 11, "daysLeft": 11, "lastDay": "2025-03-23", "reorderDay": "2025-03-13", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "decimal dose",
+      "today": "2025-03-04",
+      "record": { "start": "2025-03-01", "startSupply": 10, "dailyDose": 0.5, "deliveries": [] },
+      "expect": { "remaining": 8, "daysLeft": 16, "lastDay": "2025-03-20", "reorderDay": "2025-03-10", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "decimal dose without floating-point drift",
+      "today": "2025-03-08",
+      "record": { "start": "2025-03-01", "startSupply": 1, "dailyDose": 0.1, "deliveries": [["2025-03-08", 1]] },
+      "expect": { "remaining": 1.2, "daysLeft": 12, "lastDay": "2025-03-20", "reorderDay": "2025-03-10", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "less than one dose in stock has no coverage",
+      "today": "2025-03-05",
+      "record": { "start": "2025-03-01", "startSupply": 0, "dailyDose": 2, "deliveries": [["2025-03-05", 1]] },
+      "expect": { "remaining": 0, "daysLeft": 0, "lastDay": "2025-03-05", "reorderDay": "2025-02-23", "hasCoverage": false, "startsLater": false, "gap": true }
+    },
+    {
+      "name": "DST spring-forward (Europe/London, 30 March), just after local midnight",
+      "timeZone": "Europe/London",
+      "localTime": "00:30",
+      "today": "2025-03-31",
+      "record": { "start": "2025-03-29", "startSupply": 10, "dailyDose": 1, "deliveries": [["2025-03-30", 2]] },
+      "expect": { "remaining": 9, "daysLeft": 9, "lastDay": "2025-04-09", "reorderDay": "2025-03-30", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "DST fall-back (Europe/London, 26 October), late evening",
+      "timeZone": "Europe/London",
+      "localTime": "23:30",
+      "today": "2025-10-27",
+      "record": { "start": "2025-10-25", "startSupply": 10, "dailyDose": 1, "deliveries": [] },
+      "expect": { "remaining": 7, "daysLeft": 7, "lastDay": "2025-11-03", "reorderDay": "2025-10-24", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "DST spring-forward (America/New_York, 9 March)",
+      "timeZone": "America/New_York",
+      "localTime": "08:00",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-08", "startSupply": 10, "dailyDose": 1, "deliveries": [] },
+      "expect": { "remaining": 7, "daysLeft": 7, "lastDay": "2025-03-17", "reorderDay": "2025-03-07", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "negative UTC offset reads stored dates as their calendar date",
+      "timeZone": "America/Los_Angeles",
+      "localTime": "01:00",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-10", "startSupply": 10, "dailyDose": 1, "deliveries": [["2025-03-10", 5]] },
+      "expect": { "remaining": 14, "daysLeft": 14, "lastDay": "2025-03-24", "reorderDay": "2025-03-14", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "negative UTC offset with a delivery logged for tomorrow",
+      "timeZone": "America/Los_Angeles",
+      "localTime": "01:00",
+      "today": "2025-06-01",
+      "record": { "start": "2025-05-25", "startSupply": 10, "dailyDose": 1, "deliveries": [["2025-06-02", 28]] },
+      "expect": { "remaining": 2, "daysLeft": 2, "lastDay": "2025-06-03", "reorderDay": "2025-05-24", "hasCoverage": true, "startsLater": false, "gap": false }
+    }
+  ]
+}

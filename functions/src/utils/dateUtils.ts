@@ -1,27 +1,30 @@
-/**
- * Normalizes a date to midnight (start of the day).
- */
-export function normalizeDate(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
+import { civilDayInTimeZone, civilDayFromStoredDate } from './civilDay';
+import type { CivilDay } from './civilDay';
 
 /**
- * Calculates the difference in days between two dates.
+ * The time zone that defines the reminder job's "today" (the account day).
+ *
+ * Accounts have no stored time zone, so the job uses the calendar date in
+ * UTC at the moment it runs, which is 09:00 UTC (see index.ts). At that
+ * moment the date is the same as the local date for every offset from
+ * UTC-09:00 to UTC+14:00, which covers the UK and Europe this app serves.
+ * West of UTC-09:00 (for example Hawaii), reminders arrive on the evening
+ * before their local date.
+ *
+ * The web app intentionally uses the viewer's local date instead, so the
+ * two can differ only for an account viewed from outside that range, or
+ * when the job runs late into another UTC day.
  */
-export function dateDiffInDays(date1: Date, date2: Date): number {
-  const normalized1 = normalizeDate(date1);
-  const normalized2 = normalizeDate(date2);
-  const diffTime = Math.abs(normalized2.getTime() - normalized1.getTime());
-  return Math.floor(diffTime / (1000 * 60 * 60 * 24));
+export const ACCOUNT_TIME_ZONE = 'UTC';
+
+/** The account day for a job run at `now`. */
+export function accountDay(now: Date = new Date()): CivilDay {
+  return civilDayInTimeZone(now, ACCOUNT_TIME_ZONE);
 }
 
-/**
- * Adds a number of days to a given date.
- */
-export function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
+/** The calendar date of a stored date-only Timestamp (its UTC date). */
+export function storedDay(timestamp: { toDate(): Date }): CivilDay {
+  return civilDayFromStoredDate(timestamp.toDate());
 }
 
 /**
@@ -32,6 +35,6 @@ export function formatDisplayDate(date: Date): string {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
+    timeZone: 'UTC',
   });
 }
-

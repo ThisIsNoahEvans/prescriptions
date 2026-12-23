@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "node --import ./tests/support/resolve-ts.mjs --test 'tests/**/*.test.ts'",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "deploy": "firebase deploy"
   },
@@ -14,8 +15,7 @@
     "firebase": "^11.10.0",
     "qrcode": "^1.5.4",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "vite-plugin-pwa": "^1.1.0"
+    "react-dom": "^18.2.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.27",
@@ -31,5 +31,8 @@
     "tailwindcss": "^3.4.18",
     "typescript": "^5.9.3",
     "vite": "^7.2.6"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
   }
 }
