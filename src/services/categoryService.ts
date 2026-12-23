@@ -2,7 +2,6 @@ import {
   collection,
   addDoc,
   updateDoc,
-  deleteDoc,
   doc,
   onSnapshot,
   query,
@@ -13,6 +12,7 @@ import {
 import { getFirebaseDb } from '../firebase/config';
 import { Category } from '../types';
 import { logSafeError } from '../utils/safeLog';
+import { deleteCategoryAndReferences } from './categoryCleanup';
 
 const COLLECTION_NAME = 'categories';
 
@@ -53,12 +53,11 @@ export async function updateCategory(
 }
 
 /**
- * Delete a category
+ * Delete a category and remove it from the prescriptions that use it.
+ * Returns the number of prescriptions it was removed from.
  */
-export async function deleteCategory(userId: string, categoryId: string): Promise<void> {
-  const db = getFirebaseDb();
-  const docRef = doc(db, 'users', userId, COLLECTION_NAME, categoryId);
-  await deleteDoc(docRef);
+export async function deleteCategory(userId: string, categoryId: string): Promise<number> {
+  return deleteCategoryAndReferences(getFirebaseDb(), userId, categoryId);
 }
 
 /**
