@@ -4,8 +4,8 @@ import App from './App.tsx'
 import './index.css'
 import { logSafeError } from './utils/safeLog'
 
-// Register service worker for PWA
-if ('serviceWorker' in navigator) {
+// Register service worker for PWA. Only a build has one: see service-worker/.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
       .then(() => {
