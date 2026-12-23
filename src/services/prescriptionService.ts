@@ -11,6 +11,7 @@ import {
   DocumentData,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
+import { logSafeError } from '../utils/safeLog';
 import { Prescription } from '../types';
 import { type DeliveryEvent, recordDelivery } from './deliveryLog';
 
@@ -103,7 +104,7 @@ export function subscribeToPrescriptions(
       callback(prescriptions);
     },
     (error) => {
-      console.error('Error listening to prescriptions:', error);
+      logSafeError('Error listening to prescriptions', error);
       callback([]);
     }
   );

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
+import { logSafeError } from '../utils/safeLog';
 
 interface DeleteConfirmationModalProps {
   prescription: Prescription | null;
@@ -37,7 +38,7 @@ export function DeleteConfirmationModal({
       await onConfirm(prescription);
       onClose();
     } catch (error) {
-      console.error('Error deleting prescription:', error);
+      logSafeError('Error deleting prescription', error);
       onError('Error deleting prescription. Please try again.');
       setIsDeleting(false);
     }

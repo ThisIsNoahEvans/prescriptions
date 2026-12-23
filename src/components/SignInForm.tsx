@@ -8,6 +8,7 @@ import {
   resolveMfaSignIn,
 } from '../services/authService';
 import { MultiFactorResolver } from 'firebase/auth';
+import { logSafeError, safeErrorCode } from '../utils/safeLog';
 
 interface SignInFormProps {
   onError: (message: string) => void;
@@ -68,10 +69,11 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
           }
           
           onSuccess('Signed in successfully!');
-        } catch (mfaError: any) {
+        } catch (mfaError: unknown) {
+          const challenge = mfaError as { code?: string; resolver?: MultiFactorResolver };
           // Handle MFA required error
-          if (mfaError.code === 'auth/multi-factor-auth-required' && mfaError.resolver) {
-            setMfaResolver(mfaError.resolver);
+          if (challenge?.code === 'auth/multi-factor-auth-required' && challenge.resolver) {
+            setMfaResolver(challenge.resolver);
             setNeedsMfa(true);
             setIsLoading(false);
             return;
@@ -79,23 +81,24 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
           throw mfaError;
         }
       }
-    } catch (error: any) {
-      console.error('Error with email/password:', error);
+    } catch (error: unknown) {
+      const code = safeErrorCode(error);
+      logSafeError('Error with email/password', error);
       let errorMessage = 'An error occurred. Please try again.';
       
-      if (error.code === 'auth/email-already-in-use') {
+      if (code === 'auth/email-already-in-use') {
         errorMessage = 'This email is already registered. Please sign in instead.';
-      } else if (error.code === 'auth/invalid-email') {
+      } else if (code === 'auth/invalid-email') {
         errorMessage = 'Please enter a valid email address.';
-      } else if (error.code === 'auth/weak-password') {
+      } else if (code === 'auth/weak-password') {
         errorMessage = 'Password is too weak. Please use a stronger password.';
-      } else if (error.code === 'auth/user-not-found') {
+      } else if (code === 'auth/user-not-found') {
         errorMessage = 'No account found with this email. Please sign up instead.';
-      } else if (error.code === 'auth/wrong-password') {
+      } else if (code === 'auth/wrong-password') {
         errorMessage = 'Incorrect password. Please try again.';
-      } else if (error.code === 'auth/invalid-credential') {
+      } else if (code === 'auth/invalid-credential') {
         errorMessage = 'Invalid email or password. Please try again.';
-      } else if (error.code === 'auth/email-not-verified') {
+      } else if (code === 'auth/email-not-verified') {
         errorMessage = 'Please verify your email address before signing in.';
         setNeedsVerification(true);
         setVerificationEmail(email);
@@ -127,9 +130,10 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
       setNeedsMfa(false);
       setMfaResolver(null);
       setMfaCode('');
-    } catch (error: any) {
-      console.error('Error verifying MFA code:', error);
-      if (error.code === 'auth/invalid-verification-code') {
+    } catch (error: unknown) {
+      const code = safeErrorCode(error);
+      logSafeError('Error verifying MFA code', error);
+      if (code === 'auth/invalid-verification-code') {
         onError('Invalid verification code. Please try again.');
       } else {
         onError('Error verifying code. Please try again.');
@@ -157,7 +161,7 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
         throw mfaError;
       }
     } catch (error: unknown) {
-      console.error('Error signing in with Google:', error);
+      logSafeError('Error signing in with Google', error);
       const firebaseError = error as { code?: string; message?: string };
       let errorMessage = 'Error signing in with Google. Please try again.';
       
@@ -189,11 +193,12 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
       onSuccess('Password reset email sent! Please check your inbox.');
       setShowPasswordReset(false);
       setResetEmail('');
-    } catch (error: any) {
-      console.error('Error sending password reset:', error);
-      if (error.code === 'auth/user-not-found') {
+    } catch (error: unknown) {
+      const code = safeErrorCode(error);
+      logSafeError('Error sending password reset', error);
+      if (code === 'auth/user-not-found') {
         onError('No account found with this email address.');
-      } else if (error.code === 'auth/invalid-email') {
+      } else if (code === 'auth/invalid-email') {
         onError('Please enter a valid email address.');
       } else {
         onError('Error sending password reset email. Please try again.');
@@ -224,9 +229,10 @@ export function SignInForm({ onError, onSuccess }: SignInFormProps) {
         await signOut(auth);
         onSuccess('Verification email sent! Please check your inbox.');
       }
-    } catch (error: any) {
-      console.error('Error resending verification email:', error);
-      if (error.code === 'auth/too-many-requests') {
+    } catch (error: unknown) {
+      const code = safeErrorCode(error);
+      logSafeError('Error resending verification email', error);
+      if (code === 'auth/too-many-requests') {
         onError('Too many requests. Please wait a few minutes before requesting another verification email.');
       } else {
         onError('Error sending verification email. Please try again.');

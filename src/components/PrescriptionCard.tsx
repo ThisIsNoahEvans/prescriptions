@@ -25,16 +25,6 @@ export function PrescriptionCard({
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
   const today = normalizeDate(new Date());
   
-  // Debug logging for reorder date
-  console.log(`[PrescriptionCard] ${prescription.name} - Reorder date processing:`, {
-    supplyInfoReorderDate: supplyInfo.reorderDate,
-    supplyInfoReorderDateType: typeof supplyInfo.reorderDate,
-    supplyInfoReorderDateInstance: supplyInfo.reorderDate instanceof Date,
-    supplyInfoReorderDateValid: supplyInfo.reorderDate ? !isNaN(supplyInfo.reorderDate.getTime()) : 'N/A',
-    supplyInfoReorderDateString: supplyInfo.reorderDate ? supplyInfo.reorderDate.toString() : 'N/A',
-    supplyInfoReorderDateISO: supplyInfo.reorderDate ? supplyInfo.reorderDate.toISOString() : 'N/A',
-  });
-  
   // Calculate signed difference (negative if reorder date is in the past)
   // Ensure reorderDate exists and is valid before normalizing
   let reorderDate: Date | null = null;
@@ -45,35 +35,18 @@ export function PrescriptionCard({
         : new Date(supplyInfo.reorderDate);
       if (!isNaN(date.getTime())) {
         reorderDate = date;
-        console.log(`[PrescriptionCard] ${prescription.name} - Reorder date parsed successfully:`, date.toISOString());
-      } else {
-        console.warn(`[PrescriptionCard] ${prescription.name} - Reorder date is NaN:`, {
-          original: supplyInfo.reorderDate,
-          parsed: date,
-        });
       }
-    } catch (e) {
-      console.error(`[PrescriptionCard] ${prescription.name} - Error parsing reorder date:`, e, supplyInfo.reorderDate);
+    } catch {
+      // Keep the date hidden if the stored value cannot be parsed.
     }
-  } else {
-    console.warn(`[PrescriptionCard] ${prescription.name} - No reorder date in supplyInfo:`, {
-      supplyInfo,
-      hasReorderDate: 'reorderDate' in supplyInfo,
-    });
   }
-  
+
   const normalizedReorderDate = reorderDate ? normalizeDate(reorderDate) : today;
   // Calendar days, not elapsed milliseconds, so daylight-saving days count as one.
   const reorderDiff = reorderDate
     ? dateDiffInDays(normalizedReorderDate, today)
     : 0;
   
-  console.log(`[PrescriptionCard] ${prescription.name} - Final reorder date state:`, {
-    reorderDate: reorderDate ? reorderDate.toISOString() : null,
-    normalizedReorderDate: normalizedReorderDate.toISOString(),
-    reorderDiff,
-    willDisplay: reorderDate !== null,
-  });
   const hasPhotos = prescription.photoUrls && prescription.photoUrls.length > 0;
   const hasNotes = prescription.notes && prescription.notes.trim().length > 0;
   const category = prescription.categoryId

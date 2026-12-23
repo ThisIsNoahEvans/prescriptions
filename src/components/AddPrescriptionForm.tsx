@@ -9,6 +9,7 @@ import { PhotoUpload } from './PhotoUpload';
 import { CategorySelector } from './CategorySelector';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import { getUserSettings } from '../services/userSettingsService';
+import { logSafeError } from '../utils/safeLog';
 
 interface AddPrescriptionFormProps {
   userId: string;
@@ -47,7 +48,7 @@ export function AddPrescriptionForm({
         const settings = await getUserSettings(userId);
         setEmailThresholds(settings.defaultEmailThresholds || [10]);
       } catch (error) {
-        console.error('Error loading default thresholds:', error);
+        logSafeError('Error loading default thresholds', error);
         setEmailThresholds([10]); // Fallback to default
       }
     };
@@ -174,7 +175,7 @@ export function AddPrescriptionForm({
       handleClose();
       onPrescriptionAdded();
     } catch (error) {
-      console.error('Error adding prescription:', error);
+      logSafeError('Error adding prescription', error);
       onError('Error adding prescription. Please try again.');
     } finally {
       setIsSubmitting(false);

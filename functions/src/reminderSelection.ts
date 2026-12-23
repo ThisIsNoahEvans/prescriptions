@@ -1,3 +1,4 @@
+import { logSafeError } from './utils/safeLog';
 import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
 import { accountDay, storedDay } from './utils/dateUtils';
@@ -185,10 +186,9 @@ export async function sendUserReminders(
     try {
       await send({ to: recipient.email, subject: email.subject, html: email.html });
       emailsSent++;
-      console.log(`Sent ${email.kind} reminder for ${email.count} prescription(s)`);
     } catch (error) {
       errors++;
-      console.error(`Error sending ${email.kind} reminder:`, error instanceof Error ? error.message : error);
+      logSafeError('Reminder send', error);
     }
   }
 

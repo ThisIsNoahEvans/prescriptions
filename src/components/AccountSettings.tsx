@@ -19,6 +19,7 @@ import { DeleteAccountModal } from './DeleteAccountModal';
 import { DeleteMFAConfirmationModal } from './DeleteMFAConfirmationModal';
 import { UnlinkProviderModal } from './UnlinkProviderModal';
 import { getUserSettings, updateUserSettings } from '../services/userSettingsService';
+import { logSafeError } from '../utils/safeLog';
 
 interface AccountSettingsProps {
   user: User;
@@ -99,7 +100,7 @@ export function AccountSettings({
           const settings = await getUserSettings(user.uid);
           setDefaultThresholds(settings.defaultEmailThresholds || [10]);
         } catch (error) {
-          console.error('Error loading settings:', error);
+          logSafeError('Error loading settings', error);
         } finally {
           setIsLoadingSettings(false);
         }
@@ -130,12 +131,12 @@ export function AccountSettings({
         });
         setQrCodeDataUrl(qrDataUrl);
       } catch (qrError) {
-        console.error('Error generating QR code:', qrError);
+        logSafeError('Error generating QR code', qrError);
         onError('Error generating QR code. Please try again.');
         setIsEnrolling(false);
       }
     } catch (error: unknown) {
-      console.error('Error starting MFA enrollment:', error);
+      logSafeError('Error starting MFA enrollment', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/unverified-email') {
         onError('Please verify your email address before enabling 2FA. Check your inbox for the verification email.');
@@ -166,7 +167,7 @@ export function AccountSettings({
       await sendVerificationEmail(user);
       onSuccess('Verification email sent! Please check your inbox and verify your email before enabling 2FA.');
     } catch (error: unknown) {
-      console.error('Error resending verification email:', error);
+      logSafeError('Error resending verification email', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/too-many-requests') {
         onError('Too many requests. Please wait a few minutes before requesting another verification email.');
@@ -200,7 +201,7 @@ export function AccountSettings({
       setIsEnrolling(false);
       updateMFAStatus();
     } catch (error: unknown) {
-      console.error('Error completing MFA enrollment:', error);
+      logSafeError('Error completing MFA enrollment', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/invalid-verification-code') {
         onError('Invalid verification code. Please try again.');
@@ -241,7 +242,7 @@ export function AccountSettings({
       setShowDeleteMFAModal(false);
       setMfaFactorToDelete(null);
     } catch (error: unknown) {
-      console.error('Error unenrolling MFA:', error);
+      logSafeError('Error unenrolling MFA', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/requires-recent-login') {
         setPendingAction(async () => {
@@ -264,7 +265,7 @@ export function AccountSettings({
         await pendingAction();
         setPendingAction(null);
       } catch (error: unknown) {
-        console.error('Error retrying action after re-authentication:', error);
+        logSafeError('Error retrying action after re-authentication', error);
         onError('Error completing action. Please try again.');
       }
     }
@@ -280,7 +281,7 @@ export function AccountSettings({
       onSuccess('Google account linked successfully!');
       // The auth state listener in App.tsx will automatically update the user
     } catch (error: unknown) {
-      console.error('Error linking Google:', error);
+      logSafeError('Error linking Google', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/provider-already-linked') {
         onError('Google account is already linked to this account.');
@@ -327,7 +328,7 @@ export function AccountSettings({
       setProviderToUnlink(null);
       // The auth state listener in App.tsx will automatically update the user
     } catch (error) {
-      console.error('Error unlinking provider:', error);
+      logSafeError('Error unlinking provider', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/no-such-provider') {
         onError('This sign-in method is not linked to your account.');
@@ -347,7 +348,7 @@ export function AccountSettings({
       onAccountDeleted();
       onSuccess('Account deleted successfully.');
     } catch (error) {
-      console.error('Error signing out after account deletion:', error);
+      logSafeError('Error signing out after account deletion', error);
       // Even if sign out fails, the account is already deleted, so just proceed
       onAccountDeleted();
       onSuccess('Account deleted successfully.');
@@ -376,7 +377,7 @@ export function AccountSettings({
       });
       onSuccess('Email thresholds saved successfully.');
     } catch (error) {
-      console.error('Error saving thresholds:', error);
+      logSafeError('Error saving thresholds', error);
       onError('Error saving email thresholds. Please try again.');
     } finally {
       setIsSavingSettings(false);
@@ -402,7 +403,7 @@ export function AccountSettings({
       // Force reload the page
       window.location.reload();
     } catch (error) {
-      console.error('Error forcing update:', error);
+      logSafeError('Error forcing update', error);
       onError('Error forcing update. Please try again.');
       setIsUpdating(false);
     }

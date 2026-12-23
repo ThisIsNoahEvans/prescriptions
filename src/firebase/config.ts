@@ -2,6 +2,7 @@ import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
+import { logSafeError } from '../utils/safeLog';
 
 // Firebase configuration - these should be set via environment variables
 // For now, we'll use a placeholder that needs to be configured
@@ -36,7 +37,7 @@ export function initializeFirebase(): { app: FirebaseApp; auth: Auth; db: Firest
 
   // Set persistence to browserLocalPersistence to preserve auth across page refreshes
   setPersistence(auth, browserLocalPersistence).catch((error) => {
-    console.error('Error setting auth persistence:', error);
+    logSafeError('Error setting auth persistence', error);
   });
 
   return { app, auth, db, storage };

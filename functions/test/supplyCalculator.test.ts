@@ -1,3 +1,4 @@
+import { captureConsole } from './captureConsole.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -86,4 +87,25 @@ test('the account day is the UTC date of the run, whatever the server zone', () 
       assert.equal(formatCivilDay(accountDay(new Date('2025-03-31T00:00:00Z'))), '2025-03-31');
     });
   }
+});
+
+test('supply diagnostics omit private fields on success and failure', async () => {
+  const record = {
+    id: 'private-document', name: 'Synthetic medicine', packSize: 28,
+    notes: 'Private note', photoUrls: ['https://example.test/image?token=secret'],
+    startDate: ts('2025-01-01'), createdAt: ts('2025-01-01'),
+    dailyDose: 1, startSupply: 28, supplyLog: [],
+  };
+  const now = new Date('2025-01-02T12:00:00Z');
+  assert.equal(await captureConsole(() => {
+    assert.ok(calculateSupplyInfo(record, now).currentSupply > 0);
+  }), '');
+  const broken = {
+    toDate() {
+      throw Object.assign(new Error(JSON.stringify(record)), { code: 'invalid-argument' });
+    },
+  } as unknown as typeof record.startDate;
+  assert.equal(await captureConsole(() => {
+    assert.equal(calculateSupplyInfo({ ...record, startDate: broken }, now).currentSupply, 0);
+  }), '[SupplyCalc] failed (code: invalid-argument)');
 });

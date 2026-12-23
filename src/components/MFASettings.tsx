@@ -11,6 +11,7 @@ import {
 } from '../services/authService';
 import { ReauthenticateModal } from './ReauthenticateModal';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
+import { logSafeError } from '../utils/safeLog';
 
 interface MFASettingsProps {
   user: User;
@@ -124,12 +125,12 @@ export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASe
         });
         setQrCodeDataUrl(qrDataUrl);
       } catch (qrError) {
-        console.error('Error generating QR code:', qrError);
+        logSafeError('Error generating QR code', qrError);
         onError('Error generating QR code. Please try again.');
         setIsEnrolling(false);
       }
     } catch (error: unknown) {
-      console.error('Error starting MFA enrollment:', error);
+      logSafeError('Error starting MFA enrollment', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/unverified-email') {
         onError('Please verify your email address before enabling 2FA. Check your inbox for the verification email.');
@@ -162,7 +163,7 @@ export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASe
       await sendVerificationEmail(user);
       onSuccess('Verification email sent! Please check your inbox and verify your email before enabling 2FA.');
     } catch (error: unknown) {
-      console.error('Error resending verification email:', error);
+      logSafeError('Error resending verification email', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/too-many-requests') {
         onError('Too many requests. Please wait a few minutes before requesting another verification email.');
@@ -196,7 +197,7 @@ export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASe
       setIsEnrolling(false);
       updateMFAStatus();
     } catch (error: unknown) {
-      console.error('Error completing MFA enrollment:', error);
+      logSafeError('Error completing MFA enrollment', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/invalid-verification-code') {
         onError('Invalid verification code. Please try again.');
@@ -235,7 +236,7 @@ export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASe
       onSuccess('MFA disabled successfully.');
       updateMFAStatus();
     } catch (error: unknown) {
-      console.error('Error unenrolling MFA:', error);
+      logSafeError('Error unenrolling MFA', error);
       const firebaseError = error as { code?: string };
       if (firebaseError.code === 'auth/requires-recent-login') {
         // Store the action to retry after re-authentication
@@ -257,7 +258,7 @@ export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASe
         await pendingAction();
         setPendingAction(null);
       } catch (error: unknown) {
-        console.error('Error retrying action after re-authentication:', error);
+        logSafeError('Error retrying action after re-authentication', error);
         onError('Error completing action. Please try again.');
       }
     }

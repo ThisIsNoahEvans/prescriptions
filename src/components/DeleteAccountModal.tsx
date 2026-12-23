@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import { deleteAccount } from '../services/authService';
 import { deleteAllUserData } from '../services/userDataService';
 import { ReauthenticateModal } from './ReauthenticateModal';
+import { logSafeError } from '../utils/safeLog';
 
 interface DeleteAccountModalProps {
   user: User;
@@ -43,7 +44,7 @@ export function DeleteAccountModal({
       await onConfirm();
       onClose();
     } catch (error) {
-      console.error('Error deleting account:', error);
+      logSafeError('Error deleting account', error);
       onError('Error deleting account. Please try again.');
     }
   };
@@ -58,7 +59,7 @@ export function DeleteAccountModal({
     try {
       await performDelete();
     } catch (error) {
-      console.error('Error deleting account:', error);
+      logSafeError('Error deleting account', error);
       const errorCode = (error as { code?: string }).code;
       if (errorCode === 'auth/requires-recent-login' || errorCode === 'auth/user-token-expired') {
         // Need to re-authenticate before deleting
@@ -77,7 +78,7 @@ export function DeleteAccountModal({
     try {
       await performDelete();
     } catch (error) {
-      console.error('Error deleting account after re-auth:', error);
+      logSafeError('Error deleting account after re-auth', error);
       const errorCode = (error as { code?: string }).code;
       if (errorCode === 'auth/requires-recent-login' || errorCode === 'auth/user-token-expired') {
         onError('Re-authentication failed. Please try again.');
