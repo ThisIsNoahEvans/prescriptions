@@ -19,6 +19,8 @@ The web app, the reminder emails and the iPhone app work out stock the same way:
 
 Each reorder reminder is sent once, on the day its threshold falls on. If that day's run was missed, or you add a prescription that is already inside its threshold, the next run sends it. Only the most urgent reminder due is sent. A delivery that moves the run-out date starts the reminders again.
 
+A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.
+
 ## Development
 
 The web app is in the repository root and the Cloud Functions are in `functions/`. Each has its own `package.json`.
