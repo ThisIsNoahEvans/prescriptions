@@ -40,6 +40,7 @@ export function DeleteCategoryModal({
     } catch (error) {
       logSafeError('Error deleting category', error);
       onError('Error deleting category. Please try again.');
+    } finally {
       setIsDeleting(false);
     }
   };
