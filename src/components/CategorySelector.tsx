@@ -69,6 +69,19 @@ export function CategorySelector({
 
   const selectedCategory = categories.find((cat) => cat.id === selectedCategoryId);
 
+  // If the selected category is deleted while the form is open, drop the
+  // selection so the new prescription is not saved with a missing category.
+  // Wait until it has been in the list once: a category that was just added
+  // may be selected before its snapshot arrives.
+  const seenSelectedId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (selectedCategory) {
+      seenSelectedId.current = selectedCategory.id;
+    } else if (selectedCategoryId && seenSelectedId.current === selectedCategoryId) {
+      onCategoryChange(undefined);
+    }
+  }, [selectedCategory, selectedCategoryId, onCategoryChange]);
+
   const handleAddCategory = async () => {
     if (!newCategoryName.trim()) {
       onError('Please enter a category name.');
