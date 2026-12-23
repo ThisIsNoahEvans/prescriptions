@@ -9,6 +9,7 @@ interface ModalProps {
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
   className?: string;
   contentClassName?: string;
+  closeOnBackdropClick?: boolean;
 }
 
 const maxWidthClasses = {
@@ -28,6 +29,7 @@ export function Modal({
   maxWidth = 'lg',
   className = '',
   contentClassName = '',
+  closeOnBackdropClick = true,
 }: ModalProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -60,7 +62,7 @@ export function Modal({
   };
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) {
+    if (closeOnBackdropClick && e.target === e.currentTarget) {
       handleClose();
     }
   };

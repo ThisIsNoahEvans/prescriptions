@@ -48,7 +48,7 @@ export function DeleteConfirmationModal({
   const displayName = prescription?.name || prescriptionName;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8">
+    <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8" closeOnBackdropClick={!isDeleting}>
         <h2 className="text-2xl font-semibold mb-2 text-red-600 dark:text-red-400">Delete Prescription</h2>
         <p className="text-lg mb-6 text-gray-700 dark:text-gray-300">
           Are you sure you want to delete <strong>{displayName}</strong>?
