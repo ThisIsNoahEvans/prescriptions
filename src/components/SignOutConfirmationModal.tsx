@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Modal } from './Modal';
+import { logSafeError } from '../utils/safeLog';
 
 interface SignOutConfirmationModalProps {
   isOpen: boolean;
@@ -22,7 +23,7 @@ export function SignOutConfirmationModal({
       await onConfirm();
       onClose();
     } catch (error) {
-      console.error('Error signing out:', error);
+      logSafeError('Error signing out', error);
       onError('Error signing out. Please try again.');
       setIsSigningOut(false);
     }

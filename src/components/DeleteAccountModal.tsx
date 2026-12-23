@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import { deleteAccount } from '../services/authService';
 import { deleteAllUserData } from '../services/userDataService';
 import { ReauthenticateModal } from './ReauthenticateModal';
+import { logSafeError } from '../utils/safeLog';
 
 interface DeleteAccountModalProps {
   user: User;
@@ -31,21 +32,18 @@ export function DeleteAccountModal({
     }
   }, [isOpen]);
 
+  // Errors propagate so callers can ask for re-authentication when Firebase
+  // requires a recent sign-in (common for restored sessions).
   const performDelete = async () => {
-    try {
-      // Delete all user data first
-      await deleteAllUserData(user.uid);
-      
-      // Then delete the auth account
-      await deleteAccount(user);
-      
-      // Call the parent's onConfirm to handle sign out
-      await onConfirm();
-      onClose();
-    } catch (error) {
-      console.error('Error deleting account:', error);
-      onError('Error deleting account. Please try again.');
-    }
+    // Delete all user data first
+    await deleteAllUserData(user.uid);
+
+    // Then delete the auth account
+    await deleteAccount(user);
+
+    // Call the parent's onConfirm to handle sign out
+    await onConfirm();
+    onClose();
   };
 
   const handleConfirm = async () => {
@@ -58,7 +56,7 @@ export function DeleteAccountModal({
     try {
       await performDelete();
     } catch (error) {
-      console.error('Error deleting account:', error);
+      logSafeError('Error deleting account', error);
       const errorCode = (error as { code?: string }).code;
       if (errorCode === 'auth/requires-recent-login' || errorCode === 'auth/user-token-expired') {
         // Need to re-authenticate before deleting
@@ -77,7 +75,7 @@ export function DeleteAccountModal({
     try {
       await performDelete();
     } catch (error) {
-      console.error('Error deleting account after re-auth:', error);
+      logSafeError('Error deleting account after re-auth', error);
       const errorCode = (error as { code?: string }).code;
       if (errorCode === 'auth/requires-recent-login' || errorCode === 'auth/user-token-expired') {
         onError('Re-authentication failed. Please try again.');

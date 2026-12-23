@@ -3,6 +3,7 @@ import { Modal } from './Modal';
 import { Category } from '../types';
 import { subscribeToCategories, addCategory, updateCategory, deleteCategory } from '../services/categoryService';
 import { DeleteCategoryModal } from './DeleteCategoryModal';
+import { logSafeError } from '../utils/safeLog';
 
 interface CategoryManagerProps {
   userId: string;
@@ -72,7 +73,7 @@ export function CategoryManager({ userId, isOpen, onClose, onError, onSuccess }:
       setEditingName('');
       onSuccess('Category updated successfully.');
     } catch (error) {
-      console.error('Error updating category:', error);
+      logSafeError('Error updating category', error);
       onError('Error updating category. Please try again.');
     }
   };
@@ -94,7 +95,7 @@ export function CategoryManager({ userId, isOpen, onClose, onError, onSuccess }:
       setIsDeleteModalOpen(false);
       setSelectedCategoryForDelete(null);
     } catch (error) {
-      console.error('Error deleting category:', error);
+      logSafeError('Error deleting category', error);
       onError('Error deleting category. Please try again.');
       throw error;
     }
@@ -116,7 +117,7 @@ export function CategoryManager({ userId, isOpen, onClose, onError, onSuccess }:
       setNewCategoryColor(DEFAULT_COLORS[0]);
       onSuccess('Category added successfully.');
     } catch (error) {
-      console.error('Error adding category:', error);
+      logSafeError('Error adding category', error);
       onError('Error adding category. Please try again.');
     } finally {
       setIsAdding(false);

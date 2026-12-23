@@ -1,5 +1,6 @@
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { getFirebaseStorage } from '../firebase/config';
+import { logSafeError } from '../utils/safeLog';
 
 /**
  * Upload a photo to Firebase Storage for a prescription
@@ -64,7 +65,7 @@ export async function deletePrescriptionPhoto(photoUrl: string): Promise<void> {
     const storageRef = ref(storage, decodedPath);
     await deleteObject(storageRef);
   } catch (error) {
-    console.error('Error deleting photo:', error);
+    logSafeError('Error deleting photo', error);
     throw new Error('Failed to delete photo');
   }
 }

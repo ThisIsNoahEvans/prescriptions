@@ -1,4 +1,5 @@
 import { normalizeDate, dateDiffInDays, addDays } from './dateUtils';
+import { logSafeError } from './safeLog';
 
 const REORDER_BUFFER_DAYS = 10;
 
@@ -66,7 +67,7 @@ export function calculateSupplyInfo(prescription: PrescriptionData): SupplyInfo 
       daysRemaining: Math.max(0, daysRemaining),
     };
   } catch (error) {
-    console.error('Error calculating supply info:', error, prescription);
+    logSafeError('Supply calculation', error);
     return {
       currentSupply: 0,
       runOutDate: new Date(),

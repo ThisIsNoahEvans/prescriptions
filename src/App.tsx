@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
 import { initializeFirebase } from './firebase/config';
@@ -9,6 +9,7 @@ import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
 import { CalendarView } from './components/CalendarView';
 import { SignInForm } from './components/SignInForm';
+import { EmailVerificationScreen } from './components/EmailVerificationScreen';
 import { AccountSettings } from './components/AccountSettings';
 import { LogDeliveryModal } from './components/LogDeliveryModal';
 import { DeliveryLogsModal } from './components/DeliveryLogsModal';
@@ -19,11 +20,16 @@ import { Toast } from './components/Toast';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useDarkMode } from './hooks/useDarkMode';
 import { UserMenu } from './components/UserMenu';
+import { logSafeError } from './utils/safeLog';
+import { accountAccess, AccountAccess } from './utils/accountAccess';
 
 function App() {
   // Initialize dark mode detection
   useDarkMode();
   const [user, setUser] = useState<User | null>(null);
+  // Unverified password accounts wait on the verification screen, whether
+  // they just registered or restored a session (matches iOS).
+  const [access, setAccess] = useState<AccountAccess>('signedOut');
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useState(false);
@@ -47,7 +53,7 @@ function App() {
     try {
       initializeFirebase();
     } catch (error) {
-      console.error('Error initializing Firebase:', error);
+      logSafeError('Error initializing Firebase', error);
       showToast('Error initializing app. Please check your Firebase configuration.', true);
       setIsLoading(false);
       return;
@@ -56,6 +62,7 @@ function App() {
     // Set up auth state listener
     const unsubscribeAuth = onAuthStateChange((authUser) => {
       setUser(authUser);
+      setAccess(accountAccess(authUser));
       setIsLoading(false);
     });
 
@@ -64,8 +71,12 @@ function App() {
     };
   }, []);
 
+  // Keyed on the verified UID, not the User object, so refreshing the session
+  // (reload or token refresh) keeps the same listener and Firestore client.
+  const verifiedUid = access === 'verified' && user ? user.uid : null;
+
   useEffect(() => {
-    if (!user) {
+    if (!verifiedUid) {
       setPrescriptions([]);
       setIsLoadingPrescriptions(false);
       return;
@@ -75,7 +86,7 @@ function App() {
     setIsLoadingPrescriptions(true);
 
     // Subscribe to prescriptions
-    const unsubscribe = subscribeToPrescriptions(user.uid, (prescriptionsList) => {
+    const unsubscribe = subscribeToPrescriptions(verifiedUid, (prescriptionsList) => {
       setPrescriptions(prescriptionsList);
       setIsLoadingPrescriptions(false);
     });
@@ -83,12 +94,16 @@ function App() {
     return () => {
       unsubscribe();
     };
-  }, [user]);
+  }, [verifiedUid]);
 
   const showToast = (message: string, isError = false) => {
     setToastMessage(message);
     setIsToastError(isError);
   };
+
+  const handleEmailVerified = useCallback(() => {
+    setAccess('verified');
+  }, []);
 
   const handleLogDelivery = (prescription: Prescription) => {
     setSelectedPrescription(prescription);
@@ -128,7 +143,7 @@ function App() {
       setIsDeleteModalOpen(false);
       setSelectedPrescriptionForDelete(null);
     } catch (error) {
-      console.error('Error deleting prescription:', error);
+      logSafeError('Error deleting prescription', error);
       showToast(`Error deleting ${prescription.name}. Please try again.`, true);
       throw error; // Re-throw so modal can handle it
     }
@@ -145,7 +160,7 @@ function App() {
       showToast('Signed out successfully.');
       setIsSignOutModalOpen(false);
     } catch (error) {
-      console.error('Error signing out:', error);
+      logSafeError('Error signing out', error);
       showToast('Error signing out. Please try again.', true);
       throw error; // Re-throw so modal can handle it
     }
@@ -156,7 +171,7 @@ function App() {
   };
 
   // Combined loading state: wait for both auth and prescriptions to load
-  const isFullyLoading = isLoading || (user !== null && isLoadingPrescriptions);
+  const isFullyLoading = isLoading || (verifiedUid !== null && isLoadingPrescriptions);
 
   return (
     <>
@@ -177,7 +192,7 @@ function App() {
                 Prescription Tracker
               </h1>
             </div>
-            {user && (
+            {user && access === 'verified' && (
               <div className="flex-shrink-0">
                 <UserMenu
                   user={user}
@@ -192,6 +207,13 @@ function App() {
 
         {!user ? (
           <SignInForm
+            onError={(message) => showToast(message, true)}
+            onSuccess={(message) => showToast(message)}
+          />
+        ) : access !== 'verified' ? (
+          <EmailVerificationScreen
+            user={user}
+            onVerified={handleEmailVerified}
             onError={(message) => showToast(message, true)}
             onSuccess={(message) => showToast(message)}
           />
@@ -376,7 +398,7 @@ function App() {
           onError={(message) => showToast(message, true)}
         />
 
-        {user && (
+        {user && access === 'verified' && (
           <>
             <CategoryManager
               userId={user.uid}
@@ -397,6 +419,7 @@ function App() {
               onSuccess={(message) => showToast(message)}
               onAccountDeleted={() => {
                 setUser(null);
+                setAccess('signedOut');
                 setShowAccountSettings(false);
               }}
             />
