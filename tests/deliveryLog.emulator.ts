@@ -10,6 +10,7 @@ import {
 } from '../src/services/deliveryLog.ts';
 import { currentDeliveries } from '../src/utils/deliveryCorrections.ts';
 import { emulatorAdmin } from './support/emulatorAdmin.ts';
+import { saveDeliveryBatch } from '../src/services/deliveryBatch.ts';
 
 test('concurrent deliveries and retries preserve existing prescription data', async (t) => {
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:18551');
@@ -101,4 +102,34 @@ test('corrections keep the log, reject stale edits and tolerate retries', async 
   assert.equal(data.supplyLog.length, 3);
   assert.equal(data.supplyCorrections.length, 3);
   assert.deepEqual(currentDeliveries(data.supplyLog, data.supplyCorrections).some(({ id }) => id === event.eventId), false);
+});
+
+test('a pharmacy collection appends one delivery per prescription under the owner rules', async (t) => {
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:18551');
+  const app = initializeApp({ projectId: 'demo-delivery' }, 'pharmacy');
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: 'synthetic-owner' } });
+  const ref = (id: string) => doc(db, 'users', 'synthetic-owner', 'prescriptions', id);
+  const day = new Date('2026-12-01');
+  const date = Timestamp.fromDate(day);
+  const items = [28, 14].map((quantity) => {
+    const prescriptionId = crypto.randomUUID();
+    const { event } = prepareDeliverySubmission(null, prescriptionId, day, quantity);
+    return { prescriptionId, name: 'Test medicine', event, saved: false };
+  });
+  for (const item of items) {
+    await setDoc(ref(item.prescriptionId), {
+      name: item.name, packSize: 28, dailyDose: 1, startDate: date, startSupply: 14,
+      photoUrls: [], createdAt: date, supplyLog: [],
+    });
+  }
+  const save = () => saveDeliveryBatch(items, (id, event) => recordDelivery(ref(id), event));
+  assert.ok((await save()).every(item => item.saved));
+  // Replay the original request as if the server acknowledgement was lost.
+  assert.ok((await save()).every(item => item.saved));
+  for (const item of items) {
+    const snapshot = await getDocFromServer(ref(item.prescriptionId));
+    assert.deepEqual(snapshot.get('supplyLog'), [toSupplyLogEntry(item.event)]);
+  }
 });

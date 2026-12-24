@@ -29,6 +29,8 @@ import { CalendarView } from './components/CalendarView';
 import { SignInForm } from './components/SignInForm';
 import { AccountSettings } from './components/AccountSettings';
 import { LogDeliveryModal } from './components/LogDeliveryModal';
+import { LogPharmacyDeliveryModal } from './components/LogPharmacyDeliveryModal';
+import type { BatchDelivery } from './services/deliveryBatch';
 import { DeliveryLogsModal } from './components/DeliveryLogsModal';
 import { DosageModal } from './components/DosageModal';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
@@ -58,6 +60,7 @@ function App() {
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const [selectedPrescription, setSelectedPrescription] = useState<Prescription | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isPharmacyModalOpen, setIsPharmacyModalOpen] = useState(false);
   const [prescriptionIdForLogs, setPrescriptionIdForLogs] = useState<string | null>(null);
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
   const [selectedPrescriptionForDosage, setSelectedPrescriptionForDosage] = useState<Prescription | null>(null);
@@ -195,15 +198,32 @@ function App() {
     await correctDelivery(user.uid, prescriptionId, deliveryId, seen, next);
   };
 
-  const handleUndoDelivery = async (prescriptionId: string, event: DeliveryEvent) => {
-    showToast('Undoing delivery...');
-    try {
-      const logged = toSupplyLogEntry(event);
-      await handleCorrectDelivery(prescriptionId, event.eventId, logged, { ...logged, quantity: 0 });
-      showToast('Delivery undone. It no longer counts towards your stock.');
-    } catch (error) {
-      logSafeError('Error undoing delivery', error);
-      showToast('Could not undo the delivery. Open View Logs to check it and try again.', true);
+  const handleUndoDeliveries = async (
+    deliveries: Pick<BatchDelivery, 'prescriptionId' | 'event'>[]
+  ) => {
+    const one = deliveries.length === 1;
+    showToast(one ? 'Undoing delivery...' : 'Undoing deliveries...');
+    const results = await Promise.allSettled(
+      deliveries.map(async ({ prescriptionId, event }) => {
+        const logged = toSupplyLogEntry(event);
+        await handleCorrectDelivery(prescriptionId, event.eventId, logged, { ...logged, quantity: 0 });
+      })
+    );
+    const failures = results.filter((result) => result.status === 'rejected');
+    failures.forEach((failure) => logSafeError('Error undoing delivery', failure.reason));
+    if (failures.length === 0) {
+      showToast(
+        one
+          ? 'Delivery undone. It no longer counts towards your stock.'
+          : 'Deliveries undone. They no longer count towards your stock.'
+      );
+    } else {
+      showToast(
+        one
+          ? 'Could not undo the delivery. Open View Logs to check it and try again.'
+          : `Could not undo ${failures.length} of ${deliveries.length} deliveries. Open View Logs to check them and try again.`,
+        true
+      );
     }
   };
 
@@ -410,7 +430,7 @@ function App() {
         ) : (
           <>
 
-            <div className="mb-6 sm:mb-8 lg:mb-6">
+            <div className="mb-6 sm:mb-8 lg:mb-6 flex flex-col sm:flex-row gap-3">
               <button
                 onClick={() => setShowAddPrescriptionForm(true)}
                 className="w-full sm:w-auto bg-blue-600 dark:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-blue-700 dark:hover:bg-blue-600 transition-all duration-200 flex items-center justify-center gap-2"
@@ -430,6 +450,14 @@ function App() {
                 </svg>
                 Add New Prescription
               </button>
+              {prescriptions.length > 1 && (
+                <button
+                  onClick={() => setIsPharmacyModalOpen(true)}
+                  className="w-full sm:w-auto bg-green-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-green-700 transition-all duration-200"
+                >
+                  Log pharmacy delivery
+                </button>
+              )}
             </div>
 
             {showAddPrescriptionForm && (
@@ -598,9 +626,24 @@ function App() {
           onError={(message) => showToast(message, true)}
           onSuccess={(message, prescriptionId, event) => showToast(message, false, {
             label: 'Undo',
-            onClick: () => void handleUndoDelivery(prescriptionId, event),
+            onClick: () => void handleUndoDeliveries([{ prescriptionId, event }]),
           })}
         />
+
+        {user && (
+          <LogPharmacyDeliveryModal
+            key={user.uid}
+            prescriptions={prescriptions}
+            isOpen={isPharmacyModalOpen}
+            onClose={() => setIsPharmacyModalOpen(false)}
+            onSave={handleSaveDelivery}
+            onError={(message) => showToast(message, true)}
+            onSuccess={(message, saved) => showToast(message, false, {
+              label: 'Undo',
+              onClick: () => void handleUndoDeliveries(saved),
+            })}
+          />
+        )}
 
         <DeliveryLogsModal
           key={prescriptionIdForLogs}
