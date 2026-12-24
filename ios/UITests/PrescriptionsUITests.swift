@@ -23,12 +23,12 @@ final class PrescriptionsUITests: XCTestCase {
         field.typeText(value)
     }
 
-    private func add(_ name: String, app: XCUIApplication) {
+    private func add(_ name: String, supply: String = "28", app: XCUIApplication) {
         tap(app.buttons["prescription.add"])
         enter(name, in: "prescription.name", app: app)
         enter("28", in: "prescription.pack", app: app)
         enter("1", in: "prescription.daily", app: app)
-        enter("28", in: "prescription.amount", app: app)
+        enter(supply, in: "prescription.amount", app: app)
         tap(app.buttons["prescription.save"])
         XCTAssertTrue(app.buttons["prescription.row"].firstMatch.waitForExistence(timeout: 8))
     }
@@ -152,6 +152,42 @@ final class PrescriptionsUITests: XCTestCase {
         tap(app.buttons["Discard Changes"])
         XCTAssertTrue(app.buttons["prescription.add"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["prescription.row"].firstMatch.exists)
+    }
+
+    func testSearchSortAndFilter() {
+        let app = launch()
+        add("Zinc pack", supply: "5", app: app)
+        add("Apple pack", app: app)
+        let rows = app.buttons.matching(identifier: "prescription.row")
+        func expectRows(_ names: [String], line: UInt = #line) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let labels = rows.allElementsBoundByIndex.map(\.label)
+                return labels.count == names.count && zip(labels, names).allSatisfy { $0.hasPrefix($1) }
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 8), .completed,
+                           "Expected \(names)", line: line)
+        }
+        // Order date puts the pack that is running out first; name does not.
+        expectRows(["Zinc pack", "Apple pack"])
+        tap(app.buttons["Filter and Sort"])
+        tap(app.buttons["Name"])
+        expectRows(["Apple pack", "Zinc pack"])
+
+        tap(app.buttons["Filter and Sort"])
+        tap(app.buttons["Due to order"].firstMatch)
+        expectRows(["Zinc pack"])
+        tap(app.buttons["Filter and Sort"])
+        tap(app.buttons["Clear Filters"])
+        expectRows(["Apple pack", "Zinc pack"])
+
+        let search = app.searchFields.firstMatch
+        tap(search)
+        search.typeText("appl")
+        expectRows(["Apple pack"])
+        search.typeText("zz")
+        XCTAssertTrue(app.staticTexts["No matches"].waitForExistence(timeout: 5))
+        tap(app.buttons["Clear Filters"])
+        expectRows(["Apple pack", "Zinc pack"])
     }
 
     func testLargeTextDarkModeAndReorderPreview() {

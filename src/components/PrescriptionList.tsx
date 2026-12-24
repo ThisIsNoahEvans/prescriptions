@@ -4,8 +4,9 @@ import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import type { ScheduledDose } from '../utils/medicationReminders';
 import { subscribeToCategories } from '../services/categoryService';
 import { PrescriptionCard } from './PrescriptionCard';
-import { civilDayFromLocalDate, type CivilDay } from '../utils/civilDay';
-import { openOrder } from '../utils/purchaseOrder';
+import type { CivilDay } from '../utils/civilDay';
+import { PrescriptionListControls } from './PrescriptionListControls';
+import { isDueToOrder, visiblePrescriptions, type ListView } from '../utils/prescriptionView';
 
 interface PrescriptionListProps {
   userId: string;
@@ -13,6 +14,9 @@ interface PrescriptionListProps {
   todayDoses?: ScheduledDose[];
   doseLogs?: DoseLog[];
   isLoading: boolean;
+  /** Held by the parent so it survives layout and tab changes. */
+  view: ListView;
+  onViewChange: (view: ListView) => void;
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
   onManageDosage: (prescription: Prescription) => void;
@@ -29,6 +33,8 @@ export function PrescriptionList({
   todayDoses = [],
   doseLogs = [],
   isLoading,
+  view,
+  onViewChange,
   onLogDelivery,
   onViewLogs,
   onManageDosage,
@@ -68,25 +74,29 @@ export function PrescriptionList({
     );
   }
 
-  // Sort prescriptions by re-order date (most urgent first). With an order on
-  // its way, the next date to watch is the run-out date instead.
-  const today = civilDayFromLocalDate(new Date());
-  const nextDate = (prescription: Prescription, info: NonNullable<ReturnType<typeof calculateSupplyInfo>>) => {
-    const order = openOrder(prescription, today);
-    return (order && !order.late ? info.runOutDate : info.reorderDate).getTime();
-  };
-  const sortedPrescriptions = [...prescriptions].sort((a, b) => {
-    const infoA = calculateSupplyInfo(a);
-    const infoB = calculateSupplyInfo(b);
-    if (!infoA) return infoB ? 1 : a.name.localeCompare(b.name);
-    if (!infoB) return -1;
-    return nextDate(a, infoA) - nextDate(b, infoB);
-  });
+  const items = prescriptions.map((prescription) => ({
+    prescription,
+    supplyInfo: calculateSupplyInfo(prescription),
+  }));
+  const visible = visiblePrescriptions(items, categories, view);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 xl:gap-8 items-stretch">
-      {sortedPrescriptions.map((prescription) => {
-        const supplyInfo = calculateSupplyInfo(prescription);
+    <div className="space-y-6">
+      <PrescriptionListControls
+        view={view}
+        onChange={onViewChange}
+        categories={categories}
+        dueCount={items.filter((item) => isDueToOrder(item)).length}
+        shown={visible.length}
+        total={items.length}
+      />
+      {visible.length === 0 && (
+        <div className="text-center p-8 bg-white dark:bg-gray-800 rounded-lg shadow-sm text-gray-600 dark:text-gray-400">
+          No matches. Try another name, note or category, or clear the filters.
+        </div>
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 xl:gap-8 items-stretch">
+      {visible.map(({ prescription, supplyInfo }) => {
         const prescriptionTodayDoses = todayDoses.filter(
           (dose) => dose.prescription.id === prescription.id
         );
@@ -112,6 +122,7 @@ export function PrescriptionList({
           />
         );
       })}
+      </div>
     </div>
   );
 }

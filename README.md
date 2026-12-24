@@ -31,6 +31,10 @@ A delivery logged after you mark the order, and dated on or after the order date
 
 Each prescription keeps its latest order as `order`: the `date` and `logCount`, the length of `supplyLog` when it was marked. Older versions of either app ignore it. The rules are in `src/utils/purchaseOrder.ts` (copied into `functions/src/utils/`) and `ios/Core/Supply.swift`.
 
+## Finding a prescription
+
+Both apps can search names, categories and notes, show one category or only what is due to order, and sort by order date, name or most recently added. On the web the controls sit above the list. On the iPhone, search is under the title and the rest is in the **Filter and Sort** menu.
+
 ## Correcting a delivery
 
 After you log a delivery, **Undo** stays on screen for ten seconds. To fix an older one, open **View Logs** on the web, or tap the delivery under **Delivery history** on the iPhone. You can change its date and quantity or remove it.
