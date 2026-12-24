@@ -6,7 +6,7 @@ import { NotesModal } from './NotesModal';
 
 interface PrescriptionCardProps {
   prescription: Prescription;
-  supplyInfo: SupplyInfo;
+  supplyInfo: SupplyInfo | null;
   categories: Category[];
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
@@ -28,7 +28,7 @@ export function PrescriptionCard({
   // Calculate signed difference (negative if reorder date is in the past)
   // Ensure reorderDate exists and is valid before normalizing
   let reorderDate: Date | null = null;
-  if (supplyInfo.reorderDate) {
+  if (supplyInfo?.reorderDate) {
     try {
       const date = supplyInfo.reorderDate instanceof Date 
         ? supplyInfo.reorderDate 
@@ -123,7 +123,7 @@ export function PrescriptionCard({
             )}
           </div>
           <span className="text-lg font-semibold text-blue-700 dark:text-blue-400 mt-2 md:mt-0 flex-shrink-0 whitespace-nowrap">
-            ~{Math.round(supplyInfo.currentSupply)} tablets left after today
+            {supplyInfo ? `~${Math.round(supplyInfo.currentSupply)} tablets left after today` : 'As needed'}
           </span>
         </div>
 
@@ -161,23 +161,29 @@ export function PrescriptionCard({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
-          <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Re-order Date</p>
-            <p className={`text-xl ${reorderColor} break-words`}>
-              {reorderDate 
-                ? formatDisplayDate(reorderDate) 
-                : 'Calculating...'}{' '}
-              <span className={`text-sm ${reorderColor}`}>{reorderLabel}</span>
-            </p>
+        {supplyInfo ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
+            <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
+              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Re-order Date</p>
+              <p className={`text-xl ${reorderColor} break-words`}>
+                {reorderDate
+                  ? formatDisplayDate(reorderDate)
+                  : 'Calculating...'}{' '}
+                <span className={`text-sm ${reorderColor}`}>{reorderLabel}</span>
+              </p>
+            </div>
+            <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
+              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Est. Run Out Date</p>
+              <p className="text-xl text-gray-700 dark:text-gray-300 break-words">
+                {formatDisplayDate(supplyInfo.runOutDate)} ({supplyInfo.daysRemaining} days left after today)
+              </p>
+            </div>
           </div>
-          <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Est. Run Out Date</p>
-            <p className="text-xl text-gray-700 dark:text-gray-300 break-words">
-              {formatDisplayDate(supplyInfo.runOutDate)} ({supplyInfo.daysRemaining} days left after today)
-            </p>
-          </div>
-        </div>
+        ) : (
+          <p className="mb-6 text-gray-700 dark:text-gray-300">
+            Check the pack for remaining stock. No estimates or reminders.
+          </p>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 mt-auto">
           <button

@@ -28,6 +28,7 @@ export function AddPrescriptionForm({
 }: AddPrescriptionFormProps) {
   const [name, setName] = useState('');
   const [packSize, setPackSize] = useState('');
+  const [asNeeded, setAsNeeded] = useState(false);
   const [dailyDose, setDailyDose] = useState('1');
   const [startDate, setStartDate] = useState(formatDateYYYYMMDD(new Date()));
   const [startSupply, setStartSupply] = useState('0');
@@ -84,13 +85,13 @@ export function AddPrescriptionForm({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
-    if (!name || !packSize || !dailyDose || !startDate) {
+    if (!name || !packSize || (!asNeeded && !dailyDose) || !startDate) {
       onError('Please fill out all required fields.');
       return;
     }
 
     const packSizeNum = Number(packSize);
-    const dailyDoseNum = Number(dailyDose);
+    const dailyDoseNum = asNeeded ? 0 : Number(dailyDose);
     const startSupplyNum = Number(startSupply);
     const startDateObj = new Date(startDate);
 
@@ -98,7 +99,7 @@ export function AddPrescriptionForm({
       isNaN(packSizeNum) ||
       packSizeNum <= 0 ||
       isNaN(dailyDoseNum) ||
-      dailyDoseNum <= 0 ||
+      (!asNeeded && dailyDoseNum <= 0) ||
       isNaN(startSupplyNum) ||
       startSupplyNum < 0 ||
       isNaN(startDateObj.getTime())
@@ -110,30 +111,25 @@ export function AddPrescriptionForm({
     setIsSubmitting(true);
 
     try {
-      // Upload photos first
-      let photoUrls: string[] = [];
+      const prescriptionData: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'> = {
+        name,
+        packSize: packSizeNum,
+        dailyDose: dailyDoseNum,
+        startDate: Timestamp.fromDate(startDateObj),
+        startSupply: startSupplyNum,
+        ...(categoryId && { categoryId }),
+        ...(notes.trim() && { notes: notes.trim() }),
+        ...(asNeeded && { asNeeded: true }),
+        ...(!asNeeded && emailThresholds.length > 0 && { emailThresholds }),
+        ...(!asNeeded && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
+      };
+      const prescriptionId = await addPrescription(userId, prescriptionData);
       if (selectedPhotos.length > 0) {
-        // We need to create the prescription first to get its ID, then upload photos
-        // So we'll create it without photos, then update it with photo URLs
-        const prescriptionData: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'> = {
-          name,
-          packSize: packSizeNum,
-          dailyDose: dailyDoseNum,
-          startDate: Timestamp.fromDate(startDateObj),
-          startSupply: startSupplyNum,
-          ...(categoryId && { categoryId }),
-          ...(notes.trim() && { notes: notes.trim() }),
-          ...(emailThresholds.length > 0 && { emailThresholds }),
-          ...(reorderBufferDays && !isNaN(Number(reorderBufferDays)) && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
-        };
-
-        const prescriptionId = await addPrescription(userId, prescriptionData);
-
         // Upload photos
         const uploadPromises = selectedPhotos.map((file) =>
           uploadPrescriptionPhoto(userId, prescriptionId, file)
         );
-        photoUrls = await Promise.all(uploadPromises);
+        const photoUrls = await Promise.all(uploadPromises);
 
         // Update prescription with photo URLs
         const { updateDoc, doc } = await import('firebase/firestore');
@@ -141,24 +137,12 @@ export function AddPrescriptionForm({
         const db = getFirebaseDb();
         const prescriptionRef = doc(db, 'users', userId, 'prescriptions', prescriptionId);
         await updateDoc(prescriptionRef, { photoUrls });
-      } else {
-        // No photos, just create the prescription
-        await addPrescription(userId, {
-          name,
-          packSize: packSizeNum,
-          dailyDose: dailyDoseNum,
-          startDate: Timestamp.fromDate(startDateObj),
-          startSupply: startSupplyNum,
-          ...(categoryId && { categoryId }),
-          ...(notes.trim() && { notes: notes.trim() }),
-          ...(emailThresholds.length > 0 && { emailThresholds }),
-          ...(reorderBufferDays && !isNaN(Number(reorderBufferDays)) && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
-        });
       }
 
       // Reset form
       setName('');
       setPackSize('');
+      setAsNeeded(false);
       setDailyDose('1');
       setStartDate(formatDateYYYYMMDD(new Date()));
       setStartSupply('0');
@@ -260,22 +244,38 @@ export function AddPrescriptionForm({
           />
         </div>
 
-        <div className="min-w-0">
-          <label htmlFor="daily-dose" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Daily Dose (Tablets)
+        <div className="md:col-span-2">
+          <label className="flex items-center gap-2 font-medium text-gray-700 dark:text-gray-300">
+            <input type="checkbox" checked={asNeeded} onChange={(e) => setAsNeeded(e.target.checked)} />
+            Taken as needed
           </label>
-          <input
-            type="number"
-            id="daily-dose"
-            min="0.1"
-            step="0.1"
-            value={dailyDose}
-            onChange={(e) => setDailyDose(e.target.value)}
-            required
-            className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-            placeholder="e.g., 1 or 0.5"
-          />
+          {asNeeded && (
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              You can log deliveries. Check the pack for remaining stock. There are no estimates or reminders.
+            </p>
+          )}
         </div>
+
+        {!asNeeded && (
+          <>
+            <div className="min-w-0">
+              <label htmlFor="daily-dose" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Daily Dose (Tablets)
+              </label>
+              <input
+                type="number"
+                id="daily-dose"
+                min="0.1"
+                step="0.1"
+                value={dailyDose}
+                onChange={(e) => setDailyDose(e.target.value)}
+                required
+                className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                placeholder="e.g., 1 or 0.5"
+              />
+            </div>
+          </>
+        )}
 
         <div className="min-w-0">
           <label htmlFor="start-date" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -332,88 +332,92 @@ export function AddPrescriptionForm({
           />
         </div>
 
-        <div className="md:col-span-2">
-          <label htmlFor="reorder-buffer-days" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Reorder Buffer Days
-          </label>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-            Number of days before run out date to reorder (based on delivery time). For example: 10 for 10-day delivery, 1 for next-day delivery.
-          </p>
-          <input
-            type="number"
-            id="reorder-buffer-days"
-            min="1"
-            value={reorderBufferDays}
-            onChange={(e) => setReorderBufferDays(e.target.value)}
-            className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-            placeholder="10"
-          />
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Email Reminder Thresholds (Optional)
-          </label>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-            Days before run out date to receive email reminders. Leave empty to use default settings. Separate from reorder date.
-          </p>
-          <div className="flex gap-2 mb-2">
-            <input
-              type="number"
-              min="1"
-              value={thresholdInput}
-              onChange={(e) => setThresholdInput(e.target.value)}
-              onKeyPress={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  const value = parseInt(thresholdInput.trim());
-                  if (!isNaN(value) && value > 0 && !emailThresholds.includes(value)) {
-                    setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
-                    setThresholdInput('');
-                  }
-                }
-              }}
-              placeholder="Days (e.g., 10)"
-              className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const value = parseInt(thresholdInput.trim());
-                if (!isNaN(value) && value > 0 && !emailThresholds.includes(value)) {
-                  setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
-                  setThresholdInput('');
-                }
-              }}
-              disabled={!thresholdInput.trim() || isNaN(parseInt(thresholdInput.trim()))}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Add
-            </button>
-          </div>
-          {emailThresholds.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {emailThresholds.map((threshold) => (
-                <div
-                  key={threshold}
-                  className="flex items-center gap-2 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 rounded-lg"
-                >
-                  <span className="text-sm font-medium">{threshold} days</span>
-                  <button
-                    type="button"
-                    onClick={() => setEmailThresholds(emailThresholds.filter(t => t !== threshold))}
-                    className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200"
-                    aria-label={`Remove ${threshold} days threshold`}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              ))}
+        {!asNeeded && (
+          <>
+            <div className="md:col-span-2">
+              <label htmlFor="reorder-buffer-days" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Reorder Buffer Days
+              </label>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                Number of days before run out date to reorder (based on delivery time). For example: 10 for 10-day delivery, 1 for next-day delivery.
+              </p>
+              <input
+                type="number"
+                id="reorder-buffer-days"
+                min="1"
+                value={reorderBufferDays}
+                onChange={(e) => setReorderBufferDays(e.target.value)}
+                className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                placeholder="10"
+              />
             </div>
-          )}
-        </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Email Reminder Thresholds (Optional)
+              </label>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                Days before run out date to receive email reminders. Leave empty to use default settings. Separate from reorder date.
+              </p>
+              <div className="flex gap-2 mb-2">
+                <input
+                  type="number"
+                  min="1"
+                  value={thresholdInput}
+                  onChange={(e) => setThresholdInput(e.target.value)}
+                  onKeyPress={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const value = parseInt(thresholdInput.trim());
+                      if (!isNaN(value) && value > 0 && !emailThresholds.includes(value)) {
+                        setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
+                        setThresholdInput('');
+                      }
+                    }
+                  }}
+                  placeholder="Days (e.g., 10)"
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const value = parseInt(thresholdInput.trim());
+                    if (!isNaN(value) && value > 0 && !emailThresholds.includes(value)) {
+                      setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
+                      setThresholdInput('');
+                    }
+                  }}
+                  disabled={!thresholdInput.trim() || isNaN(parseInt(thresholdInput.trim()))}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  Add
+                </button>
+              </div>
+              {emailThresholds.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {emailThresholds.map((threshold) => (
+                    <div
+                      key={threshold}
+                      className="flex items-center gap-2 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 rounded-lg"
+                    >
+                      <span className="text-sm font-medium">{threshold} days</span>
+                      <button
+                        type="button"
+                        onClick={() => setEmailThresholds(emailThresholds.filter(t => t !== threshold))}
+                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200"
+                        aria-label={`Remove ${threshold} days threshold`}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="md:col-span-2">
           <PhotoUpload
