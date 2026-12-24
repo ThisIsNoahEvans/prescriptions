@@ -5,9 +5,12 @@ import {
   getDaysInMonth,
   formatMonthYear,
   isSameDay,
-  normalizeDate,
 } from '../utils/calendarUtils';
-import { normalizeDate as normalizeDateUtil, storedDateToLocal } from '../utils/dateUtils';
+import {
+  formatDateYYYYMMDD,
+  normalizeDate as normalizeDateUtil,
+  storedDateToLocal,
+} from '../utils/dateUtils';
 
 interface CalendarViewProps {
   prescriptions: Prescription[];
@@ -63,7 +66,7 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
   // Group events by date
   const eventsByDate = new Map<string, CalendarEvent[]>();
   events.forEach((event) => {
-    const dateKey = normalizeDate(event.date).toISOString().split('T')[0];
+    const dateKey = formatDateYYYYMMDD(event.date);
     if (!eventsByDate.has(dateKey)) {
       eventsByDate.set(dateKey, []);
     }
@@ -93,7 +96,7 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
   };
 
   const getEventsForDate = (date: Date): CalendarEvent[] => {
-    const dateKey = normalizeDate(date).toISOString().split('T')[0];
+    const dateKey = formatDateYYYYMMDD(date);
     return eventsByDate.get(dateKey) || [];
   };
 
