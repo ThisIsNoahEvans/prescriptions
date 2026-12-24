@@ -22,6 +22,7 @@ interface Fixture {
   doseChanges?: Array<[number, number]>;
   emailThresholds?: number[];
   embeddedId?: string;
+  order?: [number, number]; // day placed, deliveries logged by then
 }
 
 function snapshot(docId: string, f: Fixture): PrescriptionSnapshot {
@@ -49,6 +50,7 @@ function snapshot(docId: string, f: Fixture): PrescriptionSnapshot {
       dailyDose,
     }));
   }
+  if (f.order) data.order = { date: ts(daysFromToday(f.order[0])), logCount: f.order[1] };
   return { id: docId, data: () => data };
 }
 
@@ -432,4 +434,26 @@ test('scheduled dose changes drive reorder reminder dates', async () => {
     { effectiveDate: ts(daysFromToday(14)), dailyDose: 2 },
   ];
   assert.deepEqual((await run(14)).subjects, ['Reorder Reminder: Tapered']);
+});
+
+test('an order on its way holds reorder reminders until it is late', async () => {
+  // Nine days of stock: inside the ten-day threshold. Ordered today, two days' lead time.
+  const { docs, run } = account({ rx: { name: 'Ordered', startSupply: 10, dailyDose: 1, order: [0, 0] } });
+  Object.assign(docs[0].data() as object, { reorderBufferDays: 2 });
+  assert.deepEqual((await run(0)).subjects, []);
+  assert.deepEqual((await run(2)).subjects, []);
+  assert.deepEqual((await run(3)).subjects, ['Reorder Reminder: Ordered']);
+});
+
+test('the run-out reminder is still sent while an order is on its way', async () => {
+  const { run } = account({ rx: { name: 'Ordered', startSupply: 1, dailyDose: 1, order: [0, 0] } });
+  assert.deepEqual((await run(0)).subjects, ['Run Out Day Reminder: Ordered']);
+});
+
+test('a delivery logged after the order ends the hold', () => {
+  const { reorder } = selectReminders(
+    [snapshot('rx', { name: 'Arrived', startSupply: 1, dailyDose: 1, deliveries: [[0, 5]], order: [0, 0] })],
+    [10], RUN
+  );
+  assert.equal(reorder.length, 1);
 });

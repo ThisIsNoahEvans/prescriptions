@@ -112,6 +112,16 @@ service cloud.firestore {
         && reminderTimeAt(reminder.times, 5);
     }
 
+    // The latest order: the day it was placed and the length of supplyLog then.
+    function isOrder(order) {
+      return order is map
+        && order.keys().hasAll(['date', 'logCount'])
+        && order.keys().hasOnly(['date', 'logCount'])
+        && order.date is timestamp
+        && order.logCount is int
+        && order.logCount >= 0;
+    }
+
     // Civil date string in YYYY-MM-DD format (month 01-12, day 01-31).
     function isCivilDateString(value) {
       return value is string
@@ -198,6 +208,7 @@ service cloud.firestore {
           || changed.hasOnly(['reorderBufferDays'])
           || changed.hasOnly(['doseChanges'])
           || changed.hasOnly(['medicationReminder'])
+          || changed.hasOnly(['order'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
@@ -215,7 +226,8 @@ service cloud.firestore {
         && (!('doseChanges' in changed) || !('doseChanges' in updated)
           || isDoseChangeList(updated.doseChanges))
         && (!('medicationReminder' in changed) || !('medicationReminder' in updated)
-          || isMedicationReminder(updated.medicationReminder));
+          || isMedicationReminder(updated.medicationReminder))
+        && (!('order' in changed) || !('order' in updated) || isOrder(updated.order));
     }
 
     function isValidCategoryUpdate() {
@@ -249,7 +261,8 @@ service cloud.firestore {
         && (!('emailThresholds' in request.resource.data) || (request.resource.data.emailThresholds is list && request.resource.data.emailThresholds.size() <= 10 && request.resource.data.emailThresholds.size() > 0))
         && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0))
         && (!('doseChanges' in request.resource.data) || isDoseChangeList(request.resource.data.doseChanges))
-        && (!('medicationReminder' in request.resource.data) || isMedicationReminder(request.resource.data.medicationReminder));
+        && (!('medicationReminder' in request.resource.data) || isMedicationReminder(request.resource.data.medicationReminder))
+        && (!('order' in request.resource.data) || isOrder(request.resource.data.order));
       
       // Allow update if user is authenticated and owns the prescription.
       // Only the documented mutable fields may change; see isValidPrescriptionUpdate.

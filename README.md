@@ -23,6 +23,14 @@ Each reorder reminder is sent once, on the day its threshold falls on. If that d
 
 A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.
 
+## Placed orders
+
+**Mark as ordered** on a prescription records the day you ordered it. Until the delivery arrives, the card shows the order in place of the reorder prompt, and reorder reminders stop. The run-out reminder is still sent. You can change the order date or cancel the order.
+
+A delivery logged after you mark the order, and dated on or after the order date, completes it. If none is logged within the prescription's delivery time, the order shows as not logged yet and reorder reminders start again.
+
+Each prescription keeps its latest order as `order`: the `date` and `logCount`, the length of `supplyLog` when it was marked. Older versions of either app ignore it. The rules are in `src/utils/purchaseOrder.ts` (copied into `functions/src/utils/`) and `ios/Core/Supply.swift`.
+
 ## Finding a prescription
 
 Both apps can search names, categories and notes, show one category or only what is due to order, and sort by order date, name or most recently added. On the web the controls sit above the list. On the iPhone, search is under the title and the rest is in the **Filter and Sort** menu.
