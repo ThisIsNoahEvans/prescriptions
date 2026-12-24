@@ -35,6 +35,11 @@ const day = (iso) => Timestamp.fromDate(new Date(`${iso}T00:00:00Z`));
 const CREATED = Timestamp.fromDate(new Date('2026-01-01T09:30:00Z'));
 const WEB_DELIVERY = { date: day('2026-02-01'), quantity: 28 };
 const IOS_DELIVERY = { eventId: 'evt-ios-1', date: day('2026-03-01'), quantity: 56 };
+const CORRECTION = {
+  correctionId: 'fix-1', deliveryId: 'legacy-0', date: day('2026-02-02'), quantity: 14,
+  correctedAt: Timestamp.fromDate(new Date('2026-02-03T10:15:00Z')),
+};
+const REMOVAL = { ...CORRECTION, correctionId: 'fix-2', quantity: 0 };
 const photo = (n) =>
   `https://firebasestorage.googleapis.com/v0/b/demo-prescriptions.appspot.com/o/prescriptions%2Falice%2Frx-1%2Fphoto-${n}.jpg?alt=media`;
 
@@ -176,6 +181,17 @@ describe('prescriptions: supported owner updates succeed', () => {
     );
   });
 
+  test('a delivery can be corrected, then removed, without touching the log', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { supplyCorrections: arrayUnion(CORRECTION) }));
+    await assertSucceeds(updateDoc(rxRef(store), { supplyCorrections: arrayUnion(CORRECTION) }));
+    await assertSucceeds(updateDoc(rxRef(store), { supplyCorrections: arrayUnion(REMOVAL) }));
+    const data = await readAsAdmin((s) => rxRef(s));
+    if (data.supplyCorrections.length !== 2 || data.supplyLog.length !== 1) {
+      throw new Error('expected two corrections and an unchanged log');
+    }
+  });
+
   test('categoryId can be changed, added and cleared', async () => {
     const store = db(ALICE);
     await assertSucceeds(updateDoc(rxRef(store), { categoryId: 'cat-2' }));
@@ -263,6 +279,20 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
     });
   }
 
+  for (const [field, value] of Object.entries({
+    name: 'Renamed',
+    startSupply: 9999,
+    notes: 'changed',
+    photoUrls: [photo(1)],
+    supplyLog: [WEB_DELIVERY, IOS_DELIVERY],
+  })) {
+    test(`supplyCorrections plus ${field} fails`, async () => {
+      await assertFails(
+        updateDoc(rxRef(db(ALICE)), { supplyCorrections: arrayUnion(CORRECTION), [field]: value }),
+      );
+    });
+  }
+
   test('two single-field edits bundled together fail (categoryId + notes)', async () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), { categoryId: 'cat-2', notes: 'changed' }));
   });
@@ -343,6 +373,37 @@ describe('prescriptions: changed fields must have valid types', () => {
 
   test('deleting supplyLog fails', async () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), { supplyLog: deleteField() }));
+  });
+
+  const { correctedAt: _unused, ...undated } = CORRECTION;
+  const badCorrections = {
+    'a negative quantity': { ...CORRECTION, quantity: -1 },
+    'a fractional quantity': { ...CORRECTION, quantity: 1.5 },
+    'a quantity over the limit': { ...CORRECTION, quantity: 1000001 },
+    'quantity as a string': { ...CORRECTION, quantity: '14' },
+    'date as a string': { ...CORRECTION, date: '2026-02-02' },
+    'an empty deliveryId': { ...CORRECTION, deliveryId: '' },
+    'a numeric deliveryId': { ...CORRECTION, deliveryId: 0 },
+    'an empty correctionId': { ...CORRECTION, correctionId: '' },
+    'no correctedAt': undated,
+    'an extra key': { ...CORRECTION, note: 'x' },
+    'a non-map entry': 'correction',
+  };
+  for (const [label, entry] of Object.entries(badCorrections)) {
+    test(`supplyCorrections with ${label} fails`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { supplyCorrections: [entry] }));
+    });
+  }
+
+  test('supplyCorrections cannot be rewritten, dropped, bulk-added or deleted', async () => {
+    const ref = rxRef(db(ALICE));
+    await assertFails(updateDoc(ref, { supplyCorrections: [CORRECTION, REMOVAL] }));
+    await assertFails(updateDoc(ref, { supplyCorrections: { 0: CORRECTION } }));
+    await assertSucceeds(updateDoc(ref, { supplyCorrections: [CORRECTION] }));
+    await assertFails(updateDoc(ref, { supplyCorrections: [{ ...CORRECTION, quantity: 1 }] }));
+    await assertFails(updateDoc(ref, { supplyCorrections: [{ ...CORRECTION, quantity: 1 }, REMOVAL] }));
+    await assertFails(updateDoc(ref, { supplyCorrections: [] }));
+    await assertFails(updateDoc(ref, { supplyCorrections: deleteField() }));
   });
 
   test('photoUrls with six entries fails', async () => {
@@ -468,6 +529,7 @@ describe('other users are denied', () => {
     const store = db(BOB);
     await assertFails(getDoc(rxRef(store)));
     await assertFails(updateDoc(rxRef(store), { supplyLog: arrayUnion(IOS_DELIVERY) }));
+    await assertFails(updateDoc(rxRef(store), { supplyCorrections: arrayUnion(CORRECTION) }));
     await assertFails(updateDoc(rxRef(store), { notes: 'hijacked' }));
     await assertFails(setDoc(rxRef(store), prescription()));
     await assertFails(setDoc(rxRef(store, 'rx-bob'), { ...prescription(), supplyLog: [] }));

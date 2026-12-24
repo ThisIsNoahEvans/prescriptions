@@ -67,16 +67,44 @@ service cloud.firestore {
           || (entry.eventId is string && entry.eventId.size() > 0 && entry.eventId.size() <= 1500));
     }
 
-    // Rules cannot loop over a list, so supplyLog only grows by one valid
-    // entry per write and earlier entries must be unchanged. This is the only
-    // delivery change the web and iOS clients make. An empty log is compared by
-    // size alone because the slice [0:0] is an evaluation error in rules.
-    function appendsOneDelivery(oldLog, newLog) {
+    // A supplyCorrections entry: the new date and quantity of one logged
+    // delivery, or quantity 0 if it was removed. deliveryId is the delivery's
+    // eventId, or legacy-<index> for entries without one.
+    function isCorrection(entry) {
+      return entry is map
+        && entry.keys().hasAll(['correctionId', 'deliveryId', 'date', 'quantity', 'correctedAt'])
+        && entry.keys().hasOnly(['correctionId', 'deliveryId', 'date', 'quantity', 'correctedAt'])
+        && entry.correctionId is string
+        && entry.correctionId.size() > 0
+        && entry.correctionId.size() <= 1500
+        && entry.deliveryId is string
+        && entry.deliveryId.size() > 0
+        && entry.deliveryId.size() <= 1500
+        && entry.date is timestamp
+        && entry.quantity is int
+        && entry.quantity >= 0
+        && entry.quantity <= 1000000
+        && entry.correctedAt is timestamp;
+    }
+
+    // Rules cannot loop over a list, so supplyLog and supplyCorrections only
+    // grow by one valid entry per write and earlier entries must be unchanged.
+    // A wrong delivery is fixed by appending a correction, never by rewriting
+    // the log. An empty log is compared by size alone because the slice [0:0]
+    // is an evaluation error in rules.
+    function appendsOne(oldLog, newLog) {
       return newLog is list
         && oldLog is list
         && newLog.size() == oldLog.size() + 1
-        && (oldLog.size() == 0 || newLog[0:oldLog.size()] == oldLog)
-        && isDelivery(newLog[oldLog.size()]);
+        && (oldLog.size() == 0 || newLog[0:oldLog.size()] == oldLog);
+    }
+
+    function appendsOneDelivery(oldLog, newLog) {
+      return appendsOne(oldLog, newLog) && isDelivery(newLog[oldLog.size()]);
+    }
+
+    function appendsOneCorrection(oldLog, newLog) {
+      return appendsOne(oldLog, newLog) && isCorrection(newLog[oldLog.size()]);
     }
 
     function isValidPrescriptionUpdate() {
@@ -86,6 +114,7 @@ service cloud.firestore {
       // together. Name, dose, pack size, start values and createdAt are fixed.
       return (
           changed.hasOnly(['supplyLog', 'photoUrls'])
+          || changed.hasOnly(['supplyCorrections'])
           || changed.hasOnly(['categoryId'])
           || changed.hasOnly(['notes'])
           || changed.hasOnly(['emailThresholds'])
@@ -94,6 +123,8 @@ service cloud.firestore {
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
           || appendsOneDelivery(resource.data.get('supplyLog', []), updated.get('supplyLog', null)))
+        && (!('supplyCorrections' in changed)
+          || appendsOneCorrection(resource.data.get('supplyCorrections', []), updated.get('supplyCorrections', null)))
         && (!('photoUrls' in changed) || isPhotoList(updated.get('photoUrls', null)))
         && (!('categoryId' in changed) || !('categoryId' in updated)
           || (updated.categoryId is string && updated.categoryId.size() > 0))
