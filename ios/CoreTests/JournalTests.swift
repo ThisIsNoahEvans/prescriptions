@@ -227,3 +227,15 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     try Data(older.utf8).write(to: file)
     #expect(try vault.read() == journal)
 }
+
+@Test func webDeliveryLimitAndRepairOfOversizedHistory() throws {
+    var record = example()
+    let original = Delivery(date: record.startDate, quantity: 1_000_001)
+    record.deliveries = [original]
+    #expect(throws: TrackerError.invalidData) { try record.validate() }
+
+    record.corrections = [DeliveryCorrection(deliveryID: original.id, date: original.date, quantity: 1_000_000)]
+    try record.validate()
+    #expect(record.received.first?.quantity == 1_000_000)
+    #expect(record.deliveries == [original])
+}

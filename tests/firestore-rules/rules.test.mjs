@@ -129,6 +129,26 @@ describe('prescriptions: supported owner updates succeed', () => {
     await assertSucceeds(updateDoc(rxRef(db(ALICE)), { supplyLog: [WEB_DELIVERY, entry] }));
   });
 
+  test('new deliveries respect the iPhone quantity limit', async () => {
+    const ref = rxRef(db(ALICE));
+    await assertSucceeds(updateDoc(ref, { supplyLog: arrayUnion({ ...WEB_DELIVERY, quantity: 1000000 }) }));
+    await assertFails(updateDoc(ref, { supplyLog: arrayUnion({ ...IOS_DELIVERY, quantity: 1000001 }) }));
+  });
+
+  test('oversized history stays readable, editable and correctable', async () => {
+    const oversized = { ...WEB_DELIVERY, quantity: 1000001 };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(rxRef(ctx.firestore()), { supplyLog: [oversized] });
+    });
+    const ref = rxRef(db(ALICE));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(updateDoc(ref, { notes: 'Check pack size' }));
+    await assertSucceeds(updateDoc(ref, { supplyCorrections: arrayUnion(CORRECTION) }));
+    await assertSucceeds(updateDoc(ref, { supplyLog: arrayUnion(IOS_DELIVERY) }));
+    const saved = (await getDoc(ref)).data();
+    if (saved.supplyLog[0].quantity !== oversized.quantity) throw new Error('original delivery changed');
+  });
+
   test('iOS delivery appends an entry with an eventId via arrayUnion', async () => {
     await assertSucceeds(updateDoc(rxRef(db(ALICE)), { supplyLog: arrayUnion(IOS_DELIVERY) }));
     const data = await readAsAdmin((s) => rxRef(s));

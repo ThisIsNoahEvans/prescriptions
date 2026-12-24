@@ -139,6 +139,7 @@ service cloud.firestore {
         && entry.date is timestamp
         && entry.quantity is int
         && entry.quantity > 0
+        && entry.quantity <= 1000000
         && (!('eventId' in entry)
           || (entry.eventId is string && entry.eventId.size() > 0 && entry.eventId.size() <= 1500));
     }
