@@ -20,6 +20,10 @@ for (const c of loadSupplyCases()) {
         startDate: ts(c.record.start),
         startSupply: c.record.startSupply,
         supplyLog: c.record.deliveries.map(([iso, quantity]) => ({ date: ts(iso), quantity })),
+        supplyCorrections: c.record.corrections?.map(([index, iso, quantity], n) => ({
+          correctionId: `correction-${n}`, deliveryId: `legacy-${index}`,
+          date: ts(iso), quantity, correctedAt: ts(iso),
+        })),
         createdAt: ts(c.record.start),
         ...(c.record.reorderBufferDays !== undefined && { reorderBufferDays: c.record.reorderBufferDays }),
       } as Prescription;

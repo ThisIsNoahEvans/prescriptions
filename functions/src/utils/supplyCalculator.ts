@@ -2,6 +2,8 @@ import { logSafeError } from './safeLog';
 import { civilDayToUtcDate } from './civilDay';
 import type { CivilDay } from './civilDay';
 import { accountDay, storedDay } from './dateUtils';
+import { currentDeliveries } from './deliveryCorrections';
+import type { DeliveryCorrection, LoggedDelivery } from './deliveryCorrections';
 import { estimateSupply } from './supplyMath';
 
 export interface PrescriptionData {
@@ -11,10 +13,8 @@ export interface PrescriptionData {
   dailyDose: number;
   startDate: FirebaseFirestore.Timestamp;
   startSupply: number;
-  supplyLog: Array<{
-    date: FirebaseFirestore.Timestamp;
-    quantity: number;
-  }>;
+  supplyLog: Array<LoggedDelivery<FirebaseFirestore.Timestamp>>; // As first logged; read with currentDeliveries()
+  supplyCorrections?: Array<DeliveryCorrection<FirebaseFirestore.Timestamp>>; // Later fixes to supplyLog entries
   emailThresholds?: number[]; // Array of days before run out date
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time)
   reorderReminder?: unknown; // Last reorder reminder sent; written only by the job (see SentReorderReminder)
@@ -49,9 +49,9 @@ export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = 
         startDay: storedDay(prescription.startDate),
         startSupply: prescription.startSupply,
         dailyDose: prescription.dailyDose,
-        deliveries: (prescription.supplyLog ?? []).map((log) => ({
-          day: storedDay(log.date),
-          quantity: log.quantity,
+        deliveries: currentDeliveries(prescription.supplyLog, prescription.supplyCorrections).map((delivery) => ({
+          day: storedDay(delivery.date),
+          quantity: delivery.quantity,
         })),
         reorderBufferDays: prescription.reorderBufferDays,
       },

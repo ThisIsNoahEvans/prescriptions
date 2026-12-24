@@ -12,6 +12,7 @@ export interface SupplyCase {
     startSupply: number;
     dailyDose: number;
     deliveries: Array<[string, number]>;
+    corrections?: Array<[number, string, number]>;
     reorderBufferDays?: number;
   };
   expect: {

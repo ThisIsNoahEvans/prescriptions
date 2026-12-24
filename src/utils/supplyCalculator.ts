@@ -1,6 +1,7 @@
 import { logSafeError } from './safeLog';
 import type { Prescription, SupplyInfo } from '../types';
 import { civilDayFromLocalDate, civilDayFromStoredDate, civilDayToLocalDate } from './civilDay';
+import { currentDeliveries } from './deliveryCorrections';
 import { estimateSupply } from './supplyMath';
 
 /**
@@ -22,9 +23,9 @@ export function calculateSupplyInfo(prescription: Prescription, now: Date = new 
         startDay: civilDayFromStoredDate(prescription.startDate.toDate()),
         startSupply: prescription.startSupply,
         dailyDose: prescription.dailyDose,
-        deliveries: (prescription.supplyLog ?? []).map((log) => ({
-          day: civilDayFromStoredDate(log.date.toDate()),
-          quantity: log.quantity,
+        deliveries: currentDeliveries(prescription.supplyLog, prescription.supplyCorrections).map((delivery) => ({
+          day: civilDayFromStoredDate(delivery.date.toDate()),
+          quantity: delivery.quantity,
         })),
         reorderBufferDays: prescription.reorderBufferDays,
       },

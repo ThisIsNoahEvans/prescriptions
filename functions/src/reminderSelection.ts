@@ -3,6 +3,7 @@ import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
 import { accountDay, storedDay } from './utils/dateUtils';
 import type { CivilDay } from './utils/civilDay';
+import { currentDeliveries } from './utils/deliveryCorrections';
 import {
   generateReorderEmailHTML,
   generateCombinedReorderEmailHTML,
@@ -139,10 +140,11 @@ export function selectReminders(
     const { lastDay } = supplyInfo;
     if (lastDay <= today) {
       const daysAgo = today - lastDay;
-      const deliveredSince = (prescription.supplyLog ?? []).some((log) => {
-        const day = storedDay(log.date);
-        return day >= lastDay && day <= today;
-      });
+      const deliveredSince = currentDeliveries(prescription.supplyLog, prescription.supplyCorrections)
+        .some((delivery) => {
+          const day = storedDay(delivery.date);
+          return day >= lastDay && day <= today;
+        });
       if (
         daysAgo <= RUN_OUT_CATCH_UP_DAYS
         && !deliveredSince
