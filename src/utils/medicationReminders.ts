@@ -1,4 +1,5 @@
-import type { DoseLog, MedicationReminder, Prescription } from '../types';
+import { Timestamp } from 'firebase/firestore';
+import type { DoseLog, DoseStatus, MedicationReminder, Prescription } from '../types';
 import {
   civilDayFromLocalDate,
   civilDayFromStoredDate,
@@ -9,8 +10,29 @@ import {
 export const MAX_REMINDER_TIMES = 6;
 export const DEFAULT_REMINDER_TIME = '19:00';
 export const BROWSER_NOTIFICATION_WINDOW_MINUTES = 60;
+const MAX_PRESCRIPTION_NAME_LENGTH = 200;
 
 const REMINDER_TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+export interface RecordDoseInput {
+  prescriptionId: string;
+  prescriptionName: string;
+  /** Local calendar date in YYYY-MM-DD format. */
+  date: string;
+  /** Scheduled daily time in 24-hour HH:MM format. */
+  scheduledTime: string;
+  status: DoseStatus;
+  loggedAt?: Timestamp;
+}
+
+export interface DoseLogDocument {
+  prescriptionId: string;
+  prescriptionName: string;
+  date: string;
+  scheduledTime: string;
+  status: DoseStatus;
+  loggedAt: Timestamp;
+}
 
 export type ScheduledDoseState = 'taken' | 'skipped' | 'due' | 'upcoming';
 
@@ -235,4 +257,36 @@ export function pruneNotifiedKeys(
     }
   }
   return kept;
+}
+
+/** Builds and validates the Firestore document payload for a dose log entry. */
+export function buildDoseLogDocument(input: RecordDoseInput): { id: string; data: DoseLogDocument } {
+  const prescriptionId = input.prescriptionId.trim();
+  if (!prescriptionId || prescriptionId.length > 128) {
+    throw new Error('Invalid prescription ID');
+  }
+  if (parseCivilDay(input.date) === null) {
+    throw new Error('Invalid dose date');
+  }
+  if (!isValidReminderTime(input.scheduledTime)) {
+    throw new Error('Invalid scheduled reminder time');
+  }
+  if (input.status !== 'taken' && input.status !== 'skipped') {
+    throw new Error('Invalid dose status');
+  }
+
+  const trimmedName = input.prescriptionName.trim().slice(0, MAX_PRESCRIPTION_NAME_LENGTH);
+  const prescriptionName = trimmedName || 'Medication';
+
+  return {
+    id: doseLogId(prescriptionId, input.date, input.scheduledTime),
+    data: {
+      prescriptionId,
+      prescriptionName,
+      date: input.date,
+      scheduledTime: input.scheduledTime,
+      status: input.status,
+      loggedAt: input.loggedAt ?? Timestamp.now(),
+    },
+  };
 }

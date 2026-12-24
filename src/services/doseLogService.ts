@@ -7,72 +7,20 @@ import {
   query,
   type QuerySnapshot,
   setDoc,
-  Timestamp,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
-import type { DoseLog, DoseStatus } from '../types';
-import { parseCivilDay } from '../utils/civilDay';
+import type { DoseLog } from '../types';
 import {
-  doseLogId,
-  isValidReminderTime,
+  buildDoseLogDocument,
   sortDoseLogsDesc,
+  type DoseLogDocument,
+  type RecordDoseInput,
 } from '../utils/medicationReminders';
 import { logSafeError } from '../utils/safeLog';
 
+export { buildDoseLogDocument, type DoseLogDocument, type RecordDoseInput };
+
 const COLLECTION_NAME = 'doseLogs';
-const MAX_PRESCRIPTION_NAME_LENGTH = 200;
-
-export interface RecordDoseInput {
-  prescriptionId: string;
-  prescriptionName: string;
-  /** Local calendar date in YYYY-MM-DD format. */
-  date: string;
-  /** Scheduled daily time in 24-hour HH:MM format. */
-  scheduledTime: string;
-  status: DoseStatus;
-  loggedAt?: Timestamp;
-}
-
-export interface DoseLogDocument {
-  prescriptionId: string;
-  prescriptionName: string;
-  date: string;
-  scheduledTime: string;
-  status: DoseStatus;
-  loggedAt: Timestamp;
-}
-
-/** Builds and validates the Firestore document payload for a dose log entry. */
-export function buildDoseLogDocument(input: RecordDoseInput): { id: string; data: DoseLogDocument } {
-  const prescriptionId = input.prescriptionId.trim();
-  if (!prescriptionId || prescriptionId.length > 128) {
-    throw new Error('Invalid prescription ID');
-  }
-  if (parseCivilDay(input.date) === null) {
-    throw new Error('Invalid dose date');
-  }
-  if (!isValidReminderTime(input.scheduledTime)) {
-    throw new Error('Invalid scheduled reminder time');
-  }
-  if (input.status !== 'taken' && input.status !== 'skipped') {
-    throw new Error('Invalid dose status');
-  }
-
-  const trimmedName = input.prescriptionName.trim().slice(0, MAX_PRESCRIPTION_NAME_LENGTH);
-  const prescriptionName = trimmedName || 'Medication';
-
-  return {
-    id: doseLogId(prescriptionId, input.date, input.scheduledTime),
-    data: {
-      prescriptionId,
-      prescriptionName,
-      date: input.date,
-      scheduledTime: input.scheduledTime,
-      status: input.status,
-      loggedAt: input.loggedAt ?? Timestamp.now(),
-    },
-  };
-}
 
 function getDoseLogsCollection(userId: string) {
   return collection(getFirebaseDb(), 'users', userId, COLLECTION_NAME);
