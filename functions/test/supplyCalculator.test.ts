@@ -20,6 +20,7 @@ interface SupplyCase {
     dailyDose: number;
     deliveries: Array<[string, number]>;
     corrections?: Array<[number, string, number]>;
+    doseChanges?: Array<[string, number]>;
     reorderBufferDays?: number;
   };
   expect: Record<string, unknown>;
@@ -59,6 +60,12 @@ for (const c of cases) {
           correctionId: `correction-${n}`, deliveryId: `legacy-${index}`,
           date: ts(iso), quantity, correctedAt: ts(iso),
         })),
+        ...(c.record.doseChanges !== undefined && {
+          doseChanges: c.record.doseChanges.map(([iso, dailyDose]) => ({
+            effectiveDate: ts(iso),
+            dailyDose,
+          })),
+        }),
         ...(c.record.reorderBufferDays !== undefined && { reorderBufferDays: c.record.reorderBufferDays }),
       };
       // The scheduled run time: 09:00 UTC on the account day.
@@ -72,6 +79,7 @@ for (const c of cases) {
           daysLeft: info.daysRemaining,
           lastDay: formatCivilDay(info.lastDay),
           reorderDay: formatCivilDay(info.reorderDay),
+          ...(c.expect.currentDailyDose !== undefined && { currentDailyDose: info.currentDailyDose }),
           hasCoverage: info.hasCoverage,
           startsLater: info.startsLater,
           gap: info.gap,

@@ -13,6 +13,7 @@ export interface SupplyCase {
     dailyDose: number;
     deliveries: Array<[string, number]>;
     corrections?: Array<[number, string, number]>;
+    doseChanges?: Array<[string, number]>;
     reorderBufferDays?: number;
   };
   expect: {
@@ -20,6 +21,7 @@ export interface SupplyCase {
     daysLeft: number;
     lastDay: string;
     reorderDay: string;
+    currentDailyDose?: number;
     hasCoverage: boolean;
     startsLater: boolean;
     gap: boolean;

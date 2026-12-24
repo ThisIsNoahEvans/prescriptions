@@ -17,11 +17,39 @@ export type SupplyCorrection = DeliveryCorrection<Timestamp>;
 /** A delivery with its latest correction applied. */
 export type Delivery = ResolvedDelivery<Timestamp>;
 
+export interface DoseChange {
+  /** Calendar date (00:00 UTC) from which this daily dose applies. */
+  effectiveDate: Timestamp;
+  /** Daily dose in tablets from `effectiveDate` onward. */
+  dailyDose: number;
+}
+
+export interface MedicationReminder {
+  enabled: boolean;
+  /** Daily local reminder times in 24-hour "HH:MM" format (1–6 entries, sorted ascending). */
+  times: string[];
+}
+
+export type DoseStatus = 'taken' | 'skipped';
+
+export interface DoseLog {
+  id: string;
+  prescriptionId: string;
+  prescriptionName: string;
+  /** Local calendar date in "YYYY-MM-DD" format. */
+  date: string;
+  /** Scheduled daily local time in 24-hour "HH:MM" format. */
+  scheduledTime: string;
+  status: DoseStatus;
+  loggedAt: Timestamp;
+}
+
 export interface Prescription {
   id: string;
   name: string;
   packSize: number;
   dailyDose: number;
+  doseChanges?: DoseChange[]; // Optional dated changes to dailyDose (e.g., 2/day for a week, then 1/day)
   startDate: Timestamp;
   startSupply: number;
   supplyLog: SupplyLogEntry[]; // Deliveries as first logged; read them with currentDeliveries()
@@ -31,6 +59,7 @@ export interface Prescription {
   notes?: string; // Optional notes
   emailThresholds?: number[]; // Array of days before run out date to send email reminders (e.g., [10, 5])
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time, e.g., 10 for 10-day delivery, 1 for next-day)
+  medicationReminder?: MedicationReminder; // Optional daily dose reminder times (#11)
   createdAt: Timestamp;
 }
 
@@ -46,6 +75,7 @@ export interface SupplyInfo {
   runOutDate: Date; // Last day with a full dose in stock
   reorderDate: Date; // runOutDate minus the record's lead time
   daysRemaining: number; // Whole days of doses left after today
+  currentDailyDose: number; // Daily dose active today (or initial dose before startDate)
   hasCoverage: boolean; // False when stock does not cover one full dose
   startsLater: boolean; // Start date is after today
   gap: boolean; // Stock ran out before a later delivery arrived

@@ -11,6 +11,10 @@ export interface PrescriptionData {
   name: string;
   packSize: number;
   dailyDose: number;
+  doseChanges?: Array<{
+    effectiveDate: FirebaseFirestore.Timestamp;
+    dailyDose: number;
+  }>;
   startDate: FirebaseFirestore.Timestamp;
   startSupply: number;
   supplyLog: Array<LoggedDelivery<FirebaseFirestore.Timestamp>>; // As first logged; read with currentDeliveries()
@@ -26,6 +30,7 @@ export interface SupplyInfo {
   runOutDate: Date; // Last day with a full dose in stock (00:00 UTC on that date)
   reorderDate: Date; // runOutDate minus the record's lead time (00:00 UTC)
   daysRemaining: number; // Whole days of doses left after the account day
+  currentDailyDose: number; // Daily dose active on the account day (or initial dose before startDate)
   today: CivilDay; // The account day the estimate is for
   lastDay: CivilDay; // runOutDate as a calendar date
   reorderDay: CivilDay; // reorderDate as a calendar date
@@ -44,6 +49,15 @@ export interface SupplyInfo {
 export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = new Date()): SupplyInfo {
   const today = accountDay(now);
   try {
+    const doseChanges = Array.isArray(prescription.doseChanges)
+      ? prescription.doseChanges
+          .filter((entry) => entry && typeof entry.effectiveDate?.toDate === 'function')
+          .map((entry) => ({
+            day: storedDay(entry.effectiveDate),
+            dailyDose: entry.dailyDose,
+          }))
+      : undefined;
+
     const estimate = estimateSupply(
       {
         startDay: storedDay(prescription.startDate),
@@ -53,6 +67,7 @@ export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = 
           day: storedDay(delivery.date),
           quantity: delivery.quantity,
         })),
+        doseChanges,
         reorderBufferDays: prescription.reorderBufferDays,
       },
       today
@@ -63,6 +78,7 @@ export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = 
       runOutDate: civilDayToUtcDate(estimate.lastDay),
       reorderDate: civilDayToUtcDate(estimate.reorderDay),
       daysRemaining: estimate.daysLeft,
+      currentDailyDose: estimate.currentDailyDose,
       today,
       lastDay: estimate.lastDay,
       reorderDay: estimate.reorderDay,
@@ -77,6 +93,7 @@ export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = 
       runOutDate: civilDayToUtcDate(today),
       reorderDate: civilDayToUtcDate(today),
       daysRemaining: 0,
+      currentDailyDose: 0,
       today,
       lastDay: today,
       reorderDay: today,

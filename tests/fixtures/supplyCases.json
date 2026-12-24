@@ -148,6 +148,66 @@
       "today": "2025-03-10",
       "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-05", 28]], "corrections": [[0, "2025-03-11", 28]] },
       "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-20", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "dose taper: 2 a day for a week, then 1 a day (during first week)",
+      "today": "2025-03-03",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 2, "deliveries": [], "doseChanges": [["2025-03-08", 1]] },
+      "expect": { "remaining": 24, "daysLeft": 20, "lastDay": "2025-03-23", "reorderDay": "2025-03-13", "currentDailyDose": 2, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "dose taper: 2 a day for a week, then 1 a day (on transition day)",
+      "today": "2025-03-08",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 2, "deliveries": [], "doseChanges": [["2025-03-08", 1]] },
+      "expect": { "remaining": 15, "daysLeft": 15, "lastDay": "2025-03-23", "reorderDay": "2025-03-13", "currentDailyDose": 1, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "dose increase brings run-out and reorder dates forward",
+      "today": "2025-03-05",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [], "doseChanges": [["2025-03-11", 2]] },
+      "expect": { "remaining": 25, "daysLeft": 15, "lastDay": "2025-03-20", "reorderDay": "2025-03-10", "currentDailyDose": 1, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "multiple dose changes spanning a delivery",
+      "today": "2025-03-12",
+      "record": {
+        "start": "2025-03-01",
+        "startSupply": 20,
+        "dailyDose": 3,
+        "deliveries": [["2025-03-10", 10]],
+        "doseChanges": [["2025-03-04", 2], ["2025-03-07", 1], ["2025-03-15", 2], ["2025-03-18", 0.5]]
+      },
+      "expect": { "remaining": 9, "daysLeft": 7, "lastDay": "2025-03-19", "reorderDay": "2025-03-09", "currentDailyDose": 1, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "stock runs out in first phase before a later dose reduction",
+      "today": "2025-03-01",
+      "record": { "start": "2025-03-01", "startSupply": 3, "dailyDose": 2, "deliveries": [], "doseChanges": [["2025-03-03", 1]] },
+      "expect": { "remaining": 1, "daysLeft": 0, "lastDay": "2025-03-01", "reorderDay": "2025-02-19", "currentDailyDose": 2, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "delivery arrives on the same day as a dose change",
+      "today": "2025-03-08",
+      "record": { "start": "2025-03-01", "startSupply": 14, "dailyDose": 2, "deliveries": [["2025-03-08", 28]], "doseChanges": [["2025-03-08", 1]] },
+      "expect": { "remaining": 27, "daysLeft": 27, "lastDay": "2025-04-04", "reorderDay": "2025-03-25", "currentDailyDose": 1, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "empty gap across a dose change is not owed by the next delivery",
+      "today": "2025-03-12",
+      "record": { "start": "2025-03-01", "startSupply": 5, "dailyDose": 2, "deliveries": [["2025-03-10", 14]], "doseChanges": [["2025-03-06", 1]] },
+      "expect": { "remaining": 11, "daysLeft": 11, "lastDay": "2025-03-23", "reorderDay": "2025-03-13", "currentDailyDose": 1, "hasCoverage": true, "startsLater": false, "gap": true }
+    },
+    {
+      "name": "future start with scheduled dose taper",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-15", "startSupply": 15, "dailyDose": 2, "deliveries": [], "doseChanges": [["2025-03-20", 1]] },
+      "expect": { "remaining": 15, "daysLeft": 10, "lastDay": "2025-03-24", "reorderDay": "2025-03-14", "currentDailyDose": 2, "hasCoverage": true, "startsLater": true, "gap": false }
+    },
+    {
+      "name": "decimal dose taper without floating-point drift",
+      "today": "2025-03-05",
+      "record": { "start": "2025-03-01", "startSupply": 3, "dailyDose": 0.5, "deliveries": [], "doseChanges": [["2025-03-05", 0.25]] },
+      "expect": { "remaining": 0.75, "daysLeft": 3, "lastDay": "2025-03-08", "reorderDay": "2025-02-26", "currentDailyDose": 0.25, "hasCoverage": true, "startsLater": false, "gap": false }
     }
   ]
 }
