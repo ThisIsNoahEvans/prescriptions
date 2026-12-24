@@ -43,7 +43,8 @@ struct CloudCodec: Sendable {
         }
         let buffer = integer(data["reorderBufferDays"]).flatMap { Thresholds.range.contains($0) ? $0 : nil }
         let record = Prescription(
-            id: id, name: name, packSize: packSize, dailyDose: dose, startDate: Day(webDate: start.dateValue()),
+            id: id, name: name, packSize: packSize, dailyDose: dose,
+            asNeeded: data["asNeeded"] as? Bool, startDate: Day(webDate: start.dateValue()),
             startSupply: amount, deliveries: entries, corrections: corrections,
             photos: try photos(data, id: id),
             categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
@@ -83,11 +84,16 @@ struct CloudCodec: Sendable {
             "dailyDose": NSDecimalNumber(decimal: record.dailyDose).doubleValue,
             "startDate": Timestamp(date: record.startDate.webDate), "startSupply": record.startSupply,
             "supplyLog": [[String: Any]](), "photoUrls": [String](),
-            "createdAt": Timestamp(date: record.createdAt), "reorderBufferDays": record.bufferDays
+            "createdAt": Timestamp(date: record.createdAt)
         ]
+        if record.isAsNeeded {
+            data["asNeeded"] = true
+        } else {
+            data["reorderBufferDays"] = record.bufferDays
+            if let thresholds = record.thresholds { data["emailThresholds"] = thresholds }
+        }
         if let id = record.categoryID { data["categoryId"] = id }
         if !record.notes.isEmpty { data["notes"] = record.notes }
-        if let thresholds = record.thresholds { data["emailThresholds"] = thresholds }
         return data
     }
 

@@ -10,7 +10,7 @@ import { NotesModal } from './NotesModal';
 
 interface PrescriptionCardProps {
   prescription: Prescription;
-  supplyInfo: SupplyInfo;
+  supplyInfo: SupplyInfo | null;
   categories: Category[];
   todayDoses?: ScheduledDose[];
   doseLogCount?: number;
@@ -43,7 +43,7 @@ export function PrescriptionCard({
   // Calculate signed difference (negative if reorder date is in the past)
   // Ensure reorderDate exists and is valid before normalizing
   let reorderDate: Date | null = null;
-  if (supplyInfo.reorderDate) {
+  if (supplyInfo?.reorderDate) {
     try {
       const date = supplyInfo.reorderDate instanceof Date 
         ? supplyInfo.reorderDate 
@@ -159,7 +159,7 @@ export function PrescriptionCard({
             )}
           </div>
           <span className="text-lg font-semibold text-blue-700 dark:text-blue-400 max-w-full break-words">
-            ~{Math.round(supplyInfo.currentSupply)} tablets left after today
+            {supplyInfo ? `~${Math.round(supplyInfo.currentSupply)} tablets left after today` : 'As needed'}
           </span>
         </div>
 
@@ -197,54 +197,62 @@ export function PrescriptionCard({
           </div>
         )}
 
-        <div className="mb-4 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 flex items-center justify-between gap-3 flex-shrink-0">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
-              {supplyInfo.startsLater
-                ? `Starts at ${formatDoseLabel(supplyInfo.currentDailyDose)} on ${startDisplayDate}`
-                : `Dose: ${formatDoseLabel(supplyInfo.currentDailyDose)}`}
-            </p>
-            {nextDoseChange ? (
-              <p className="text-xs text-blue-700 dark:text-blue-300 mt-0.5">
-                Next: {formatDoseLabel(nextDoseChange.dailyDose)} from{' '}
-                {formatDisplayDate(civilDayToLocalDate(nextDoseChange.effectiveDay))}
+        {supplyInfo && (
+          <div className="mb-4 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 flex items-center justify-between gap-3 flex-shrink-0">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                {supplyInfo.startsLater
+                  ? `Starts at ${formatDoseLabel(supplyInfo.currentDailyDose)} on ${startDisplayDate}`
+                  : `Dose: ${formatDoseLabel(supplyInfo.currentDailyDose)}`}
               </p>
-            ) : doseChangeCount > 0 ? (
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                {doseChangeCount} scheduled {doseChangeCount === 1 ? 'change' : 'changes'}
-              </p>
-            ) : null}
+              {nextDoseChange ? (
+                <p className="text-xs text-blue-700 dark:text-blue-300 mt-0.5">
+                  Next: {formatDoseLabel(nextDoseChange.dailyDose)} from{' '}
+                  {formatDisplayDate(civilDayToLocalDate(nextDoseChange.effectiveDay))}
+                </p>
+              ) : doseChangeCount > 0 ? (
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                  {doseChangeCount} scheduled {doseChangeCount === 1 ? 'change' : 'changes'}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => onManageDosage(prescription)}
+              aria-label={`Edit dosage for ${prescription.name}`}
+              className="text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap flex-shrink-0 transition-colors"
+            >
+              {doseChangeCount > 0 ? 'Edit Schedule' : 'Change Dose'}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onManageDosage(prescription)}
-            aria-label={`Edit dosage for ${prescription.name}`}
-            className="text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap flex-shrink-0 transition-colors"
-          >
-            {doseChangeCount > 0 ? 'Edit Schedule' : 'Change Dose'}
-          </button>
-        </div>
+        )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 flex-shrink-0">
-          <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Re-order Date</p>
-            <p className={`text-xl ${reorderColor} break-words`}>
-              {reorderDate 
-                ? formatDisplayDate(reorderDate) 
-                : 'Calculating...'}{' '}
-              <span className={`text-sm ${reorderColor}`}>{reorderLabel}</span>
-            </p>
+        {supplyInfo ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
+            <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
+              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Re-order Date</p>
+              <p className={`text-xl ${reorderColor} break-words`}>
+                {reorderDate
+                  ? formatDisplayDate(reorderDate)
+                  : 'Calculating...'}{' '}
+                <span className={`text-sm ${reorderColor}`}>{reorderLabel}</span>
+              </p>
+            </div>
+            <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
+              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Est. Run Out Date</p>
+              <p className="text-xl text-gray-700 dark:text-gray-300 break-words">
+                {formatDisplayDate(supplyInfo.runOutDate)} ({supplyInfo.daysRemaining} days left after today)
+              </p>
+            </div>
           </div>
-          <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Est. Run Out Date</p>
-            <p className="text-xl text-gray-700 dark:text-gray-300 break-words">
-              {formatDisplayDate(supplyInfo.runOutDate)} ({supplyInfo.daysRemaining} days left after today)
-            </p>
-          </div>
-        </div>
+        ) : (
+          <p className="mb-6 text-gray-700 dark:text-gray-300">
+            Check the pack for remaining stock. No estimates or reminders.
+          </p>
+        )}
 
         {/* Daily medication reminder strip */}
-        {onManageReminders && (
+        {!prescription.asNeeded && onManageReminders && (
           <div className="mb-5 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700/70 rounded-lg border border-gray-200 dark:border-gray-600 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <svg

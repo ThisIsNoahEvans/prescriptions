@@ -52,14 +52,14 @@ struct DeliveryEditor: View {
                         } header: {
                             Text("Delivery")
                         } footer: {
-                            if date > session.today {
+                            if date > session.today && !record.isAsNeeded {
                                 Text("The calendar and reminders will plan ahead for this delivery. Your current stock changes on its delivery date.")
                             } else {
                                 Text("One pack contains \(record.packSize) tablets. Enter a different number for a partial delivery.")
                             }
                         }
                         if let delivery {
-                            preview(record, delivery: delivery)
+                            if !record.isAsNeeded { preview(record, delivery: delivery) }
                         } else {
                             Text("Enter a whole number of tablets between 1 and 1,000,000.").foregroundStyle(Color.supportingText)
                         }

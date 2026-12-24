@@ -29,6 +29,7 @@ extension Prescription {
     /// Calculate in segments between arrivals. A stock gap cannot consume a
     /// later pack. The delivery day's use comes out after the delivery.
     func supply(on today: Day) -> Supply? {
+        guard !isAsNeeded else { return nil }
         var tally = Balance(self)
         for arrival in received.filter({ $0.date <= today }).sorted(by: { $0.date < $1.date }) {
             guard tally.receive(arrival) else { return nil }
@@ -39,6 +40,7 @@ extension Prescription {
     /// A future delivery never changes today's stock. To schedule notifications
     /// while the app is closed, compute the balance as of each arrival in one pass.
     func reminderForecast(from today: Day) -> [Supply] {
+        guard !isAsNeeded else { return [] }
         var moments = [Supply]()
         var tally = Balance(self)
         var date = today

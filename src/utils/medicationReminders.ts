@@ -142,6 +142,7 @@ export function getScheduledDosesForDate(
 
   const scheduled: ScheduledDose[] = [];
   for (const prescription of prescriptions) {
+    if (prescription.asNeeded) continue;
     const reminder = normalizeMedicationReminder(prescription.medicationReminder);
     if (!reminder || !reminder.enabled) continue;
 

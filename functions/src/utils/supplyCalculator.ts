@@ -11,6 +11,7 @@ export interface PrescriptionData {
   name: string;
   packSize: number;
   dailyDose: number;
+  asNeeded?: boolean; // When true, dailyDose is zero and there is no forecast.
   doseChanges?: Array<{
     effectiveDate: FirebaseFirestore.Timestamp;
     dailyDose: number;

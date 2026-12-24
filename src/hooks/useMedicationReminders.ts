@@ -124,6 +124,7 @@ export function useMedicationReminders(
     () =>
       prescriptions.some(
         (prescription) =>
+          !prescription.asNeeded &&
           Boolean(prescription.medicationReminder?.enabled) &&
           (prescription.medicationReminder?.times?.length ?? 0) > 0
       ),

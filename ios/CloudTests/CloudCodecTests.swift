@@ -74,3 +74,12 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     #expect(FirebaseBackend.isTransient(storage([NSUnderlyingErrorKey: auth])))
     #expect(!FirebaseBackend.isTransient(storage(["ResponseErrorCode": 403])))
 }
+
+@Test func asNeededRoundTripOmitsReminderSettings() throws {
+    let record = Prescription(name: "Example", packSize: 10, dailyDose: 0, asNeeded: true,
+                              startDate: Day(), startSupply: 5, createdAt: Date(timeIntervalSince1970: 100))
+    let payload = try codec.newPrescription(record)
+    #expect(payload["asNeeded"] as? Bool == true)
+    #expect(payload["reorderBufferDays"] == nil && payload["emailThresholds"] == nil)
+    #expect(try codec.prescription(id: record.id, data: payload) == record)
+}

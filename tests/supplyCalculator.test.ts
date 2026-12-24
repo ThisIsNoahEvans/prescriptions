@@ -40,6 +40,7 @@ for (const c of loadSupplyCases()) {
       const now = new Date(y, m - 1, d, hh, mm);
 
       const info = calculateSupplyInfo(prescription, now);
+      assert.ok(info);
       assert.deepEqual(
         {
           remaining: info.currentSupply,
@@ -69,7 +70,7 @@ test('supply diagnostics omit private fields on success and failure', async () =
   };
   const now = new Date('2025-01-02T12:00:00Z');
   assert.equal(await captureConsole(() => {
-    assert.ok(calculateSupplyInfo(record, now).currentSupply > 0);
+    assert.ok(calculateSupplyInfo(record, now)!.currentSupply > 0);
   }), '');
   const broken = {
     toDate() {
@@ -77,6 +78,6 @@ test('supply diagnostics omit private fields on success and failure', async () =
     },
   } as unknown as typeof record.startDate;
   assert.equal(await captureConsole(() => {
-    assert.equal(calculateSupplyInfo({ ...record, startDate: broken }, now).currentSupply, 0);
+    assert.equal(calculateSupplyInfo({ ...record, startDate: broken }, now)!.currentSupply, 0);
   }), '[SupplyCalc] failed (code: invalid-argument)');
 });

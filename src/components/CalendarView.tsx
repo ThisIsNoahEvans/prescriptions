@@ -32,21 +32,23 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
   prescriptions.forEach((prescription) => {
     const supplyInfo = calculateSupplyInfo(prescription);
 
-    // Add reorder date
-    events.push({
-      type: 'reorder',
-      prescription,
-      date: supplyInfo.reorderDate,
-      label: `Reorder ${prescription.name}`,
-    });
+    if (supplyInfo) {
+      // Add reorder date
+      events.push({
+        type: 'reorder',
+        prescription,
+        date: supplyInfo.reorderDate,
+        label: `Reorder ${prescription.name}`,
+      });
 
-    // Add run out date
-    events.push({
-      type: 'runout',
-      prescription,
-      date: supplyInfo.runOutDate,
-      label: `${prescription.name} runs out`,
-    });
+      // Add run out date
+      events.push({
+        type: 'runout',
+        prescription,
+        date: supplyInfo.runOutDate,
+        label: `${prescription.name} runs out`,
+      });
+    }
 
     // Add delivery dates
     currentDeliveries(prescription.supplyLog, prescription.supplyCorrections).forEach((delivery) => {

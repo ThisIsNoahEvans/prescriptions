@@ -15,6 +15,7 @@ interface Fixture {
   name: string;
   startSupply: number;
   dailyDose: number;
+  asNeeded?: boolean;
   start?: number;
   deliveries?: Array<[number, number]>;
   corrections?: Array<[number, number, number]>; // index in deliveries, day, quantity
@@ -40,6 +41,7 @@ function snapshot(docId: string, f: Fixture): PrescriptionSnapshot {
   }
   // Web and iOS records have no embedded id; only legacy or copied data might.
   if (f.embeddedId !== undefined) data.id = f.embeddedId;
+  if (f.asNeeded) data.asNeeded = true;
   if (f.emailThresholds) data.emailThresholds = f.emailThresholds;
   if (f.doseChanges) {
     data.doseChanges = f.doseChanges.map(([day, dailyDose]) => ({
@@ -395,6 +397,15 @@ test('a malformed stored run-out reminder does not silence the real one', () => 
     (doc.data() as Record<string, unknown>).runOutReminder = runOutReminder;
     assert.equal(selectReminders([doc], [10], RUN).runOut.length, 1);
   }
+});
+
+test('as-needed records never trigger reorder or run-out mail, even with stale daily settings', () => {
+  const docs = [
+    snapshot('prn', { name: 'A', asNeeded: true, dailyDose: 0, startSupply: 8 }),
+    snapshot('due', { name: 'B', asNeeded: true, dailyDose: 1, startSupply: 6, emailThresholds: [5] }),
+    snapshot('last', { name: 'C', asNeeded: true, dailyDose: 1, startSupply: 1 }),
+  ];
+  assert.deepEqual(selectReminders(docs, [10], RUN), { reorder: [], runOut: [] });
 });
 
 test('scheduled dose changes drive reorder reminder dates', async () => {
