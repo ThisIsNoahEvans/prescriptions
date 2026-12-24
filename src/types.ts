@@ -10,6 +10,26 @@ export interface SupplyLogEntry {
   quantity: number;
 }
 
+export interface MedicationReminder {
+  enabled: boolean;
+  /** Daily local reminder times in 24-hour "HH:MM" format (1–6 entries, sorted ascending). */
+  times: string[];
+}
+
+export type DoseStatus = 'taken' | 'skipped';
+
+export interface DoseLog {
+  id: string;
+  prescriptionId: string;
+  prescriptionName: string;
+  /** Local calendar date in "YYYY-MM-DD" format. */
+  date: string;
+  /** Scheduled daily local time in 24-hour "HH:MM" format. */
+  scheduledTime: string;
+  status: DoseStatus;
+  loggedAt: Timestamp;
+}
+
 export interface Prescription {
   id: string;
   name: string;
@@ -23,6 +43,7 @@ export interface Prescription {
   notes?: string; // Optional notes
   emailThresholds?: number[]; // Array of days before run out date to send email reminders (e.g., [10, 5])
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time, e.g., 10 for 10-day delivery, 1 for next-day)
+  medicationReminder?: MedicationReminder; // Optional daily dose reminder times (#11)
   createdAt: Timestamp;
 }
 

@@ -3,6 +3,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   query,
@@ -12,7 +13,8 @@ import {
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
-import { Prescription } from '../types';
+import { MedicationReminder, Prescription } from '../types';
+import { normalizeMedicationReminder } from '../utils/medicationReminders';
 import { type DeliveryEvent, recordDelivery } from './deliveryLog';
 
 const COLLECTION_NAME = 'prescriptions';
@@ -71,6 +73,24 @@ export async function updatePrescriptionPhotos(
   const db = getFirebaseDb();
   const docRef = doc(db, 'users', userId, COLLECTION_NAME, prescriptionId);
   await updateDoc(docRef, { photoUrls });
+}
+
+/**
+ * Update or clear a prescription's daily medication reminder schedule (#11).
+ */
+export async function updatePrescriptionReminder(
+  userId: string,
+  prescriptionId: string,
+  reminder: MedicationReminder | null
+): Promise<void> {
+  const db = getFirebaseDb();
+  const docRef = doc(db, 'users', userId, COLLECTION_NAME, prescriptionId);
+  const normalized = normalizeMedicationReminder(reminder);
+  if (!normalized) {
+    await updateDoc(docRef, { medicationReminder: deleteField() });
+    return;
+  }
+  await updateDoc(docRef, { medicationReminder: normalized });
 }
 
 /**

@@ -85,3 +85,21 @@ async function loadPage(request) {
 async function loadShellFile(request, path) {
   return (await fromShell(path)) || fetch(request);
 }
+
+// Focus an open app window (or open one) when the user clicks a medication reminder notification.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow('/');
+      }
+      return undefined;
+    })
+  );
+});
