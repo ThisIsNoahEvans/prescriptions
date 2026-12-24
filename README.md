@@ -12,6 +12,7 @@ The web app, the reminder emails and the iPhone app work out stock the same way:
 
 - Start dates and delivery dates are calendar dates, so daylight saving changes and time zones do not shift them.
 - A delivery counts from its date, before that day's dose. A delivery dated after today does not count yet.
+- Optional scheduled dose changes (for example, 2 a day for a week, then 1 a day) take effect on their calendar dates and drive stock, run-out dates, and reminders.
 - Nothing is used before the start date. Days with no stock left do not use up a later delivery.
 - Counts are after today's dose. The reorder date is the last covered day minus the prescription's delivery time (10 days unless set).
 

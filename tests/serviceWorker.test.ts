@@ -79,7 +79,11 @@ function createBrowser() {
           listeners[type] = listener;
         },
         skipWaiting: async () => {},
-        clients: { claim: async () => {} },
+        clients: {
+          claim: async () => {},
+          matchAll: async () => [] as Array<{ url: string; focus: () => Promise<void> }>,
+          openWindow: (async () => undefined) as (url: string) => Promise<undefined>,
+        },
       };
       vm.runInNewContext(script, { self, caches, fetch: fetchFake, Request: RequestFake, URL });
 
@@ -90,7 +94,7 @@ function createBrowser() {
       }
 
       /** Resolves to undefined when the worker leaves the request to the browser. */
-      return async (path: string, request: Partial<FakeRequest> = {}) => {
+      const load = async (path: string, request: Partial<FakeRequest> = {}) => {
         let response: Promise<string> | undefined;
         listeners.fetch({
           request: { url: new URL(path, ORIGIN).href, method: 'GET', mode: 'cors', ...request },
@@ -98,6 +102,7 @@ function createBrowser() {
         });
         return response;
       };
+      return Object.assign(load, { listeners, self });
     },
   };
   return browser;
@@ -188,4 +193,47 @@ test('the build lists every asset, and any changed file changes the worker', asy
   } finally {
     await rm(dir, { recursive: true });
   }
+});
+
+test('clicking a medication reminder notification focuses an open window or opens the app', async () => {
+  const browser = createBrowser();
+  browser.server = release('a');
+  const worker = await browser.start(build(release('a')));
+
+  let closed = 0;
+  let focused = 0;
+  const opened: string[] = [];
+
+  worker.self.clients.matchAll = async () => [
+    {
+      url: `${ORIGIN}/`,
+      focus: async () => {
+        focused++;
+      },
+    },
+  ];
+  worker.self.clients.openWindow = async (url: string) => {
+    opened.push(url);
+    return undefined;
+  };
+
+  let done: Promise<unknown> = Promise.resolve();
+  worker.listeners.notificationclick({
+    notification: { close: () => { closed++; } },
+    waitUntil: (promise: Promise<unknown>) => { done = promise; },
+  });
+  await done;
+  assert.equal(closed, 1);
+  assert.equal(focused, 1);
+  assert.deepEqual(opened, []);
+
+  // When no app window is open, open '/'.
+  worker.self.clients.matchAll = async () => [];
+  worker.listeners.notificationclick({
+    notification: { close: () => { closed++; } },
+    waitUntil: (promise: Promise<unknown>) => { done = promise; },
+  });
+  await done;
+  assert.equal(closed, 2);
+  assert.deepEqual(opened, ['/']);
 });

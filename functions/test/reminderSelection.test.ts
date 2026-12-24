@@ -18,6 +18,7 @@ interface Fixture {
   asNeeded?: boolean;
   start?: number;
   deliveries?: Array<[number, number]>;
+  doseChanges?: Array<[number, number]>;
   emailThresholds?: number[];
   embeddedId?: string;
 }
@@ -35,6 +36,12 @@ function snapshot(docId: string, f: Fixture): PrescriptionSnapshot {
   if (f.embeddedId !== undefined) data.id = f.embeddedId;
   if (f.asNeeded) data.asNeeded = true;
   if (f.emailThresholds) data.emailThresholds = f.emailThresholds;
+  if (f.doseChanges) {
+    data.doseChanges = f.doseChanges.map(([day, dailyDose]) => ({
+      effectiveDate: ts(daysFromToday(day)),
+      dailyDose,
+    }));
+  }
   return { id: docId, data: () => data };
 }
 
@@ -373,4 +380,30 @@ test('as-needed records never trigger reorder or run-out mail, even with stale d
     snapshot('last', { name: 'C', asNeeded: true, dailyDose: 1, startSupply: 1 }),
   ];
   assert.deepEqual(selectReminders(docs, [10], RUN), { reorder: [], runOut: [] });
+});
+
+test('scheduled dose changes drive reorder reminder dates', async () => {
+  // 2/day for 7 days (days 0..6 = 14 tablets), then 1/day (16 more days = days 7..22).
+  // Without taper, 30 tablets at 2/day would last 15 days (last day 14, 10-day threshold due on day 4).
+  // With taper, last day is day 22, so 10-day threshold is NOT due on day 4, and IS due on day 12.
+  const { run, stored } = account({
+    'doc-a': {
+      name: 'Tapered',
+      startSupply: 30,
+      dailyDose: 2,
+      doseChanges: [[7, 1]],
+      emailThresholds: [10],
+    },
+  });
+  assert.equal((await run(4)).emailsSent, 0);
+  assert.equal((await run(11)).emailsSent, 0);
+  assert.deepEqual((await run(12)).subjects, ['Reorder Reminder: Tapered']);
+  assert.equal((await run(13)).emailsSent, 0);
+
+  // Increasing dose from day 14 to 2/day moves lastDay earlier, triggering a fresh reminder.
+  stored('doc-a').doseChanges = [
+    { effectiveDate: ts(daysFromToday(7)), dailyDose: 1 },
+    { effectiveDate: ts(daysFromToday(14)), dailyDose: 2 },
+  ];
+  assert.deepEqual((await run(14)).subjects, ['Reorder Reminder: Tapered']);
 });

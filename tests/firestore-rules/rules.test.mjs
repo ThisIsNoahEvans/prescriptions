@@ -35,6 +35,7 @@ const day = (iso) => Timestamp.fromDate(new Date(`${iso}T00:00:00Z`));
 const CREATED = Timestamp.fromDate(new Date('2026-01-01T09:30:00Z'));
 const WEB_DELIVERY = { date: day('2026-02-01'), quantity: 28 };
 const IOS_DELIVERY = { eventId: 'evt-ios-1', date: day('2026-03-01'), quantity: 56 };
+const DOSE_CHANGE = { effectiveDate: day('2026-01-08'), dailyDose: 1 };
 const photo = (n) =>
   `https://firebasestorage.googleapis.com/v0/b/demo-prescriptions.appspot.com/o/prescriptions%2Falice%2Frx-1%2Fphoto-${n}.jpg?alt=media`;
 
@@ -76,6 +77,17 @@ const anon = () => env.unauthenticatedContext().firestore();
 const rxRef = (store, id = RX, owner = ALICE) => doc(store, 'users', owner, 'prescriptions', id);
 const catRef = (store, id = CATEGORY, owner = ALICE) => doc(store, 'users', owner, 'categories', id);
 const settingsRef = (store, owner = ALICE) => doc(store, 'users', owner, 'settings', 'email');
+const doseLogRef = (store, id = 'rx-1_2026-02-01_1900', owner = ALICE) =>
+  doc(store, 'users', owner, 'doseLogs', id);
+
+const doseLog = () => ({
+  prescriptionId: RX,
+  prescriptionName: 'Example tablets',
+  date: '2026-02-01',
+  scheduledTime: '19:00',
+  status: 'taken',
+  loggedAt: CREATED,
+});
 
 async function readAsAdmin(ref) {
   let data;
@@ -102,6 +114,7 @@ beforeEach(async () => {
     await setDoc(catRef(store), category());
     await setDoc(catRef(store, LEGACY_CATEGORY), legacyCategory());
     await setDoc(settingsRef(store), { defaultEmailThresholds: [10] });
+    await setDoc(doseLogRef(store), doseLog());
   });
 });
 
@@ -204,6 +217,52 @@ describe('prescriptions: supported owner updates succeed', () => {
     await assertSucceeds(updateDoc(rxRef(store), { reorderBufferDays: deleteField() }));
   });
 
+  test('doseChanges can be set, filled to ten, emptied and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { doseChanges: [DOSE_CHANGE] }));
+    await assertSucceeds(
+      updateDoc(rxRef(store), {
+        doseChanges: Array.from({ length: 10 }, (_, i) => ({
+          effectiveDate: day(`2026-02-${String(i + 1).padStart(2, '0')}`),
+          dailyDose: 0.5 + i * 0.25,
+        })),
+      }),
+    );
+    await assertSucceeds(updateDoc(rxRef(store), { doseChanges: [] }));
+    await assertSucceeds(updateDoc(rxRef(store), { doseChanges: deleteField() }));
+    await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { doseChanges: [DOSE_CHANGE] }));
+  });
+
+  test('a prescription can be created with valid doseChanges', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(
+      setDoc(rxRef(store, 'rx-taper'), { ...prescription(), supplyLog: [], doseChanges: [DOSE_CHANGE] }),
+    );
+  });
+
+  test('medicationReminder can be set, updated, toggled and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), {
+      medicationReminder: { enabled: true, times: ['19:00'] },
+    }));
+    await assertSucceeds(updateDoc(rxRef(store), {
+      medicationReminder: { enabled: false, times: ['08:00', '12:30', '18:00', '20:00', '21:15', '23:59'] },
+    }));
+    await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), {
+      medicationReminder: { enabled: true, times: ['09:00'] },
+    }));
+    await assertSucceeds(updateDoc(rxRef(store), { medicationReminder: deleteField() }));
+  });
+
+  test('a prescription can be created with a valid medicationReminder', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(setDoc(rxRef(store, 'rx-with-reminder'), {
+      ...prescription(),
+      supplyLog: [],
+      medicationReminder: { enabled: true, times: ['08:00', '19:00'] },
+    }));
+  });
+
   test('a legacy record keeps its unknown fields through a single-field edit', async () => {
     await assertSucceeds(updateDoc(rxRef(db(ALICE), LEGACY_RX), { notes: 'Still on these' }));
     const data = await readAsAdmin((s) => rxRef(s, LEGACY_RX));
@@ -256,9 +315,15 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: [photo(1)], createdAt: day('2020-01-01') }));
   });
 
-  for (const field of ['categoryId', 'notes', 'emailThresholds', 'reorderBufferDays']) {
+  for (const field of ['categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'doseChanges']) {
     test(`${field} plus name fails`, async () => {
-      const values = { categoryId: 'cat-2', notes: 'x', emailThresholds: [3], reorderBufferDays: 2 };
+      const values = {
+        categoryId: 'cat-2',
+        notes: 'x',
+        emailThresholds: [3],
+        reorderBufferDays: 2,
+        doseChanges: [DOSE_CHANGE],
+      };
       await assertFails(updateDoc(rxRef(db(ALICE)), { [field]: values[field], name: 'Renamed' }));
     });
   }
@@ -269,6 +334,17 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
 
   test('two single-field edits bundled together fail (emailThresholds + reorderBufferDays)', async () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), { emailThresholds: [3], reorderBufferDays: 2 }));
+  });
+
+  test('medicationReminder bundled with notes or name fails', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), {
+      medicationReminder: { enabled: true, times: ['19:00'] },
+      notes: 'changed',
+    }));
+    await assertFails(updateDoc(rxRef(db(ALICE)), {
+      medicationReminder: { enabled: true, times: ['19:00'] },
+      name: 'Renamed',
+    }));
   });
 
   for (const [field, value] of Object.entries({
@@ -398,6 +474,91 @@ describe('prescriptions: changed fields must have valid types', () => {
       await assertFails(updateDoc(rxRef(db(ALICE)), { reorderBufferDays: value }));
     });
   }
+
+  const badDoseChanges = {
+    'eleven entries': Array.from({ length: 11 }, (_, i) => ({
+      effectiveDate: day(`2026-02-${String(i + 1).padStart(2, '0')}`),
+      dailyDose: 1,
+    })),
+    'zero dailyDose': [{ effectiveDate: day('2026-02-01'), dailyDose: 0 }],
+    'negative dailyDose': [{ effectiveDate: day('2026-02-01'), dailyDose: -1 }],
+    'string dailyDose': [{ effectiveDate: day('2026-02-01'), dailyDose: '1' }],
+    'string effectiveDate': [{ effectiveDate: '2026-02-01', dailyDose: 1 }],
+    'missing effectiveDate': [{ dailyDose: 1 }],
+    'missing dailyDose': [{ effectiveDate: day('2026-02-01') }],
+    'extra key': [{ effectiveDate: day('2026-02-01'), dailyDose: 1, note: 'taper' }],
+    'non-map entry': ['2026-02-01'],
+    'non-list value': DOSE_CHANGE,
+  };
+  for (const [label, value] of Object.entries(badDoseChanges)) {
+    test(`doseChanges with ${label} fails on update and create`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { doseChanges: value }));
+      await assertFails(
+        setDoc(rxRef(db(ALICE), 'rx-bad-dose'), { ...prescription(), supplyLog: [], doseChanges: value }),
+      );
+    });
+  }
+
+  const badReminders = {
+    'missing enabled': { times: ['19:00'] },
+    'non-bool enabled': { enabled: 'yes', times: ['19:00'] },
+    'empty times': { enabled: true, times: [] },
+    'seven times': { enabled: true, times: ['07:00', '09:00', '11:00', '13:00', '15:00', '17:00', '19:00'] },
+    'invalid hour 24:00': { enabled: true, times: ['24:00'] },
+    'invalid minute 19:60': { enabled: true, times: ['19:60'] },
+    'unpadded hour 7:00': { enabled: true, times: ['7:00'] },
+    'extra key': { enabled: true, times: ['19:00'], sound: 'bell' },
+    'non-map value': ['19:00'],
+  };
+  for (const [label, value] of Object.entries(badReminders)) {
+    test(`medicationReminder with ${label} fails on update`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { medicationReminder: value }));
+    });
+  }
+
+  test('creating a prescription with an invalid medicationReminder fails', async () => {
+    await assertFails(setDoc(rxRef(db(ALICE), 'rx-bad-reminder'), {
+      ...prescription(),
+      supplyLog: [],
+      medicationReminder: { enabled: true, times: ['25:00'] },
+    }));
+  });
+});
+
+describe('doseLogs', () => {
+  test('the owner can create, read, update and delete dose logs', async () => {
+    const store = db(ALICE);
+    const ref = doseLogRef(store, 'rx-1_2026-02-02_0800');
+    await assertSucceeds(getDoc(doseLogRef(store)));
+    await assertSucceeds(setDoc(ref, { ...doseLog(), date: '2026-02-02', scheduledTime: '08:00' }));
+    await assertSucceeds(updateDoc(ref, { status: 'skipped' }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  const badDoseLogs = {
+    'invalid status': { status: 'missed' },
+    'invalid date format': { date: '2026-2-1' },
+    'invalid month in date': { date: '2026-13-01' },
+    'invalid scheduledTime': { scheduledTime: '7pm' },
+    'empty prescriptionId': { prescriptionId: '' },
+    'empty prescriptionName': { prescriptionName: '' },
+    'non-timestamp loggedAt': { loggedAt: '2026-02-01T19:00:00Z' },
+    'extra field': { note: 'took with water' },
+  };
+  for (const [label, patch] of Object.entries(badDoseLogs)) {
+    test(`doseLog with ${label} fails`, async () => {
+      await assertFails(setDoc(doseLogRef(db(ALICE), 'rx-1_bad'), { ...doseLog(), ...patch }));
+    });
+  }
+
+  test('other users and signed-out clients cannot read or write doseLogs', async () => {
+    for (const store of [db(BOB), anon()]) {
+      await assertFails(getDoc(doseLogRef(store)));
+      await assertFails(setDoc(doseLogRef(store, 'rx-1_2026-02-03_1900'), doseLog()));
+      await assertFails(updateDoc(doseLogRef(store), { status: 'skipped' }));
+      await assertFails(deleteDoc(doseLogRef(store)));
+    }
+  });
 });
 
 describe('categories', () => {

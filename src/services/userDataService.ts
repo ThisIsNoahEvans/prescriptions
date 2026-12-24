@@ -41,6 +41,14 @@ export async function deleteAllUserData(userId: string): Promise<void> {
     await deleteDoc(doc(db, 'users', userId, 'categories', categoryDoc.id));
   }
 
+  // Delete all medication dose logs
+  const doseLogsRef = collection(db, 'users', userId, 'doseLogs');
+  const doseLogsSnapshot = await getDocs(doseLogsRef);
+
+  for (const doseLogDoc of doseLogsSnapshot.docs) {
+    await deleteDoc(doc(db, 'users', userId, 'doseLogs', doseLogDoc.id));
+  }
+
   // Note: We don't need to cleanup orphaned files in Storage because:
   // 1. We've already deleted all photos individually from prescriptions above
   // 2. Storage rules don't allow listing at the folder level (only individual files)

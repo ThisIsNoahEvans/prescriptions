@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Prescription, SupplyInfo, Category } from '../types';
-import { formatDisplayDate, normalizeDate, dateDiffInDays } from '../utils/dateUtils';
+import { Prescription, SupplyInfo, Category, DoseStatus } from '../types';
+import { formatDisplayDate, normalizeDate, dateDiffInDays, storedDateToLocal } from '../utils/dateUtils';
+import { civilDayFromLocalDate, civilDayToLocalDate } from '../utils/civilDay';
+import { formatDoseLabel, getNextDoseChange } from '../utils/dosage';
+import { formatReminderTime, type ScheduledDose } from '../utils/medicationReminders';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
 
@@ -8,8 +11,13 @@ interface PrescriptionCardProps {
   prescription: Prescription;
   supplyInfo: SupplyInfo | null;
   categories: Category[];
+  todayDoses?: ScheduledDose[];
+  doseLogCount?: number;
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
+  onManageDosage: (prescription: Prescription) => void;
+  onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
+  onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
 }
 
@@ -17,12 +25,18 @@ export function PrescriptionCard({
   prescription,
   supplyInfo,
   categories,
+  todayDoses = [],
+  doseLogCount = 0,
   onLogDelivery,
   onViewLogs,
+  onManageDosage,
+  onManageReminders,
+  onMarkDose,
   onDelete,
 }: PrescriptionCardProps) {
   const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false);
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
+  const [isMarkingDose, setIsMarkingDose] = useState(false);
   const today = normalizeDate(new Date());
   
   // Calculate signed difference (negative if reorder date is in the past)
@@ -49,6 +63,10 @@ export function PrescriptionCard({
   
   const hasPhotos = prescription.photoUrls && prescription.photoUrls.length > 0;
   const hasNotes = prescription.notes && prescription.notes.trim().length > 0;
+  const todayDay = civilDayFromLocalDate(today);
+  const nextDoseChange = getNextDoseChange(prescription, todayDay);
+  const doseChangeCount = prescription.doseChanges?.length ?? 0;
+  const startDisplayDate = formatDisplayDate(storedDateToLocal(prescription.startDate.toDate()));
   const category = prescription.categoryId
     ? categories.find((cat) => cat.id === prescription.categoryId)
     : null;
@@ -79,6 +97,23 @@ export function PrescriptionCard({
 
   const handleDelete = () => {
     onDelete(prescription);
+  };
+
+  const reminderConfig = prescription.medicationReminder;
+  const hasEnabledReminder =
+    Boolean(reminderConfig?.enabled) && (reminderConfig?.times?.length ?? 0) > 0;
+  const nextDueDose = todayDoses.find((dose) => dose.state === 'due');
+  const allTodayTaken =
+    todayDoses.length > 0 && todayDoses.every((dose) => dose.state === 'taken');
+
+  const handleQuickMarkTaken = async () => {
+    if (!nextDueDose || !onMarkDose) return;
+    setIsMarkingDose(true);
+    try {
+      await onMarkDose(nextDueDose, 'taken');
+    } finally {
+      setIsMarkingDose(false);
+    }
   };
 
   return (
@@ -161,6 +196,36 @@ export function PrescriptionCard({
           </div>
         )}
 
+        {supplyInfo && (
+          <div className="mb-4 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 flex items-center justify-between gap-3 flex-shrink-0">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                {supplyInfo.startsLater
+                  ? `Starts at ${formatDoseLabel(supplyInfo.currentDailyDose)} on ${startDisplayDate}`
+                  : `Dose: ${formatDoseLabel(supplyInfo.currentDailyDose)}`}
+              </p>
+              {nextDoseChange ? (
+                <p className="text-xs text-blue-700 dark:text-blue-300 mt-0.5">
+                  Next: {formatDoseLabel(nextDoseChange.dailyDose)} from{' '}
+                  {formatDisplayDate(civilDayToLocalDate(nextDoseChange.effectiveDay))}
+                </p>
+              ) : doseChangeCount > 0 ? (
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                  {doseChangeCount} scheduled {doseChangeCount === 1 ? 'change' : 'changes'}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => onManageDosage(prescription)}
+              aria-label={`Edit dosage for ${prescription.name}`}
+              className="text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap flex-shrink-0 transition-colors"
+            >
+              {doseChangeCount > 0 ? 'Edit Schedule' : 'Change Dose'}
+            </button>
+          </div>
+        )}
+
         {supplyInfo ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
             <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
@@ -183,6 +248,71 @@ export function PrescriptionCard({
           <p className="mb-6 text-gray-700 dark:text-gray-300">
             Check the pack for remaining stock. No estimates or reminders.
           </p>
+        )}
+
+        {/* Daily medication reminder strip */}
+        {!prescription.asNeeded && onManageReminders && (
+          <div className="mb-5 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700/70 rounded-lg border border-gray-200 dark:border-gray-600 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <svg
+                className={`w-4 h-4 flex-shrink-0 ${
+                  hasEnabledReminder
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-gray-400 dark:text-gray-500'
+                }`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                />
+              </svg>
+              <span className="text-xs sm:text-sm text-gray-700 dark:text-gray-300 truncate">
+                {hasEnabledReminder
+                  ? `Daily at ${reminderConfig!.times.map(formatReminderTime).join(', ')}`
+                  : 'No daily reminder'}
+              </span>
+              {allTodayTaken && (
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 flex-shrink-0">
+                  Taken today
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {nextDueDose && onMarkDose && (
+                <button
+                  type="button"
+                  onClick={handleQuickMarkTaken}
+                  disabled={isMarkingDose}
+                  className="text-xs font-semibold px-2.5 py-1 rounded-md bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50"
+                >
+                  {isMarkingDose ? 'Saving...' : 'Mark Taken'}
+                </button>
+              )}
+              {doseLogCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onManageReminders(prescription, 'history')}
+                  className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  History ({doseLogCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onManageReminders(prescription, 'schedule')}
+                className="text-xs font-medium px-2.5 py-1 rounded-md border border-gray-300 dark:border-gray-500 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
+              >
+                {hasEnabledReminder ? 'Reminders' : 'Set Reminder'}
+              </button>
+            </div>
+          </div>
         )}
 
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 mt-auto">
