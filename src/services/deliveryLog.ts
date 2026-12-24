@@ -1,5 +1,6 @@
-import { arrayUnion, type DocumentReference, Timestamp, updateDoc } from 'firebase/firestore';
-import type { SupplyLogEntry } from '../types';
+import { arrayUnion, type DocumentReference, runTransaction, Timestamp, updateDoc } from 'firebase/firestore';
+import type { Delivery, SupplyCorrection, SupplyLogEntry } from '../types';
+import { resolveDeliveries } from '../utils/deliveryCorrections';
 
 /**
  * One submitted delivery. `eventId` identifies the submission, not its contents:
@@ -86,4 +87,61 @@ export function prepareDeliverySubmission(
 // while distinct deliveries on the same day have different IDs.
 export async function recordDelivery(ref: DocumentReference, event: DeliveryEvent): Promise<void> {
   await updateDoc(ref, { supplyLog: arrayUnion(toSupplyLogEntry(event)) });
+}
+
+/** The largest quantity the rules and the iOS app accept in a correction. */
+export const MAX_CORRECTED_QUANTITY = 1_000_000;
+
+/** The date and quantity of a delivery. Quantity 0 removes it. */
+export type DeliveryValues = Pick<Delivery, 'date' | 'quantity'>;
+
+/** The delivery no longer has the values the person was looking at. */
+export class DeliveryChangedError extends Error {
+  constructor() {
+    super('The delivery was changed elsewhere.');
+    this.name = 'DeliveryChangedError';
+  }
+}
+
+function sameValues(a: DeliveryValues, b: DeliveryValues): boolean {
+  return a.date.isEqual(b.date) && a.quantity === b.quantity;
+}
+
+/**
+ * Corrects or removes a logged delivery by appending to `supplyCorrections`.
+ * `supplyLog` is not touched, so the original stays in the history.
+ *
+ * `seen` holds the values the person was looking at. If another device has
+ * changed the delivery since, nothing is saved and DeliveryChangedError is
+ * thrown. Repeating a correction that is already in place does nothing, so a
+ * retry after a lost response is safe.
+ */
+export async function recordCorrection(
+  ref: DocumentReference,
+  deliveryId: string,
+  seen: DeliveryValues,
+  next: DeliveryValues
+): Promise<void> {
+  if (next.quantity !== 0 && !isValidDeliveryQuantity(next.quantity)) {
+    throw new Error('Delivery quantity must be a positive whole number.');
+  }
+  if (next.quantity > MAX_CORRECTED_QUANTITY) {
+    throw new Error('Delivery quantity is too large.');
+  }
+  const correction: SupplyCorrection = {
+    correctionId: createDeliveryEventId(),
+    deliveryId,
+    date: next.date,
+    quantity: next.quantity,
+    correctedAt: Timestamp.now(),
+  };
+  await runTransaction(ref.firestore, async (transaction) => {
+    const data = (await transaction.get(ref)).data();
+    const current = resolveDeliveries<Timestamp>(data?.supplyLog, data?.supplyCorrections)
+      .find((delivery) => delivery.id === deliveryId);
+    if (!current) throw new DeliveryChangedError();
+    if (sameValues(current, next)) return;
+    if (!sameValues(current, seen)) throw new DeliveryChangedError();
+    transaction.update(ref, { supplyCorrections: arrayUnion(correction) });
+  });
 }

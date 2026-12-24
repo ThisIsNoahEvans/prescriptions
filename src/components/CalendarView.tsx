@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Prescription } from '../types';
+import { currentDeliveries } from '../utils/deliveryCorrections';
 import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import {
   getDaysInMonth,
@@ -48,12 +49,12 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
     });
 
     // Add delivery dates
-    prescription.supplyLog.forEach((log) => {
+    currentDeliveries(prescription.supplyLog, prescription.supplyCorrections).forEach((delivery) => {
       events.push({
         type: 'delivery',
         prescription,
-        date: storedDateToLocal(log.date.toDate()),
-        label: `${prescription.name} delivery (${log.quantity})`,
+        date: storedDateToLocal(delivery.date.toDate()),
+        label: `${prescription.name} delivery (${delivery.quantity})`,
       });
     });
   });

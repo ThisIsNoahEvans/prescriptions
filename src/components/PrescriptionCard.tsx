@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Prescription, SupplyInfo, Category } from '../types';
+import { currentDeliveries } from '../utils/deliveryCorrections';
 import { formatDisplayDate, normalizeDate, dateDiffInDays } from '../utils/dateUtils';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
@@ -190,7 +191,7 @@ export function PrescriptionCard({
             onClick={() => onViewLogs(prescription)}
             className="view-logs-btn flex-1 bg-blue-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-blue-700 shadow-md transition-all duration-200 text-sm sm:text-base whitespace-nowrap min-w-0 overflow-hidden text-ellipsis"
           >
-            View Logs ({prescription.supplyLog.length + 1})
+            View Logs ({currentDeliveries(prescription.supplyLog, prescription.supplyCorrections).length + 1})
           </button>
           <button
             onClick={handleDelete}
