@@ -20,6 +20,7 @@ import { type DeliveryEvent, type DeliveryValues, toSupplyLogEntry } from './ser
 import { DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
+import { DEFAULT_VIEW } from './utils/prescriptionView';
 import { CalendarView } from './components/CalendarView';
 import { SignInForm } from './components/SignInForm';
 import { AccountSettings } from './components/AccountSettings';
@@ -68,6 +69,7 @@ function App() {
   const [isToastError, setIsToastError] = useState(false);
   const [toastAction, setToastAction] = useState<ToastAction | undefined>();
   const [activeView, setActiveView] = useState<'prescriptions' | 'calendar'>('prescriptions');
+  const [listView, setListView] = useState(DEFAULT_VIEW);
 
   useEffect(() => {
     // Initialize Firebase
@@ -95,6 +97,7 @@ function App() {
     if (!user) {
       setPrescriptions([]);
       setDoseLogs([]);
+      setListView(DEFAULT_VIEW);
       setIsLoadingPrescriptions(false);
       return;
     }
@@ -417,6 +420,8 @@ function App() {
                     todayDoses={todayDoses}
                     doseLogs={doseLogs}
                     isLoading={isLoadingPrescriptions}
+                    view={listView}
+                    onViewChange={setListView}
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
                     onManageDosage={handleManageDosage}
@@ -459,6 +464,8 @@ function App() {
                       todayDoses={todayDoses}
                       doseLogs={doseLogs}
                       isLoading={isLoadingPrescriptions}
+                      view={listView}
+                      onViewChange={setListView}
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
                       onManageDosage={handleManageDosage}
