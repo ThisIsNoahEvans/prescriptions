@@ -30,7 +30,7 @@ extension Prescription {
     /// later pack. The delivery day's use comes out after the delivery.
     func supply(on today: Day) -> Supply? {
         var tally = Balance(self)
-        for arrival in deliveries.filter({ $0.date <= today }).sorted(by: { $0.date < $1.date }) {
+        for arrival in received.filter({ $0.date <= today }).sorted(by: { $0.date < $1.date }) {
             guard tally.receive(arrival) else { return nil }
         }
         return tally.estimate(on: today)
@@ -42,7 +42,7 @@ extension Prescription {
         var moments = [Supply]()
         var tally = Balance(self)
         var date = today
-        for arrival in deliveries.sorted(by: { $0.date < $1.date }) {
+        for arrival in received.sorted(by: { $0.date < $1.date }) {
             if arrival.date > date {
                 if let estimate = tally.estimate(on: date) { moments.append(estimate) }
                 date = arrival.date
@@ -134,7 +134,7 @@ extension Library {
     func agenda(on today: Day) -> [AgendaEvent] {
         prescriptions.flatMap { prescription -> [AgendaEvent] in
             let id = prescription.id
-            var events = prescription.deliveries.map {
+            var events = prescription.received.map {
                 AgendaEvent(date: $0.date, prescriptionID: id, kind: .delivery($0))
             }
             let forecast = prescription.reminderForecast(from: today)

@@ -110,6 +110,22 @@ func accountAndStorageRoundTrip() async throws {
     } catch TransferError.rejected(let error) {
         #expect(error == .conflict)
     }
+    let fix = DeliveryCorrection(deliveryID: other.id, date: other.date.adding(-1), quantity: 7)
+    let correct = Change.correct(record.id, from: other, fix)
+    _ = try await backend.commit(correct, jpeg: nil)
+    _ = try await backend.commit(correct, jpeg: nil)
+    _ = try await backend.commit(.correct(record.id, from: delivery, .removing(delivery)), jpeg: nil)
+    do {
+        _ = try await backend.commit(.correct(record.id, from: other, .removing(other)), jpeg: nil)
+        Issue.record("A stale correction replaced a newer one")
+    } catch TransferError.rejected(let error) {
+        #expect(error == .conflict)
+    }
+    let amended = try await ref.getDocument(source: .server)
+    let result = try codec.prescription(id: record.id, data: #require(amended.data()))
+    #expect(result.deliveries == decoded.deliveries)
+    #expect(result.corrections.count == 2)
+    #expect(result.received == [Delivery(id: other.id, date: fix.date, quantity: 7)])
     let photo = PackPhoto()
     let bytes = Data([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9])
     let attached = try await backend.commit(.attach(record.id, photo), jpeg: bytes)

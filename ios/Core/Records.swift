@@ -73,9 +73,51 @@ struct Category: Identifiable, Codable, Equatable, Sendable {
 }
 
 struct Delivery: Identifiable, Codable, Equatable, Sendable {
+    static let quantityRange = 1...1_000_000
     var id = UUID().uuidString
     var date: Day
     var quantity: Int
+}
+
+/// The new date and quantity of a logged delivery. Quantity 0 removes it.
+/// Corrections are appended and the last one for a delivery wins, so the log
+/// keeps what was first entered. src/utils/deliveryCorrections.ts matches this.
+struct DeliveryCorrection: Identifiable, Codable, Equatable, Sendable {
+    var id = UUID().uuidString
+    var deliveryID: String
+    var date: Day
+    var quantity: Int
+    // Whole seconds survive the round trip through Firestore unchanged.
+    var correctedAt = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
+
+    /// The delivery as corrected, or nil if this removes it.
+    var delivery: Delivery? {
+        quantity == 0 ? nil : Delivery(id: deliveryID, date: date, quantity: quantity)
+    }
+
+    static func removing(_ delivery: Delivery) -> DeliveryCorrection {
+        DeliveryCorrection(deliveryID: delivery.id, date: delivery.date, quantity: 0)
+    }
+}
+
+/// One line of the delivery history: what was logged and what counts now.
+struct DeliveryRecord: Identifiable, Equatable, Sendable {
+    let original: Delivery
+    let correction: DeliveryCorrection?
+    var id: String { original.id }
+    var removed: Bool { current == nil }
+    var date: Day { correction?.date ?? original.date }
+
+    /// Nil once the delivery has been removed.
+    var current: Delivery? { correction.map(\.delivery) ?? original }
+}
+
+extension KeyedDecodingContainer {
+    /// Libraries saved before corrections existed have no such key. The
+    /// synthesised decoder of `Prescription` picks up this overload.
+    func decode(_ type: [DeliveryCorrection].Type, forKey key: Key) throws -> [DeliveryCorrection] {
+        try decodeIfPresent(type, forKey: key) ?? []
+    }
 }
 
 struct PackPhoto: Identifiable, Codable, Equatable, Sendable {
@@ -111,13 +153,24 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var dailyDose: Decimal
     var startDate: Day
     var startSupply: Int
+    /// The log as first entered. Use `received` for stock and dates.
     var deliveries: [Delivery] = []
+    var corrections: [DeliveryCorrection] = []
     var photos: [PackPhoto] = []
     var categoryID: String?
     var notes = ""
     var thresholds: [Int]?
     var bufferDays = 10
     var createdAt = Date.now
+
+    /// Every logged delivery with its latest correction, in log order.
+    var history: [DeliveryRecord] {
+        let latest = Dictionary(corrections.map { ($0.deliveryID, $0) }, uniquingKeysWith: { $1 })
+        return deliveries.map { DeliveryRecord(original: $0, correction: latest[$0.id]) }
+    }
+
+    /// The deliveries that count: corrected, without removed ones.
+    var received: [Delivery] { history.compactMap(\.current) }
 
     func validate() throws {
         guard Input.safeID(id), !Input.tidy(name).isEmpty, name.count <= 250 else {
@@ -138,7 +191,9 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
         guard notes.utf8.count <= 100_000, categoryID.map(Input.safeID) ?? true else {
             throw TrackerError("Shorten your notes or check the selected category.")
         }
-        guard deliveries.allSatisfy({ (1...1_000_000).contains($0.quantity) }),
+        // A correction can repair a logged quantity that is out of range.
+        guard received.allSatisfy({ Delivery.quantityRange.contains($0.quantity) }),
+              Set(corrections.map(\.id)).count == corrections.count,
               Set(deliveries.map(\.id)).count == deliveries.count else { throw TrackerError.invalidData }
         guard (photos.count <= PackPhoto.limit || photos.allSatisfy({ $0.remoteURL != nil })),
               Set(photos.map(\.id)).count == photos.count else {

@@ -153,3 +153,77 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     #expect(journal.visible.prescription(another.id)?.deliveries == [extra])
     #expect(journal.pending.last?.failure != nil)
 }
+
+@Test func correctionsChangeStockButKeepTheOriginalEntry() throws {
+    var record = example()
+    let wrong = Delivery(date: day("2026-05-02"), quantity: 280)
+    record.deliveries = [wrong]
+    var journal = Journal(confirmed: Library(prescriptions: [record]))
+    let fix = DeliveryCorrection(deliveryID: wrong.id, date: day("2026-05-03"), quantity: 28)
+    try journal.enqueue([.correct(record.id, from: wrong, fix)], cloud: false)
+    var saved = journal.confirmed.prescriptions[0]
+    let fixed = Delivery(id: wrong.id, date: fix.date, quantity: 28)
+    #expect(saved.deliveries == [wrong])
+    #expect(saved.received == [fixed])
+    #expect(saved.history.first?.original == wrong)
+    #expect(saved.supply(on: day("2026-05-03"))?.remaining == 35)
+    #expect(journal.confirmed.agenda(on: day("2026-05-03")).contains { $0.kind == .delivery(fixed) })
+
+    // Repeating a correction is harmless, but one based on old values is not saved.
+    try journal.enqueue([.correct(record.id, from: wrong, fix)], cloud: false)
+    #expect(throws: TrackerError.conflict) {
+        try journal.enqueue([.correct(record.id, from: wrong, .removing(wrong))], cloud: false)
+    }
+    #expect(throws: TrackerError.missing) {
+        try journal.enqueue([.correct(record.id, from: wrong, .removing(Delivery(date: wrong.date, quantity: 1)))], cloud: false)
+    }
+    for quantity in [-1, 1_000_001] {
+        let bad = DeliveryCorrection(deliveryID: wrong.id, date: wrong.date, quantity: quantity)
+        #expect(throws: TrackerError.invalidData) {
+            try journal.enqueue([.correct(record.id, from: fixed, bad)], cloud: false)
+        }
+    }
+    try journal.enqueue([.correct(record.id, from: fixed, .removing(fixed))], cloud: false)
+    saved = journal.confirmed.prescriptions[0]
+    #expect(saved.received.isEmpty && saved.history[0].removed)
+    #expect(saved.corrections.count == 2)
+    #expect(saved.supply(on: day("2026-05-03"))?.remaining == 7)
+}
+
+@Test func undoingAnUnsentDeliverySyncsBothInOrder() throws {
+    let record = example()
+    let pack = Delivery(date: record.startDate, quantity: 28)
+    var journal = Journal(confirmed: Library(prescriptions: [record]))
+    try journal.enqueue([.deliver(record.id, pack)], cloud: true)
+    try journal.enqueue([.correct(record.id, from: pack, .removing(pack))], cloud: true)
+    #expect(journal.visible.prescriptions[0].received.isEmpty)
+    #expect(journal.pending[1].change.description(in: journal.visible).hasPrefix("Remove delivery · Example pack · 28 tablets"))
+
+    // If the delivery is rejected and discarded, its undo waits for review.
+    var rejected = journal
+    rejected.pending[0].failure = "Rejected"
+    try rejected.discardFailure(rejected.pending[0].id)
+    #expect(rejected.pending.count == 1 && rejected.pending[0].failure != nil)
+
+    for _ in 0..<2 { try journal.acknowledge(journal.pending[0].id, applied: journal.pending[0].change, snapshotAdvanced: true) }
+    #expect(journal.pending.isEmpty)
+    #expect(journal.confirmed.prescriptions[0].deliveries == [pack])
+    #expect(journal.confirmed.prescriptions[0].received.isEmpty)
+}
+
+@Test func librariesSavedBeforeCorrectionsStillOpen() throws {
+    let root = tempRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let vault = Vault(root: root, workspace: .device)
+    var record = example()
+    record.deliveries = [Delivery(date: record.startDate, quantity: 28)]
+    let journal = Journal(confirmed: Library(prescriptions: [record]), pending: [Pending(change: .create(record))])
+    try vault.save(journal)
+    let file = vault.folder.appendingPathComponent("library-v1.json")
+    let json = try String(contentsOf: file, encoding: .utf8)
+    let older = json.replacingOccurrences(of: #""corrections":\[\],?"#, with: "", options: .regularExpression)
+        .replacingOccurrences(of: ",}", with: "}")
+    #expect(!older.contains("corrections") && older != json)
+    try Data(older.utf8).write(to: file)
+    #expect(try vault.read() == journal)
+}
