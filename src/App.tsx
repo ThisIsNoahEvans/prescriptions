@@ -10,6 +10,7 @@ import {
   deletePrescription,
   updatePrescriptionDoseChanges,
   updatePrescriptionReminder,
+  updatePrescriptionOrder,
 } from './services/prescriptionService';
 import {
   subscribeToDoseLogs,
@@ -17,7 +18,9 @@ import {
   deleteDoseLog,
 } from './services/doseLogService';
 import { type DeliveryEvent, type DeliveryValues, toSupplyLogEntry } from './services/deliveryLog';
-import { DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
+import { DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription, PurchaseOrder } from './types';
+import { Timestamp } from 'firebase/firestore';
+import { civilDayToUtcDate, type CivilDay } from './utils/civilDay';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
 import { CalendarView } from './components/CalendarView';
@@ -190,6 +193,44 @@ function App() {
       logSafeError('Error undoing delivery', error);
       showToast('Could not undo the delivery. Open View Logs to check it and try again.', true);
     }
+  };
+
+  const saveOrder = async (
+    prescription: Prescription,
+    order: PurchaseOrder | null,
+    message: string,
+    undo?: () => void
+  ) => {
+    if (!user) {
+      showToast('You must be signed in.', true);
+      return;
+    }
+    try {
+      await updatePrescriptionOrder(user.uid, prescription.id, order);
+      showToast(message, false, undo && { label: 'Undo', onClick: undo });
+    } catch (error) {
+      logSafeError('Error saving order', error);
+      showToast('Error saving the order. Please try again.', true);
+    }
+  };
+
+  const orderDate = (day: CivilDay) => Timestamp.fromDate(civilDayToUtcDate(day));
+
+  const handleOrder = (prescription: Prescription, day: CivilDay | null) => {
+    const order = day === null
+      ? null
+      : { date: orderDate(day), logCount: prescription.supplyLog?.length ?? 0 };
+    return saveOrder(
+      prescription,
+      order,
+      order ? `${prescription.name} marked as ordered.` : `Order for ${prescription.name} cancelled.`,
+      () => void saveOrder(prescription, prescription.order ?? null, 'Order change undone.')
+    );
+  };
+
+  const handleRedateOrder = async (prescription: Prescription, day: CivilDay) => {
+    if (!prescription.order) return;
+    await saveOrder(prescription, { ...prescription.order, date: orderDate(day) }, 'Order date changed.');
   };
 
   const handleManageReminders = (
@@ -423,6 +464,8 @@ function App() {
                     onManageReminders={handleManageReminders}
                     onMarkDose={handleMarkDose}
                     onDelete={handleDeletePrescription}
+                    onOrder={handleOrder}
+                    onRedateOrder={handleRedateOrder}
                   />
                 </div>
               </div>
@@ -465,6 +508,8 @@ function App() {
                       onManageReminders={handleManageReminders}
                       onMarkDose={handleMarkDose}
                       onDelete={handleDeletePrescription}
+                      onOrder={handleOrder}
+                      onRedateOrder={handleRedateOrder}
                     />
                   </div>
                 </div>

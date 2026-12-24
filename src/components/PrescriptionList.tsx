@@ -4,6 +4,8 @@ import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import type { ScheduledDose } from '../utils/medicationReminders';
 import { subscribeToCategories } from '../services/categoryService';
 import { PrescriptionCard } from './PrescriptionCard';
+import { civilDayFromLocalDate, type CivilDay } from '../utils/civilDay';
+import { openOrder } from '../utils/purchaseOrder';
 
 interface PrescriptionListProps {
   userId: string;
@@ -17,6 +19,8 @@ interface PrescriptionListProps {
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
+  onOrder: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
+  onRedateOrder: (prescription: Prescription, day: CivilDay) => Promise<void>;
 }
 
 export function PrescriptionList({
@@ -31,6 +35,8 @@ export function PrescriptionList({
   onManageReminders,
   onMarkDose,
   onDelete,
+  onOrder,
+  onRedateOrder,
 }: PrescriptionListProps) {
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -62,13 +68,19 @@ export function PrescriptionList({
     );
   }
 
-  // Sort prescriptions by re-order date (most urgent first)
+  // Sort prescriptions by re-order date (most urgent first). With an order on
+  // its way, the next date to watch is the run-out date instead.
+  const today = civilDayFromLocalDate(new Date());
+  const nextDate = (prescription: Prescription, info: NonNullable<ReturnType<typeof calculateSupplyInfo>>) => {
+    const order = openOrder(prescription, today);
+    return (order && !order.late ? info.runOutDate : info.reorderDate).getTime();
+  };
   const sortedPrescriptions = [...prescriptions].sort((a, b) => {
     const infoA = calculateSupplyInfo(a);
     const infoB = calculateSupplyInfo(b);
     if (!infoA) return infoB ? 1 : a.name.localeCompare(b.name);
     if (!infoB) return -1;
-    return infoA.reorderDate.getTime() - infoB.reorderDate.getTime();
+    return nextDate(a, infoA) - nextDate(b, infoB);
   });
 
   return (
@@ -95,6 +107,8 @@ export function PrescriptionList({
             onManageReminders={onManageReminders}
             onMarkDose={onMarkDose}
             onDelete={onDelete}
+            onOrder={onOrder}
+            onRedateOrder={onRedateOrder}
           />
         );
       })}
