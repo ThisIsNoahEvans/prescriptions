@@ -33,9 +33,11 @@ export function createDeliveryEventId(): string {
   throw new Error('Secure random IDs are unavailable in this browser.');
 }
 
+/** Keep new deliveries and corrections within the iPhone's Delivery.quantityRange. */
+export const MAX_DELIVERY_QUANTITY = 1_000_000;
+
 export function isValidDeliveryQuantity(quantity: number): boolean {
-  // The iOS reader rejects non-integer quantities, so never write one.
-  return Number.isSafeInteger(quantity) && quantity > 0;
+  return Number.isSafeInteger(quantity) && quantity > 0 && quantity <= MAX_DELIVERY_QUANTITY;
 }
 
 /**
@@ -51,7 +53,7 @@ export function toSupplyLogEntry(event: DeliveryEvent): SupplyLogEntry {
     throw new Error('Delivery date is invalid.');
   }
   if (!isValidDeliveryQuantity(event.quantity)) {
-    throw new Error('Delivery quantity must be a positive whole number.');
+    throw new Error('Delivery quantity must be a whole number between 1 and 1,000,000.');
   }
   return {
     eventId: event.eventId,
@@ -89,9 +91,6 @@ export async function recordDelivery(ref: DocumentReference, event: DeliveryEven
   await updateDoc(ref, { supplyLog: arrayUnion(toSupplyLogEntry(event)) });
 }
 
-/** The largest quantity the rules and the iOS app accept in a correction. */
-export const MAX_CORRECTED_QUANTITY = 1_000_000;
-
 /** The date and quantity of a delivery. Quantity 0 removes it. */
 export type DeliveryValues = Pick<Delivery, 'date' | 'quantity'>;
 
@@ -123,10 +122,7 @@ export async function recordCorrection(
   next: DeliveryValues
 ): Promise<void> {
   if (next.quantity !== 0 && !isValidDeliveryQuantity(next.quantity)) {
-    throw new Error('Delivery quantity must be a positive whole number.');
-  }
-  if (next.quantity > MAX_CORRECTED_QUANTITY) {
-    throw new Error('Delivery quantity is too large.');
+    throw new Error('Delivery quantity must be a whole number between 1 and 1,000,000.');
   }
   const correction: SupplyCorrection = {
     correctionId: createDeliveryEventId(),

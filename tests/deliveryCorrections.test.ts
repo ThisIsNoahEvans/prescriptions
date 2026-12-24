@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 import { Timestamp } from 'firebase/firestore';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { LogDeliveryModal } from '../src/components/LogDeliveryModal';
 import { DeliveryLogsModal } from '../src/components/DeliveryLogsModal';
 import { Toast } from '../src/components/Toast';
 import { DeliveryChangedError, type DeliveryValues } from '../src/services/deliveryLog';
@@ -54,6 +55,33 @@ const type = (id: string, value: string) => act(() => {
   const input = document.getElementById(id) as HTMLInputElement;
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
+});
+
+test('Log Delivery stops oversized quantities and accepts the iPhone maximum', async (t) => {
+  const root = mount(t);
+  const saved: number[] = [];
+  const errors: string[] = [];
+  await act(() => root.render(createElement(LogDeliveryModal, {
+    prescription: {
+      id: 'rx', name: 'Synthetic', packSize: 28, dailyDose: 1, startDate: day('2026-12-01'),
+      startSupply: 10, createdAt: day('2026-12-01'), supplyLog: [],
+    },
+    isOpen: true, onClose: () => {}, onSuccess: () => {},
+    onSave: async (_, event) => { saved.push(event.quantity); },
+    onError: (message) => errors.push(message),
+  })));
+  const field = document.querySelector<HTMLInputElement>('#delivery-quantity')!;
+  type(field.id, '1000001');
+  assert.ok(field.validity.rangeOverflow);
+  await press('Save Delivery');
+  assert.equal(saved.length, 0);
+  // Exercise the submit guard independently of native browser validation.
+  await act(async () => { field.form!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
+  assert.match(errors[0], /1,000,000/);
+  type(field.id, '1000000');
+  assert.ok(field.checkValidity());
+  await press('Save Delivery');
+  assert.deepEqual(saved, [1_000_000]);
 });
 
 async function renderLogs(root: Root, corrections: SupplyCorrection[], onCorrect: () => Promise<void>) {

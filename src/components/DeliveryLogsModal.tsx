@@ -6,7 +6,7 @@ import {
   DeliveryChangedError,
   type DeliveryValues,
   isValidDeliveryQuantity,
-  MAX_CORRECTED_QUANTITY,
+  MAX_DELIVERY_QUANTITY,
 } from '../services/deliveryLog';
 import { civilDayFromStoredDate, formatCivilDay } from '../utils/civilDay';
 import { formatDisplayDate, storedDateToLocal } from '../utils/dateUtils';
@@ -86,7 +86,6 @@ export function DeliveryLogsModal({
       if (
         isNaN(date.getTime())
         || !isValidDeliveryQuantity(quantity)
-        || quantity > MAX_CORRECTED_QUANTITY
       ) {
         onError('Please enter a valid date and a whole number of tablets, up to 1,000,000.');
         return;
@@ -257,7 +256,7 @@ export function DeliveryLogsModal({
                               type="number"
                               id="correct-quantity"
                               min="1"
-                              max={MAX_CORRECTED_QUANTITY}
+                              max={MAX_DELIVERY_QUANTITY}
                               value={change.quantity}
                               onChange={(e) => setChange({ ...change, quantity: e.target.value })}
                               disabled={isSaving}

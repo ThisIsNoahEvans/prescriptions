@@ -4,6 +4,7 @@ import { Prescription } from '../types';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
 import { logSafeError } from '../utils/safeLog';
 import {
+  MAX_DELIVERY_QUANTITY,
   type DeliveryEvent,
   type PendingDelivery,
   isValidDeliveryQuantity,
@@ -53,7 +54,7 @@ export function LogDeliveryModal({
     const quantityNum = Number(quantity);
 
     if (isNaN(deliveryDateObj.getTime()) || !isValidDeliveryQuantity(quantityNum)) {
-      onError('Please enter a valid date and a whole-number quantity.');
+      onError('Please enter a valid date and a whole number of tablets between 1 and 1,000,000.');
       return;
     }
 
@@ -116,6 +117,7 @@ export function LogDeliveryModal({
               type="number"
               id="delivery-quantity"
               min="1"
+              max={MAX_DELIVERY_QUANTITY}
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               required
