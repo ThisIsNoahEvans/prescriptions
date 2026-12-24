@@ -63,6 +63,8 @@ GitHub Actions (`.github/workflows/checks.yml`) runs on every pull request and e
 
 - Web, on Node 24: `npm ci`, `npm run lint`, `npm run build`, `npm test`.
 - Functions, on Node 22: `npm ci`, `npm run build`, `npm test` in `functions/`.
+- Firestore on Linux uses Java 21 and Firebase CLI 15.32.1 to run the static rules checks, the rules emulator suite and all `tests/*.emulator.ts` integration tests against demo projects.
+- A Linux job compares the proposed merge with its base, or the pushed commit with the previous tip of `main`. Only changes under `ios/` start a macOS runner for `swift test` and an unsigned iPhone simulator build.
 
 The tests need an official Node build of 23.6 or later for the web app, or 22.18 or later for the Functions. Some Linux distribution packages of Node cannot run TypeScript and fail with `ERR_UNKNOWN_FILE_EXTENSION`.
 
