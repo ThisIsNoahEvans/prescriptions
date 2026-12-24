@@ -17,6 +17,15 @@ import { estimateSupply } from './supplyMath';
 export function calculateSupplyInfo(prescription: Prescription, now: Date = new Date()): SupplyInfo {
   try {
     const today = civilDayFromLocalDate(now);
+    const doseChanges = Array.isArray(prescription.doseChanges)
+      ? prescription.doseChanges
+          .filter((entry) => entry && typeof entry.effectiveDate?.toDate === 'function')
+          .map((entry) => ({
+            day: civilDayFromStoredDate(entry.effectiveDate.toDate()),
+            dailyDose: entry.dailyDose,
+          }))
+      : undefined;
+
     const estimate = estimateSupply(
       {
         startDay: civilDayFromStoredDate(prescription.startDate.toDate()),
@@ -26,6 +35,7 @@ export function calculateSupplyInfo(prescription: Prescription, now: Date = new 
           day: civilDayFromStoredDate(log.date.toDate()),
           quantity: log.quantity,
         })),
+        doseChanges,
         reorderBufferDays: prescription.reorderBufferDays,
       },
       today
@@ -36,6 +46,7 @@ export function calculateSupplyInfo(prescription: Prescription, now: Date = new 
       runOutDate: civilDayToLocalDate(estimate.lastDay),
       reorderDate: civilDayToLocalDate(estimate.reorderDay),
       daysRemaining: estimate.daysLeft,
+      currentDailyDose: estimate.currentDailyDose,
       hasCoverage: estimate.hasCoverage,
       startsLater: estimate.startsLater,
       gap: estimate.gap,
@@ -48,6 +59,7 @@ export function calculateSupplyInfo(prescription: Prescription, now: Date = new 
       runOutDate: new Date(),
       reorderDate: new Date(),
       daysRemaining: 0,
+      currentDailyDose: 0,
       hasCoverage: false,
       startsLater: false,
       gap: false,

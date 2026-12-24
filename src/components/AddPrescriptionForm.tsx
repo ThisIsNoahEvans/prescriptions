@@ -7,6 +7,7 @@ import { formatDateYYYYMMDD } from '../utils/dateUtils';
 import { Prescription } from '../types';
 import { PhotoUpload } from './PhotoUpload';
 import { CategorySelector } from './CategorySelector';
+import { DoseScheduleEditor } from './DoseScheduleEditor';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import { getUserSettings } from '../services/userSettingsService';
 import {
@@ -17,6 +18,11 @@ import {
   normalizeReminderTimes,
 } from '../utils/medicationReminders';
 import { logSafeError } from '../utils/safeLog';
+import {
+  type DoseChangeDraft,
+  isValidDailyDose,
+  validateAndBuildDoseChanges,
+} from '../utils/dosage';
 
 interface AddPrescriptionFormProps {
   userId: string;
@@ -36,6 +42,7 @@ export function AddPrescriptionForm({
   const [name, setName] = useState('');
   const [packSize, setPackSize] = useState('');
   const [dailyDose, setDailyDose] = useState('1');
+  const [doseChangeDrafts, setDoseChangeDrafts] = useState<DoseChangeDraft[]>([]);
   const [startDate, setStartDate] = useState(formatDateYYYYMMDD(new Date()));
   const [startSupply, setStartSupply] = useState('0');
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
@@ -107,13 +114,18 @@ export function AddPrescriptionForm({
     if (
       isNaN(packSizeNum) ||
       packSizeNum <= 0 ||
-      isNaN(dailyDoseNum) ||
-      dailyDoseNum <= 0 ||
+      !isValidDailyDose(dailyDoseNum) ||
       isNaN(startSupplyNum) ||
       startSupplyNum < 0 ||
       isNaN(startDateObj.getTime())
     ) {
       onError('Please enter valid values for all fields.');
+      return;
+    }
+
+    const doseChangesResult = validateAndBuildDoseChanges(doseChangeDrafts, startDate);
+    if (!doseChangesResult.ok) {
+      onError(doseChangesResult.error);
       return;
     }
 
@@ -126,24 +138,27 @@ export function AddPrescriptionForm({
           ? { enabled: true, times: normalizedReminderTimes }
           : undefined;
 
+      const prescriptionData: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'> = {
+        name,
+        packSize: packSizeNum,
+        dailyDose: dailyDoseNum,
+        ...(doseChangesResult.doseChanges.length > 0 && {
+          doseChanges: doseChangesResult.doseChanges,
+        }),
+        startDate: Timestamp.fromDate(startDateObj),
+        startSupply: startSupplyNum,
+        ...(categoryId && { categoryId }),
+        ...(notes.trim() && { notes: notes.trim() }),
+        ...(emailThresholds.length > 0 && { emailThresholds }),
+        ...(reorderBufferDays && !isNaN(Number(reorderBufferDays)) && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
+        ...(medicationReminder && { medicationReminder }),
+      };
+
       // Upload photos first
       let photoUrls: string[] = [];
       if (selectedPhotos.length > 0) {
         // We need to create the prescription first to get its ID, then upload photos
         // So we'll create it without photos, then update it with photo URLs
-        const prescriptionData: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'> = {
-          name,
-          packSize: packSizeNum,
-          dailyDose: dailyDoseNum,
-          startDate: Timestamp.fromDate(startDateObj),
-          startSupply: startSupplyNum,
-          ...(categoryId && { categoryId }),
-          ...(notes.trim() && { notes: notes.trim() }),
-          ...(emailThresholds.length > 0 && { emailThresholds }),
-          ...(reorderBufferDays && !isNaN(Number(reorderBufferDays)) && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
-          ...(medicationReminder && { medicationReminder }),
-        };
-
         const prescriptionId = await addPrescription(userId, prescriptionData);
 
         // Upload photos
@@ -160,24 +175,14 @@ export function AddPrescriptionForm({
         await updateDoc(prescriptionRef, { photoUrls });
       } else {
         // No photos, just create the prescription
-        await addPrescription(userId, {
-          name,
-          packSize: packSizeNum,
-          dailyDose: dailyDoseNum,
-          startDate: Timestamp.fromDate(startDateObj),
-          startSupply: startSupplyNum,
-          ...(categoryId && { categoryId }),
-          ...(notes.trim() && { notes: notes.trim() }),
-          ...(emailThresholds.length > 0 && { emailThresholds }),
-          ...(reorderBufferDays && !isNaN(Number(reorderBufferDays)) && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
-          ...(medicationReminder && { medicationReminder }),
-        });
+        await addPrescription(userId, prescriptionData);
       }
 
       // Reset form
       setName('');
       setPackSize('');
       setDailyDose('1');
+      setDoseChangeDrafts([]);
       setStartDate(formatDateYYYYMMDD(new Date()));
       setStartSupply('0');
       setCategoryId(undefined);
@@ -288,8 +293,8 @@ export function AddPrescriptionForm({
           <input
             type="number"
             id="daily-dose"
-            min="0.1"
-            step="0.1"
+            min="0.000001"
+            step="any"
             value={dailyDose}
             onChange={(e) => setDailyDose(e.target.value)}
             required
@@ -326,6 +331,17 @@ export function AddPrescriptionForm({
             required
             className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
             placeholder="How many tablets you have now"
+          />
+        </div>
+
+        <div className="md:col-span-2">
+          <DoseScheduleEditor
+            startDate={startDate}
+            initialDailyDose={dailyDose}
+            drafts={doseChangeDrafts}
+            onChange={setDoseChangeDrafts}
+            disabled={isSubmitting}
+            idPrefix="add-dose-change"
           />
         </div>
 

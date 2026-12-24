@@ -13,6 +13,7 @@ interface PrescriptionListProps {
   isLoading: boolean;
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
+  onManageDosage: (prescription: Prescription) => void;
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
@@ -26,6 +27,7 @@ export function PrescriptionList({
   isLoading,
   onLogDelivery,
   onViewLogs,
+  onManageDosage,
   onManageReminders,
   onMarkDose,
   onDelete,
@@ -87,6 +89,7 @@ export function PrescriptionList({
             doseLogCount={doseLogCount}
             onLogDelivery={onLogDelivery}
             onViewLogs={onViewLogs}
+            onManageDosage={onManageDosage}
             onManageReminders={onManageReminders}
             onMarkDose={onMarkDose}
             onDelete={onDelete}

@@ -7,6 +7,7 @@ import {
   subscribeToPrescriptions,
   logDelivery,
   deletePrescription,
+  updatePrescriptionDoseChanges,
   updatePrescriptionReminder,
 } from './services/prescriptionService';
 import {
@@ -15,7 +16,7 @@ import {
   deleteDoseLog,
 } from './services/doseLogService';
 import type { DeliveryEvent } from './services/deliveryLog';
-import { DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
+import { DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
 import { CalendarView } from './components/CalendarView';
@@ -23,6 +24,7 @@ import { SignInForm } from './components/SignInForm';
 import { AccountSettings } from './components/AccountSettings';
 import { LogDeliveryModal } from './components/LogDeliveryModal';
 import { DeliveryLogsModal } from './components/DeliveryLogsModal';
+import { DosageModal } from './components/DosageModal';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
 import { SignOutConfirmationModal } from './components/SignOutConfirmationModal';
 import { CategoryManager } from './components/CategoryManager';
@@ -50,6 +52,8 @@ function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPrescriptionForLogs, setSelectedPrescriptionForLogs] = useState<Prescription | null>(null);
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
+  const [selectedPrescriptionForDosage, setSelectedPrescriptionForDosage] = useState<Prescription | null>(null);
+  const [isDosageModalOpen, setIsDosageModalOpen] = useState(false);
   const [selectedPrescriptionForDelete, setSelectedPrescriptionForDelete] = useState<Prescription | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [reminderPrescriptionId, setReminderPrescriptionId] = useState<string | null>(null);
@@ -137,6 +141,18 @@ function App() {
   const handleViewLogs = (prescription: Prescription) => {
     setSelectedPrescriptionForLogs(prescription);
     setIsLogsModalOpen(true);
+  };
+
+  const handleManageDosage = (prescription: Prescription) => {
+    setSelectedPrescriptionForDosage(prescription);
+    setIsDosageModalOpen(true);
+  };
+
+  const handleSaveDoseChanges = async (prescriptionId: string, doseChanges: DoseChange[]) => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    await updatePrescriptionDoseChanges(user.uid, prescriptionId, doseChanges);
   };
 
   const handleSaveDelivery = async (prescriptionId: string, event: DeliveryEvent) => {
@@ -373,6 +389,7 @@ function App() {
                     isLoading={isLoadingPrescriptions}
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
+                    onManageDosage={handleManageDosage}
                     onManageReminders={handleManageReminders}
                     onMarkDose={handleMarkDose}
                     onDelete={handleDeletePrescription}
@@ -414,6 +431,7 @@ function App() {
                       isLoading={isLoadingPrescriptions}
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
+                      onManageDosage={handleManageDosage}
                       onManageReminders={handleManageReminders}
                       onMarkDose={handleMarkDose}
                       onDelete={handleDeletePrescription}
@@ -498,6 +516,18 @@ function App() {
           }}
         />
 
+        <DosageModal
+          prescription={selectedPrescriptionForDosage}
+          isOpen={isDosageModalOpen}
+          onClose={() => {
+            setIsDosageModalOpen(false);
+            setSelectedPrescriptionForDosage(null);
+          }}
+          onSave={handleSaveDoseChanges}
+          onError={(message) => showToast(message, true)}
+          onSuccess={(message) => showToast(message)}
+        />
+
         <MedicationReminderModal
           prescription={selectedPrescriptionForReminder}
           doseLogs={doseLogs}
@@ -518,7 +548,6 @@ function App() {
           onClose={() => setIsDoseHistoryOpen(false)}
           onUndoDose={handleUndoDose}
         />
-
         <DeleteConfirmationModal
           prescription={selectedPrescriptionForDelete}
           isOpen={isDeleteModalOpen}
