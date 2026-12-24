@@ -26,6 +26,8 @@ The script checks for `uk.co.itsnoahevans.prescriptions` and prepares two ignore
 
 The app saves each delivery on the phone even when you have no signal. Once you’re back online, open **Settings → Sync** to see what’s reached your account. A prescription can appear on the website while its photos are still uploading.
 
+If you logged a delivery wrongly, tap it under **Delivery history** to correct or remove it. The history keeps the first entry. This works offline too, and syncs after the delivery itself.
+
 Editing the same note offline and on the website can leave two different copies. You can discard just the failed edit and keep a delivery you logged afterwards. You’ll see any changes that depended on the edit in the queue for review. If your session expires, sign back in to the same account to resume syncing.
 
 ## Stock estimates and reminders

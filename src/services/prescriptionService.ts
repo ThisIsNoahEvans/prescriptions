@@ -15,7 +15,7 @@ import { getFirebaseDb } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
 import { DoseChange, MedicationReminder, Prescription } from '../types';
 import { normalizeMedicationReminder } from '../utils/medicationReminders';
-import { type DeliveryEvent, recordDelivery } from './deliveryLog';
+import { type DeliveryEvent, type DeliveryValues, recordCorrection, recordDelivery } from './deliveryLog';
 
 const COLLECTION_NAME = 'prescriptions';
 
@@ -60,6 +60,21 @@ export async function logDelivery(
 ): Promise<void> {
   const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
   await recordDelivery(ref, event);
+}
+
+/**
+ * Correct a logged delivery, or remove it with quantity 0. The original entry
+ * stays in the history. See recordCorrection for conflicts and retries.
+ */
+export async function correctDelivery(
+  userId: string,
+  prescriptionId: string,
+  deliveryId: string,
+  seen: DeliveryValues,
+  next: DeliveryValues
+): Promise<void> {
+  const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
+  await recordCorrection(ref, deliveryId, seen, next);
 }
 
 /**

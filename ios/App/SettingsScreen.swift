@@ -99,7 +99,7 @@ struct AlertSettings: View {
         let settings = tracker.journal.reminders
         Form {
             Section {
-                Toggle("Local notifications", isOn: Binding(get: { settings.enabled }, set: changeEnabled))
+                Toggle("Local notifications", isOn: Binding(get: { settings.enabled }, set: { changeEnabled($0) }))
                     .disabled(requesting)
                 if settings.enabled {
                     DatePicker("Remind me at", selection: time, displayedComponents: .hourAndMinute)

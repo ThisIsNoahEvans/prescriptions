@@ -26,6 +26,8 @@ enum Change: Codable, Equatable, Sendable {
     case create(Prescription)
     case edit(String, FieldEdit)
     case deliver(String, Delivery)
+    /// `from` is the delivery the person was looking at when they changed it.
+    case correct(String, from: Delivery, DeliveryCorrection)
     case attach(String, PackPhoto)
     case detach(String, PackPhoto)
     case remove(Prescription)
@@ -39,6 +41,7 @@ enum Change: Codable, Equatable, Sendable {
         case .create: "Add prescription"
         case .edit: "Edit prescription"
         case .deliver: "Log delivery"
+        case .correct(_, _, let correction): correction.quantity == 0 ? "Remove delivery" : "Correct delivery"
         case .attach: "Upload photo"
         case .detach: "Remove photo"
         case .remove: "Delete prescription"
@@ -57,6 +60,10 @@ enum Change: Codable, Equatable, Sendable {
             label = library.prescription(id)?.name
         case .deliver(let id, let delivery):
             label = [library.prescription(id)?.name, "\(delivery.quantity) tablets", delivery.date.full]
+                .compactMap { $0 }.joined(separator: " · ")
+        case .correct(let id, let before, let correction):
+            let entry = correction.delivery ?? before
+            label = [library.prescription(id)?.name, "\(entry.quantity) tablets", entry.date.full]
                 .compactMap { $0 }.joined(separator: " · ")
         case .category(_, let after): label = after.name
         case .deleteCategory(let id): label = library.category(id)?.name
@@ -80,7 +87,7 @@ enum Change: Codable, Equatable, Sendable {
     func affectedRecordChanged(from old: Library, to new: Library) -> Bool {
         switch self {
         case .create, .category(before: nil, after: _): return true
-        case .edit(let id, _), .deliver(let id, _), .attach(let id, _), .detach(let id, _):
+        case .edit(let id, _), .deliver(let id, _), .correct(let id, _, _), .attach(let id, _), .detach(let id, _):
             return old.prescription(id) != new.prescription(id)
         case .remove(let previous): return old.prescription(previous.id) != new.prescription(previous.id)
         case .category(_, let category): return old.category(category.id) != new.category(category.id)
@@ -154,7 +161,7 @@ extension Library {
             if checkConflict && defaults != before && defaults != after { throw TrackerError.conflict }
             defaults = after
         case .cleanup: break
-        case .edit(let id, _), .deliver(let id, _), .attach(let id, _), .detach(let id, _):
+        case .edit(let id, _), .deliver(let id, _), .correct(let id, _, _), .attach(let id, _), .detach(let id, _):
             guard let index = prescriptions.firstIndex(where: { $0.id == id }) else { throw TrackerError.missing }
             var record = prescriptions[index]
             switch change {
@@ -165,6 +172,14 @@ extension Library {
                 } else {
                     record.deliveries.append(delivery)
                 }
+            case .correct(_, let before, let correction):
+                guard !record.corrections.contains(where: { $0.id == correction.id }) else { break }
+                guard let entry = record.history.first(where: { $0.id == correction.deliveryID }) else {
+                    throw TrackerError.missing
+                }
+                if entry.current == correction.delivery { break }
+                if checkConflict && entry.current != before { throw TrackerError.conflict }
+                record.corrections.append(correction)
             case .attach(_, let photo):
                 if let i = record.photos.firstIndex(where: { $0.id == photo.id }) {
                     if photo.remoteURL != nil { record.photos[i] = photo }
@@ -231,11 +246,16 @@ struct Journal: Codable, Equatable, Sendable {
 
     mutating func acknowledge(_ id: UUID, applied: Change, snapshotAdvanced: Bool = false) throws {
         guard pending.first?.id == id else { return }
-        // Deliveries are append-only. The server's acknowledgement proves this
-        // specific ID was committed, even if an unrelated snapshot arrived
-        // during the transaction. Apply once, without recreating a deleted record.
+        // Deliveries and corrections are append-only. The server's acknowledgement
+        // proves this specific ID was committed, even if an unrelated snapshot
+        // arrived during the transaction. Apply once, without recreating a
+        // deleted record.
         if case .deliver = applied {
             do { try confirmed.apply(applied, checkConflict: true) }
+            catch let error as TrackerError where error == .missing { }
+        } else if case .correct = applied {
+            // The server already checked for a conflict.
+            do { try confirmed.apply(applied) }
             catch let error as TrackerError where error == .missing { }
         } else if !snapshotAdvanced {
             do {

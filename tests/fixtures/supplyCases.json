@@ -1,5 +1,5 @@
 {
-  "_comment": "Synthetic records. Both tests/supplyCalculator.test.ts (web) and functions/test/supplyCalculator.test.ts (reminder job) run every case and must produce the same expected values. Dates are YYYY-MM-DD, stored as 00:00 UTC like the web form and iOS. 'timeZone' is the device or server zone for the run; 'localTime' is the browser's local clock time on 'today' (the job always runs at 09:00 UTC). lastDay is the last day with a full dose in stock; remaining and daysLeft are after today's dose.",
+  "_comment": "Synthetic records. Both tests/supplyCalculator.test.ts (web) and functions/test/supplyCalculator.test.ts (reminder job) run every case and must produce the same expected values. Dates are YYYY-MM-DD, stored as 00:00 UTC like the web form and iOS. 'timeZone' is the device or server zone for the run; 'localTime' is the browser's local clock time on 'today' (the job always runs at 09:00 UTC). lastDay is the last day with a full dose in stock; remaining and daysLeft are after today's dose. Each correction is [index in deliveries, date, quantity], where quantity 0 removes the delivery.",
   "cases": [
     {
       "name": "ordinary after-today estimate",
@@ -124,6 +124,30 @@
       "today": "2025-06-01",
       "record": { "start": "2025-05-25", "startSupply": 10, "dailyDose": 1, "deliveries": [["2025-06-02", 28]] },
       "expect": { "remaining": 2, "daysLeft": 2, "lastDay": "2025-06-03", "reorderDay": "2025-05-24", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "corrected quantity and date replace the logged ones",
+      "today": "2025-03-12",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-05", 280], ["2025-03-06", 7]], "corrections": [[0, "2025-03-10", 28]] },
+      "expect": { "remaining": 53, "daysLeft": 53, "lastDay": "2025-05-04", "reorderDay": "2025-04-24", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "removed delivery no longer counts",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-05", 28]], "corrections": [[0, "2025-03-05", 0]] },
+      "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-20", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "last correction of a delivery wins",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-05", 28]], "corrections": [[0, "2025-03-05", 0], [0, "2025-03-05", 10]] },
+      "expect": { "remaining": 30, "daysLeft": 30, "lastDay": "2025-04-09", "reorderDay": "2025-03-30", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "delivery corrected to a later date has not arrived yet",
+      "today": "2025-03-10",
+      "record": { "start": "2025-03-01", "startSupply": 30, "dailyDose": 1, "deliveries": [["2025-03-05", 28]], "corrections": [[0, "2025-03-11", 28]] },
+      "expect": { "remaining": 20, "daysLeft": 20, "lastDay": "2025-03-30", "reorderDay": "2025-03-20", "hasCoverage": true, "startsLater": false, "gap": false }
     },
     {
       "name": "dose taper: 2 a day for a week, then 1 a day (during first week)",

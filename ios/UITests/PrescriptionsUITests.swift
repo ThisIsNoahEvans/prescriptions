@@ -55,6 +55,55 @@ final class PrescriptionsUITests: XCTestCase {
         XCTAssertEqual(relaunched.staticTexts["stock.amount"].label, "55")
     }
 
+    func testUndoCorrectAndRemoveDelivery() {
+        let app = launch()
+        add("Example pack", app: app)
+        tap(app.buttons["prescription.row"].firstMatch)
+        let amount = app.staticTexts["stock.amount"]
+        func expectStock(_ value: String, line: UInt = #line) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", value), object: amount)
+            XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 8), .completed, "Expected \(value)", line: line)
+        }
+        expectStock("27")
+        tap(app.buttons["delivery.add"])
+        tap(app.buttons["delivery.save"])
+        expectStock("55")
+        tap(app.buttons["delivery.undo"])
+        expectStock("27")
+        XCTAssertFalse(app.buttons["delivery.undo"].exists)
+
+        tap(app.buttons["delivery.add"])
+        tap(app.buttons["delivery.save"])
+        expectStock("55")
+        let entry = app.buttons["delivery.entry"]
+        for _ in 0..<6 where !entry.exists || !entry.isHittable { app.swipeUp() }
+        attach("history", app: app)
+        tap(entry)
+        tap(app.buttons["2 packs"])
+        attach("correct", app: app)
+        tap(app.buttons["delivery.save"])
+        for _ in 0..<6 where !amount.exists || !amount.isHittable { app.swipeDown() }
+        expectStock("83")
+
+        for _ in 0..<6 where !entry.exists || !entry.isHittable { app.swipeUp() }
+        tap(entry)
+        let remove = app.buttons["delivery.remove"]
+        for _ in 0..<3 where !remove.exists || !remove.isHittable { app.swipeUp() }
+        tap(remove)
+        tap(app.alerts.buttons["Remove"])
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 8))
+        attach("removed", app: app)
+        for _ in 0..<6 where !amount.exists || !amount.isHittable { app.swipeDown() }
+        expectStock("27")
+    }
+
+    private func attach(_ name: String, app: XCUIApplication) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     func testCalendarAndSettingsFromDeviceWelcome() {
         let app = launch(["-show-welcome"])
         tap(app.buttons["use-device"])

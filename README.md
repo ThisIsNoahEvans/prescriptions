@@ -12,15 +12,24 @@ The web app, the reminder emails and the iPhone app work out stock the same way:
 
 - Start dates and delivery dates are calendar dates, so daylight saving changes and time zones do not shift them.
 - A delivery counts from its date, before that day's dose. A delivery dated after today does not count yet.
+- A corrected delivery counts with its new date and quantity. A removed delivery does not count.
 - Optional scheduled dose changes (for example, 2 a day for a week, then 1 a day) take effect on their calendar dates and drive stock, run-out dates, and reminders.
 - Nothing is used before the start date. Days with no stock left do not use up a later delivery.
 - Counts are after today's dose. The reorder date is the last covered day minus the prescription's delivery time (10 days unless set).
 
-"Today" is your device's date in the web app. Reminder emails are sent at 09:00 UTC and use that day's UTC date. That is the same as your local date anywhere from UTC−9 to UTC+14. The web app and the reminder job share the same code for this arithmetic (`src/utils/supplyMath.ts` and `src/utils/civilDay.ts`, copied into `functions/src/utils/`).
+"Today" is your device's date in the web app. Reminder emails are sent at 09:00 UTC and use that day's UTC date. That is the same as your local date anywhere from UTC−9 to UTC+14. The web app and the reminder job share the same code for this arithmetic (`src/utils/supplyMath.ts`, `src/utils/civilDay.ts` and `src/utils/deliveryCorrections.ts`, copied into `functions/src/utils/`).
 
 Each reorder reminder is sent once, on the day its threshold falls on. If that day's run was missed, or you add a prescription that is already inside its threshold, the next run sends it. Only the most urgent reminder due is sent. A delivery that moves the run-out date starts the reminders again.
 
 A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.
+
+## Correcting a delivery
+
+After you log a delivery, **Undo** stays on screen for ten seconds. To fix an older one, open **View Logs** on the web, or tap the delivery under **Delivery history** on the iPhone. You can change its date and quantity or remove it.
+
+The log keeps what was first entered. Each prescription has two lists that only grow: `supplyLog` holds the deliveries as logged, and `supplyCorrections` holds later fixes. A correction names the delivery (`deliveryId`), its new `date` and `quantity` (0 if removed) and when it was made (`correctedAt`). The last correction for a delivery wins. `deliveryId` is the delivery's `eventId`, or `legacy-<position in supplyLog>` for older entries without one.
+
+If another device changed the same delivery first, the correction is not saved and you are asked to check the log. Older versions of either app ignore `supplyCorrections` and show the original values.
 
 ## Development
 
@@ -54,6 +63,8 @@ GitHub Actions (`.github/workflows/checks.yml`) runs on every pull request and e
 
 - Web, on Node 24: `npm ci`, `npm run lint`, `npm run build`, `npm test`.
 - Functions, on Node 22: `npm ci`, `npm run build`, `npm test` in `functions/`.
+- Firestore on Linux uses Java 21 and Firebase CLI 15.32.1 to run the static rules checks, the rules emulator suite and all `tests/*.emulator.ts` integration tests against demo projects.
+- A Linux job compares the proposed merge with its base, or the pushed commit with the previous tip of `main`. Only changes under `ios/` start a macOS runner for `swift test` and an unsigned iPhone simulator build.
 
 The tests need an official Node build of 23.6 or later for the web app, or 22.18 or later for the Functions. Some Linux distribution packages of Node cannot run TypeScript and fail with `ERR_UNKNOWN_FILE_EXTENSION`.
 
@@ -66,6 +77,12 @@ Build with the `VITE_FIREBASE_*` values in `.env`, then deploy Hosting only:
 ```sh
 npm run build
 firebase deploy --only hosting --project ine-things
+```
+
+If the release writes a new field, deploy the Firestore rules first, or the web app's writes are refused:
+
+```sh
+firebase deploy --only firestore:rules --project ine-things
 ```
 
 ## Deploying the Functions

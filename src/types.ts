@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
+import type { DeliveryCorrection, ResolvedDelivery } from './utils/deliveryCorrections';
 
 export interface SupplyLogEntry {
   /**
@@ -9,6 +10,12 @@ export interface SupplyLogEntry {
   date: Timestamp;
   quantity: number;
 }
+
+/** A correction to one delivery. See utils/deliveryCorrections.ts. */
+export type SupplyCorrection = DeliveryCorrection<Timestamp>;
+
+/** A delivery with its latest correction applied. */
+export type Delivery = ResolvedDelivery<Timestamp>;
 
 export interface DoseChange {
   /** Calendar date (00:00 UTC) from which this daily dose applies. */
@@ -46,7 +53,8 @@ export interface Prescription {
   doseChanges?: DoseChange[]; // Optional dated changes to dailyDose (e.g., 2/day for a week, then 1/day)
   startDate: Timestamp;
   startSupply: number;
-  supplyLog: SupplyLogEntry[];
+  supplyLog: SupplyLogEntry[]; // Deliveries as first logged; read them with currentDeliveries()
+  supplyCorrections?: SupplyCorrection[]; // Later fixes to supplyLog entries, oldest first
   photoUrls?: string[]; // Array of Firebase Storage URLs for medication photos
   categoryId?: string; // Optional category ID
   notes?: string; // Optional notes

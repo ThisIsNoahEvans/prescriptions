@@ -28,6 +28,16 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     #expect(restored.bufferDays == 10)
     #expect(Set(restored.deliveries.map(\.id)).count == 2)
     #expect(restored.photos.isEmpty)
+    // The website refers to entries without an eventId by their position.
+    let fix = DeliveryCorrection(deliveryID: "legacy-1", date: start.adding(1), quantity: 7)
+    let removal = DeliveryCorrection.removing(restored.deliveries[0])
+    payload["supplyCorrections"] = [codec.correction(fix), codec.correction(removal)]
+    let corrected = try codec.prescription(id: record.id, data: payload)
+    #expect(corrected.corrections == [fix, removal])
+    #expect(corrected.received == [Delivery(id: "legacy-1", date: start.adding(1), quantity: 7)])
+    #expect(corrected.deliveries == restored.deliveries)
+    payload["supplyCorrections"] = [["deliveryId": "legacy-1"]]
+    #expect(throws: TrackerError.self) { try codec.prescription(id: record.id, data: payload) }
 }
 
 @Test func rejectMalformedAndUnsafeValues() throws {

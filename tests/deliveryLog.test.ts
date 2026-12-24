@@ -50,7 +50,7 @@ describe('supply log entries', () => {
   it('reject missing IDs, invalid dates and non-integer or non-positive quantities', () => {
     assert.throws(() => toSupplyLogEntry({ eventId: '', date: DAY, quantity: 1 }));
     assert.throws(() => toSupplyLogEntry({ eventId: 'e', date: new Date('nope'), quantity: 1 }));
-    for (const quantity of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const quantity of [0, -1, 1.5, 1_000_001, Number.NaN, Number.POSITIVE_INFINITY]) {
       assert.equal(isValidDeliveryQuantity(quantity), false);
       assert.throws(() => toSupplyLogEntry({ eventId: 'e', date: DAY, quantity }));
     }

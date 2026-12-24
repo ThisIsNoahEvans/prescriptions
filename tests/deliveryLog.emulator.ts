@@ -1,11 +1,14 @@
-// firebase emulators:exec --only firestore --project demo-delivery --config firebase.delivery.json 'node --test tests/deliveryLog.emulator.ts'
+// firebase emulators:exec --only firestore --project demo-delivery --config firebase.delivery.json 'node --import ./tests/support/resolve-ts.mjs --test tests/deliveryLog.emulator.ts'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deleteApp, initializeApp } from 'firebase/app';
 import {
   connectFirestoreEmulator, doc, getDocFromServer, getFirestore, setDoc, Timestamp,
 } from 'firebase/firestore';
-import { prepareDeliverySubmission, recordDelivery, toSupplyLogEntry } from '../src/services/deliveryLog.ts';
+import {
+  DeliveryChangedError, prepareDeliverySubmission, recordCorrection, recordDelivery, toSupplyLogEntry,
+} from '../src/services/deliveryLog.ts';
+import { currentDeliveries } from '../src/utils/deliveryCorrections.ts';
 
 test('concurrent deliveries and retries preserve existing prescription data', async (t) => {
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:18551');
@@ -52,4 +55,49 @@ test('concurrent deliveries and retries preserve existing prescription data', as
     error.code === 'permission-denied' || error.code === 'not-found'
   );
   assert.equal((await getDocFromServer(missing)).exists(), false);
+});
+
+test('corrections keep the log, reject stale edits and tolerate retries', async (t) => {
+  const app = initializeApp({ projectId: 'demo-delivery' }, 'corrections');
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: 'synthetic-owner' } });
+  const ref = doc(db, 'users', 'synthetic-owner', 'prescriptions', crypto.randomUUID());
+  const day = (iso: string) => Timestamp.fromDate(new Date(iso));
+  const legacy = { date: day('2026-12-01'), quantity: 280 };
+  const original = {
+    name: 'Synthetic medicine', packSize: 28, dailyDose: 1, startDate: legacy.date, startSupply: 14,
+    photoUrls: [], createdAt: legacy.date, supplyLog: [legacy, legacy],
+  };
+  await setDoc(ref, original);
+  const read = async () => (await getDocFromServer(ref)).data()!;
+
+  const fixed = { date: day('2026-12-02'), quantity: 28 };
+  await recordCorrection(ref, 'legacy-1', legacy, fixed);
+  await recordCorrection(ref, 'legacy-1', legacy, fixed); // A retry after a lost response.
+  let data = await read();
+  assert.deepEqual(data.supplyLog, original.supplyLog);
+  assert.equal(data.supplyCorrections.length, 1);
+
+  const stale = recordCorrection(ref, 'legacy-1', legacy, { ...legacy, quantity: 0 });
+  await assert.rejects(stale, DeliveryChangedError);
+  await assert.rejects(recordCorrection(ref, 'missing', legacy, fixed), DeliveryChangedError);
+  await assert.rejects(recordCorrection(ref, 'legacy-1', fixed, { ...fixed, quantity: 1.5 }));
+
+  // Two devices change the same delivery at once: exactly one succeeds.
+  const results = await Promise.allSettled([
+    recordCorrection(ref, 'legacy-1', fixed, { ...fixed, quantity: 0 }),
+    recordCorrection(ref, 'legacy-1', fixed, { ...fixed, quantity: 14 }),
+  ]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
+
+  // Undo a delivery that has just been logged.
+  const { event } = prepareDeliverySubmission(null, ref.id, new Date('2026-12-05'), 28);
+  await recordDelivery(ref, event);
+  const logged = toSupplyLogEntry(event);
+  await recordCorrection(ref, event.eventId, logged, { ...logged, quantity: 0 });
+  data = await read();
+  assert.equal(data.supplyLog.length, 3);
+  assert.equal(data.supplyCorrections.length, 3);
+  assert.deepEqual(currentDeliveries(data.supplyLog, data.supplyCorrections).some(({ id }) => id === event.eventId), false);
 });

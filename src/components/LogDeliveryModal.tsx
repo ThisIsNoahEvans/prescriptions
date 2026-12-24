@@ -4,6 +4,7 @@ import { Prescription } from '../types';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
 import { logSafeError } from '../utils/safeLog';
 import {
+  MAX_DELIVERY_QUANTITY,
   type DeliveryEvent,
   type PendingDelivery,
   isValidDeliveryQuantity,
@@ -16,7 +17,7 @@ interface LogDeliveryModalProps {
   onClose: () => void;
   onSave: (prescriptionId: string, event: DeliveryEvent) => Promise<void>;
   onError: (message: string) => void;
-  onSuccess: (message: string) => void;
+  onSuccess: (message: string, prescriptionId: string, event: DeliveryEvent) => void;
 }
 
 export function LogDeliveryModal({
@@ -53,7 +54,7 @@ export function LogDeliveryModal({
     const quantityNum = Number(quantity);
 
     if (isNaN(deliveryDateObj.getTime()) || !isValidDeliveryQuantity(quantityNum)) {
-      onError('Please enter a valid date and a whole-number quantity.');
+      onError('Please enter a valid date and a whole number of tablets between 1 and 1,000,000.');
       return;
     }
 
@@ -70,7 +71,7 @@ export function LogDeliveryModal({
       if (pendingDelivery.current === submission) {
         pendingDelivery.current = null;
       }
-      onSuccess(`Delivery logged for ${prescription.name}.`);
+      onSuccess(`Delivery logged for ${prescription.name}.`, prescription.id, submission.event);
       onClose();
       setQuantity(prescription.packSize.toString());
       setDeliveryDate(formatDateYYYYMMDD(new Date()));
@@ -116,6 +117,7 @@ export function LogDeliveryModal({
               type="number"
               id="delivery-quantity"
               min="1"
+              max={MAX_DELIVERY_QUANTITY}
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               required

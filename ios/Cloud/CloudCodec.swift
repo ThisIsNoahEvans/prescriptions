@@ -31,11 +31,22 @@ struct CloudCodec: Sendable {
             let eventID = item["eventId"] as? String ?? "legacy-\(index)"
             return Delivery(id: eventID, date: Day(webDate: date.dateValue()), quantity: quantity)
         }
+        guard let fixes = (data["supplyCorrections"] ?? [[String: Any]]()) as? [[String: Any]] else {
+            throw TrackerError.invalidData
+        }
+        let corrections = try fixes.map { item -> DeliveryCorrection in
+            guard let id = item["correctionId"] as? String, let deliveryID = item["deliveryId"] as? String,
+                  let date = item["date"] as? Timestamp, let quantity = integer(item["quantity"]), quantity >= 0,
+                  let correctedAt = item["correctedAt"] as? Timestamp else { throw TrackerError.invalidData }
+            return DeliveryCorrection(id: id, deliveryID: deliveryID, date: Day(webDate: date.dateValue()),
+                                      quantity: quantity, correctedAt: correctedAt.dateValue())
+        }
         let buffer = integer(data["reorderBufferDays"]).flatMap { Thresholds.range.contains($0) ? $0 : nil }
         let record = Prescription(
             id: id, name: name, packSize: packSize, dailyDose: dose,
             asNeeded: data["asNeeded"] as? Bool, startDate: Day(webDate: start.dateValue()),
-            startSupply: amount, deliveries: entries, photos: try photos(data, id: id),
+            startSupply: amount, deliveries: entries, corrections: corrections,
+            photos: try photos(data, id: id),
             categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
             thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10, createdAt: created.dateValue()
         )
@@ -59,9 +70,15 @@ struct CloudCodec: Sendable {
         ["eventId": delivery.id, "date": Timestamp(date: delivery.date.webDate), "quantity": delivery.quantity]
     }
 
+    func correction(_ correction: DeliveryCorrection) -> [String: Any] {
+        ["correctionId": correction.id, "deliveryId": correction.deliveryID,
+         "date": Timestamp(date: correction.date.webDate), "quantity": correction.quantity,
+         "correctedAt": Timestamp(date: correction.correctedAt)]
+    }
+
     func newPrescription(_ record: Prescription) throws -> [String: Any] {
         try record.validate()
-        guard record.photos.isEmpty, record.deliveries.isEmpty else { throw TrackerError.invalidData }
+        guard record.photos.isEmpty, record.deliveries.isEmpty, record.corrections.isEmpty else { throw TrackerError.invalidData }
         var data: [String: Any] = [
             "name": record.name, "packSize": record.packSize,
             "dailyDose": NSDecimalNumber(decimal: record.dailyDose).doubleValue,

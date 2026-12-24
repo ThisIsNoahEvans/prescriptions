@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { currentDeliveries } from '../utils/deliveryCorrections';
 import { Prescription, SupplyInfo, Category, DoseStatus } from '../types';
 import { formatDisplayDate, normalizeDate, dateDiffInDays, storedDateToLocal } from '../utils/dateUtils';
 import { civilDayFromLocalDate, civilDayToLocalDate } from '../utils/civilDay';
@@ -119,9 +120,9 @@ export function PrescriptionCard({
   return (
     <>
       <div className="bg-white dark:bg-gray-800 shadow-lg rounded-xl p-6 border border-gray-200 dark:border-gray-700 transition-shadow hover:shadow-xl flex flex-col h-full">
-        <div className="flex flex-col md:flex-row justify-between md:items-center mb-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h3 className="text-3xl font-bold text-gray-900 dark:text-white break-words">{prescription.name}</h3>
+        <div className="flex flex-col md:flex-row md:flex-wrap justify-between md:items-center gap-x-3 gap-y-2 mb-4">
+          <div className="flex items-center gap-3 flex-wrap min-w-0 max-w-full">
+            <h3 className="text-3xl font-bold text-gray-900 dark:text-white min-w-0 break-words">{prescription.name}</h3>
             {category && (
               <div className="flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium bg-gray-100 dark:bg-gray-700 flex-shrink-0">
                 <div
@@ -157,7 +158,7 @@ export function PrescriptionCard({
               </button>
             )}
           </div>
-          <span className="text-lg font-semibold text-blue-700 dark:text-blue-400 mt-2 md:mt-0 flex-shrink-0 whitespace-nowrap">
+          <span className="text-lg font-semibold text-blue-700 dark:text-blue-400 max-w-full break-words">
             {supplyInfo ? `~${Math.round(supplyInfo.currentSupply)} tablets left after today` : 'As needed'}
           </span>
         </div>
@@ -315,22 +316,22 @@ export function PrescriptionCard({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 mt-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-3 mt-auto">
           <button
             onClick={() => onLogDelivery(prescription)}
-            className="log-delivery-btn flex-1 bg-green-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-green-700 shadow-md transition-all duration-200 text-sm sm:text-base whitespace-nowrap min-w-0 overflow-hidden text-ellipsis"
+            className="log-delivery-btn flex-1 bg-green-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-green-700 shadow-md transition-all duration-200 text-sm sm:text-base sm:flex-auto break-words"
           >
             Log Delivery
           </button>
           <button
             onClick={() => onViewLogs(prescription)}
-            className="view-logs-btn flex-1 bg-blue-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-blue-700 shadow-md transition-all duration-200 text-sm sm:text-base whitespace-nowrap min-w-0 overflow-hidden text-ellipsis"
+            className="view-logs-btn flex-1 bg-blue-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-blue-700 shadow-md transition-all duration-200 text-sm sm:text-base sm:flex-auto break-words"
           >
-            View Logs ({prescription.supplyLog.length + 1})
+            View Logs ({currentDeliveries(prescription.supplyLog, prescription.supplyCorrections).length + 1})
           </button>
           <button
             onClick={handleDelete}
-            className="delete-btn flex-1 bg-red-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-red-700 shadow-md transition-all duration-200 text-sm sm:text-base whitespace-nowrap min-w-0 overflow-hidden text-ellipsis"
+            className="delete-btn flex-1 bg-red-600 text-white font-bold py-3 px-4 sm:px-6 rounded-lg hover:bg-red-700 shadow-md transition-all duration-200 text-sm sm:text-base sm:flex-auto break-words"
           >
             Delete
           </button>

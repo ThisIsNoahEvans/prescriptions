@@ -64,6 +64,7 @@ struct PrescriptionList: View {
     @State private var showingSync = false
     @State private var adding = false
     @State private var delivery: Prescription?
+    @State private var logged: LoggedDelivery?
     @State private var sharing = false
 
     private var items: [StockRow] {
@@ -178,7 +179,12 @@ struct PrescriptionList: View {
             .sheet(isPresented: $adding) {
                 PrescriptionEditor(today: session.today, defaults: tracker.library.defaults)
             }
-            .sheet(item: $delivery) { record in DeliveryEditor(record: record, today: session.today) }
+            .undoDelivery($logged)
+            .sheet(item: $delivery) { record in
+                DeliveryEditor(record: record, today: session.today) {
+                    logged = LoggedDelivery(recordID: record.id, name: record.name, delivery: $0)
+                }
+            }
             .sheet(isPresented: $showingSync) {
                 NavigationStack { SyncScreen().toolbar { Button("Done") { showingSync = false } } }
             }

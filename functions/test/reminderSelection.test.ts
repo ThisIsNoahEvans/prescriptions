@@ -18,6 +18,7 @@ interface Fixture {
   asNeeded?: boolean;
   start?: number;
   deliveries?: Array<[number, number]>;
+  corrections?: Array<[number, number, number]>; // index in deliveries, day, quantity
   doseChanges?: Array<[number, number]>;
   emailThresholds?: number[];
   embeddedId?: string;
@@ -32,6 +33,12 @@ function snapshot(docId: string, f: Fixture): PrescriptionSnapshot {
     startSupply: f.startSupply,
     supplyLog: (f.deliveries ?? []).map(([day, quantity]) => ({ date: ts(daysFromToday(day)), quantity })),
   };
+  if (f.corrections) {
+    data.supplyCorrections = f.corrections.map(([index, day, quantity], n) => ({
+      correctionId: `correction-${n}`, deliveryId: `legacy-${index}`,
+      date: ts(daysFromToday(day)), quantity, correctedAt: ts(RUN),
+    }));
+  }
   // Web and iOS records have no embedded id; only legacy or copied data might.
   if (f.embeddedId !== undefined) data.id = f.embeddedId;
   if (f.asNeeded) data.asNeeded = true;
@@ -109,6 +116,25 @@ test('same-day run-out reminders respect delivery logs', async () => {
   assert.equal(mailer.sent.length, 1);
   assert.equal(mailer.sent[0].subject, 'Run Out Day Reminders: 2 Prescription(s)');
   assert.doesNotMatch(mailer.sent[0].html, /Charlie/);
+});
+
+test('reminders follow corrected and removed deliveries', () => {
+  // Each record has 11 in stock from today, so its reorder reminder is due
+  // today unless a delivery moves the run-out date.
+  const base = { startSupply: 11, dailyDose: 1 };
+  const selection = selectReminders([
+    snapshot('counted', { ...base, name: 'Alpha', deliveries: [[0, 28]] }),
+    snapshot('removed', { ...base, name: 'Bravo', deliveries: [[0, 28]], corrections: [[0, 0, 0]] }),
+    snapshot('postponed', { ...base, name: 'Bravo', deliveries: [[0, 28]], corrections: [[0, 3, 28]] }),
+  ], [10], RUN);
+  assert.deepEqual(selection.reorder.map((item) => item.prescriptionId), ['removed', 'postponed']);
+
+  // A removed delivery today does not hold back the run-out reminder.
+  const runOut = selectReminders([
+    snapshot('small', { name: 'Alpha', startSupply: 2, dailyDose: 2, deliveries: [[0, 1]] }),
+    snapshot('undone', { name: 'Bravo', startSupply: 2, dailyDose: 2, deliveries: [[0, 1]], corrections: [[0, 0, 0]] }),
+  ], [10], RUN);
+  assert.deepEqual(runOut.runOut.map((item) => item.prescriptionId), ['undone']);
 });
 
 test('a failed send is counted and the other email still goes', async () => {

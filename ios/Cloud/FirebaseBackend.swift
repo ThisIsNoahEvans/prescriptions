@@ -221,7 +221,7 @@ final class FirebaseBackend: AccountBackend {
                 let current = try codec.prescription(id: previous.id, data: data)
                 guard current.matchesForDeletion(previous) else { throw TrackerError.conflict }
                 tx.deleteDocument(ref)
-            case .deliver(let id, _), .edit(let id, _), .attach(let id, _), .detach(let id, _):
+            case .deliver(let id, _), .correct(let id, _, _), .edit(let id, _), .attach(let id, _), .detach(let id, _):
                 let ref = prescriptions.document(id)
                 guard let data = try tx.getDocument(ref).data() else { throw TrackerError.missing }
                 let current = try codec.prescription(id: id, data: data)
@@ -237,6 +237,9 @@ final class FirebaseBackend: AccountBackend {
                     tx.updateData(codec.edit(field), forDocument: ref)
                 case .deliver(_, let delivery):
                     tx.updateData(["supplyLog": FieldValue.arrayUnion([codec.delivery(delivery)])], forDocument: ref)
+                case .correct(_, _, let correction):
+                    tx.updateData(["supplyCorrections": FieldValue.arrayUnion([codec.correction(correction)])],
+                                  forDocument: ref)
                 case .attach, .detach:
                     let urls = updated.photos.compactMap(\.remoteURL)
                     guard urls.count == updated.photos.count else { throw TrackerError.invalidPhoto }
