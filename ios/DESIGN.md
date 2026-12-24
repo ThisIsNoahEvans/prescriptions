@@ -101,6 +101,7 @@ The strip has a 14 pt radius and a quaternary fill at 60% opacity. Each circular
 - **Prescription row.** Pair the name with any photo count. Show category, order status and supply, then one optional line of notes. Group the row for VoiceOver. Make Log Delivery available from the trailing swipe, context menu, accessibility action and details.
 - **Coverage strip.** Count seven days beginning tomorrow. With Differentiate Without Colour, replace the well highlight with a checkmark. Hide weekday initials at accessibility text sizes and announce the covered count once.
 - **Delivery form.** Keep the field label visible beside the amount. Offer one, two or three packs and accept a custom quantity. Preview the balance and dates before saving. Explain invalid quantities inline, disable Save for them and confirm matching deliveries.
+- **Delivery correction.** After saving, offer Undo in a bar above the tab bar for ten seconds. With VoiceOver on, keep it until the next delivery is logged. Tap an entry in the delivery history to reuse the delivery form for its date and amount, or to remove it after a confirmation. Keep the first logged values visible under a corrected or removed entry.
 - **Calendar.** Put the legend and agenda below `UICalendarView`. Identify which estimates depend on a future delivery.
 - **Sync.** Link the current status to Sync when a change needs attention. Name the affected record when known.
 
