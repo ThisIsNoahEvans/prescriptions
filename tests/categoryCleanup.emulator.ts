@@ -31,6 +31,7 @@ mock.module('firebase/firestore', {
       }),
   },
 });
+const { emulatorAdmin } = await import('./support/emulatorAdmin.ts');
 const { deleteCategoryAndReferences } = await import('../src/services/categoryCleanup.ts');
 
 const day = Timestamp.fromDate(new Date('2026-12-01'));
@@ -55,7 +56,8 @@ function prescription(categoryId?: string) {
 const rx = (db: Firestore, owner: string, id: string) => doc(db, 'users', owner, 'prescriptions', id);
 const cat = (db: Firestore, owner: string, id: string) => doc(db, 'users', owner, 'categories', id);
 
-async function seed(db: Firestore, owner: string, prescriptions: Record<string, string | undefined>) {
+async function seed(t: TestContext, owner: string, prescriptions: Record<string, string | undefined>) {
+  const db = emulatorAdmin(t);
   for (const id of ['cat-a', 'cat-b']) {
     await setDoc(cat(db, owner, id), { name: id, color: '#3B82F6', createdAt: day });
   }
@@ -70,8 +72,8 @@ test('clears only the deleted category, for this owner, and keeps every other fi
   const web = client(t, owner);
   const phone = client(t, owner);
   const otherDb = client(t, other);
-  await seed(web, owner, { used1: 'cat-a', used2: 'cat-a', unrelated: 'cat-b', none: undefined });
-  await seed(otherDb, other, { used: 'cat-a' });
+  await seed(t, owner, { used1: 'cat-a', used2: 'cat-a', unrelated: 'cat-b', none: undefined });
+  await seed(t, other, { used: 'cat-a' });
 
   assert.equal(await deleteCategoryAndReferences(web, owner, 'cat-a'), 2);
 
@@ -90,7 +92,7 @@ test('clears only the deleted category, for this owner, and keeps every other fi
 test('finishes a cleanup that stopped after the category was deleted', async (t) => {
   const owner = crypto.randomUUID();
   const db = client(t, owner);
-  await seed(db, owner, { used: 'cat-a' });
+  await seed(t, owner, { used: 'cat-a' });
   await deleteDoc(cat(db, owner, 'cat-a'));
 
   assert.equal(await deleteCategoryAndReferences(db, owner, 'cat-a'), 1);
@@ -101,9 +103,10 @@ test('finishes a cleanup that stopped after the category was deleted', async (t)
 test('clears more prescriptions than fit in one transaction chunk', async (t) => {
   const owner = crypto.randomUUID();
   const db = client(t, owner);
-  await seed(db, owner, {});
-  const batch = writeBatch(db);
-  for (let i = 0; i < 101; i++) batch.set(rx(db, owner, `rx-${i}`), prescription('cat-a'));
+  await seed(t, owner, {});
+  const admin = emulatorAdmin(t);
+  const batch = writeBatch(admin);
+  for (let i = 0; i < 101; i++) batch.set(rx(admin, owner, `rx-${i}`), prescription('cat-a'));
   await batch.commit();
 
   assert.equal(await deleteCategoryAndReferences(db, owner, 'cat-a'), 101);
@@ -116,7 +119,7 @@ test('keeps an assignment that another client changes during the deletion', asyn
   const owner = crypto.randomUUID();
   const web = client(t, owner);
   const phone = client(t, owner);
-  await seed(web, owner, {
+  await seed(t, owner, {
     afterQuery: 'cat-a', beforeCommit: 'cat-a', removed: 'cat-a', untouched: 'cat-a',
   });
   t.after(() => {

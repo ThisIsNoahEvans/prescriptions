@@ -18,7 +18,7 @@ import { LinkProviderModal } from './LinkProviderModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { DeleteMFAConfirmationModal } from './DeleteMFAConfirmationModal';
 import { UnlinkProviderModal } from './UnlinkProviderModal';
-import { getUserSettings, updateUserSettings } from '../services/userSettingsService';
+import { getUserSettings, MAX_EMAIL_THRESHOLDS, updateUserSettings } from '../services/userSettingsService';
 import { logSafeError } from '../utils/safeLog';
 
 interface AccountSettingsProps {
@@ -357,6 +357,10 @@ export function AccountSettings({
 
   // Email threshold handlers
   const handleAddThreshold = () => {
+    if (defaultThresholds.length >= MAX_EMAIL_THRESHOLDS) {
+      onError(`You can set up to ${MAX_EMAIL_THRESHOLDS} reminder thresholds. Remove one first.`);
+      return;
+    }
     const value = parseInt(thresholdInput.trim());
     if (!isNaN(value) && value > 0 && !defaultThresholds.includes(value)) {
       const newThresholds = [...defaultThresholds, value].sort((a, b) => b - a);

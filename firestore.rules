@@ -16,73 +16,67 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // True if `values` has no index `i` or has a positive int there.
-    function positiveIntAt(values, i) {
-      return values.size() <= i || (values[i] is int && values[i] > 0);
-    }
-
-    // True if `values` has no index `i` or has a string there.
-    function stringAt(values, i) {
-      return values.size() <= i || values[i] is string;
-    }
+    // Rules cannot loop, so list checks look at every allowed position. Each list
+    // is first padded with valid values, so shorter lists need no size checks.
 
     // Photo download URLs: at most five, each a string.
     function isPhotoList(urls) {
+      let padded = urls.concat(['', '', '', '', '']);
       return urls is list
         && urls.size() <= 5
-        && stringAt(urls, 0)
-        && stringAt(urls, 1)
-        && stringAt(urls, 2)
-        && stringAt(urls, 3)
-        && stringAt(urls, 4);
+        && padded[0] is string
+        && padded[1] is string
+        && padded[2] is string
+        && padded[3] is string
+        && padded[4] is string;
     }
 
     // Reminder offsets in days: one to ten positive integers.
     function isThresholdList(days) {
+      let padded = days.concat([1, 1, 1, 1, 1, 1, 1, 1, 1]);
       return days is list
         && days.size() > 0
         && days.size() <= 10
-        && positiveIntAt(days, 0)
-        && positiveIntAt(days, 1)
-        && positiveIntAt(days, 2)
-        && positiveIntAt(days, 3)
-        && positiveIntAt(days, 4)
-        && positiveIntAt(days, 5)
-        && positiveIntAt(days, 6)
-        && positiveIntAt(days, 7)
-        && positiveIntAt(days, 8)
-        && positiveIntAt(days, 9);
+        && padded[0] is int && padded[0] > 0
+        && padded[1] is int && padded[1] > 0
+        && padded[2] is int && padded[2] > 0
+        && padded[3] is int && padded[3] > 0
+        && padded[4] is int && padded[4] > 0
+        && padded[5] is int && padded[5] > 0
+        && padded[6] is int && padded[6] > 0
+        && padded[7] is int && padded[7] > 0
+        && padded[8] is int && padded[8] > 0
+        && padded[9] is int && padded[9] > 0;
     }
+
+    // Firestore denies a request that evaluates more than 1000 expressions. A
+    // full-size create comes close, so its map checks use size() and read every
+    // required key (a missing key denies) instead of hasAll() and hasOnly().
 
     // A doseChanges entry: effective date (Timestamp) and positive dailyDose.
     function isDoseChange(entry) {
-      return entry is map
-        && entry.keys().hasAll(['effectiveDate', 'dailyDose'])
-        && entry.keys().hasOnly(['effectiveDate', 'dailyDose'])
+      return entry.size() == 2
         && entry.effectiveDate is timestamp
         && entry.dailyDose is number
         && entry.dailyDose > 0;
     }
 
-    // True if `changes` has no index `i` or has a valid dose change there.
-    function doseChangeAt(changes, i) {
-      return changes.size() <= i || isDoseChange(changes[i]);
-    }
-
     // Scheduled dose changes: up to ten valid entries.
     function isDoseChangeList(changes) {
+      let valid = {'effectiveDate': request.time, 'dailyDose': 1};
+      let padded = changes.concat([valid, valid, valid, valid, valid, valid, valid, valid, valid, valid]);
       return changes is list
         && changes.size() <= 10
-        && doseChangeAt(changes, 0)
-        && doseChangeAt(changes, 1)
-        && doseChangeAt(changes, 2)
-        && doseChangeAt(changes, 3)
-        && doseChangeAt(changes, 4)
-        && doseChangeAt(changes, 5)
-        && doseChangeAt(changes, 6)
-        && doseChangeAt(changes, 7)
-        && doseChangeAt(changes, 8)
-        && doseChangeAt(changes, 9);
+        && isDoseChange(padded[0])
+        && isDoseChange(padded[1])
+        && isDoseChange(padded[2])
+        && isDoseChange(padded[3])
+        && isDoseChange(padded[4])
+        && isDoseChange(padded[5])
+        && isDoseChange(padded[6])
+        && isDoseChange(padded[7])
+        && isDoseChange(padded[8])
+        && isDoseChange(padded[9]);
     }
 
     // Daily medication reminder time in 24-hour HH:MM format.
@@ -98,8 +92,7 @@ service cloud.firestore {
     // Opt-in daily medication reminder configuration: enabled flag plus 1-6 daily times.
     function isMedicationReminder(reminder) {
       return reminder is map
-        && reminder.keys().hasAll(['enabled', 'times'])
-        && reminder.keys().hasOnly(['enabled', 'times'])
+        && reminder.size() == 2
         && reminder.enabled is bool
         && reminder.times is list
         && reminder.times.size() > 0
@@ -194,6 +187,32 @@ service cloud.firestore {
       return appendsOne(oldLog, newLog) && isCorrection(newLog[oldLog.size()]);
     }
 
+    // A new prescription. Updates cannot touch unknown fields, so an extra key
+    // accepted here could never be removed. Add any new field that a client
+    // sends on create to this list before releasing that client. The first eight
+    // are required: each is read below, which denies the write if it is missing.
+    function isValidPrescriptionCreate(data) {
+      return data.keys().hasOnly(['name', 'packSize', 'dailyDose', 'startDate', 'startSupply', 'supplyLog', 'createdAt', 'photoUrls',
+          'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder', 'order'])
+        && data.name is string
+        && data.packSize is int
+        && data.dailyDose is number
+        && data.startDate is timestamp
+        && data.startSupply is int
+        // Deliveries are only ever appended by updates, which validate them.
+        && data.supplyLog == []
+        && data.createdAt is timestamp
+        && isPhotoList(data.photoUrls)
+        && (!('categoryId' in data) || data.categoryId is string)
+        && (!('notes' in data) || data.notes is string)
+        && (!('emailThresholds' in data) || isThresholdList(data.emailThresholds))
+        && (!('reorderBufferDays' in data) || (data.reorderBufferDays is int && data.reorderBufferDays > 0))
+        && (!('asNeeded' in data) || data.asNeeded is bool)
+        && (!('doseChanges' in data) || isDoseChangeList(data.doseChanges))
+        && (!('medicationReminder' in data) || isMedicationReminder(data.medicationReminder))
+        && (!('order' in data) || isOrder(data.order));
+    }
+
     function isValidPrescriptionUpdate() {
       let changed = changedKeys();
       let updated = request.resource.data;
@@ -230,6 +249,14 @@ service cloud.firestore {
         && (!('order' in changed) || !('order' in updated) || isOrder(updated.order));
     }
 
+    function isValidCategoryCreate(data) {
+      return data.keys().hasAll(['name', 'color', 'createdAt'])
+        && data.keys().hasOnly(['name', 'color', 'createdAt'])
+        && data.name is string
+        && data.color is string
+        && data.createdAt is timestamp;
+    }
+
     function isValidCategoryUpdate() {
       let changed = changedKeys();
       let updated = request.resource.data;
@@ -245,24 +272,8 @@ service cloud.firestore {
       allow read: if isOwner(userId);
       
       // Allow create if user is authenticated and owns the prescription
-      allow create: if isOwner(userId) 
-        && request.resource.data.keys().hasAll(['name', 'packSize', 'dailyDose', 'startDate', 'startSupply', 'supplyLog', 'createdAt', 'photoUrls'])
-        && request.resource.data.name is string
-        && request.resource.data.packSize is int
-        && request.resource.data.dailyDose is number
-        && request.resource.data.startDate is timestamp
-        && request.resource.data.startSupply is int
-        && request.resource.data.supplyLog is list
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.photoUrls is list
-        && request.resource.data.photoUrls.size() <= 5
-        && (!('categoryId' in request.resource.data) || request.resource.data.categoryId is string)
-        && (!('notes' in request.resource.data) || request.resource.data.notes is string)
-        && (!('emailThresholds' in request.resource.data) || (request.resource.data.emailThresholds is list && request.resource.data.emailThresholds.size() <= 10 && request.resource.data.emailThresholds.size() > 0))
-        && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0))
-        && (!('doseChanges' in request.resource.data) || isDoseChangeList(request.resource.data.doseChanges))
-        && (!('medicationReminder' in request.resource.data) || isMedicationReminder(request.resource.data.medicationReminder))
-        && (!('order' in request.resource.data) || isOrder(request.resource.data.order));
+      // with only known, valid fields; see isValidPrescriptionCreate.
+      allow create: if isOwner(userId) && isValidPrescriptionCreate(request.resource.data);
       
       // Allow update if user is authenticated and owns the prescription.
       // Only the documented mutable fields may change; see isValidPrescriptionUpdate.
@@ -278,11 +289,7 @@ service cloud.firestore {
       allow read: if isOwner(userId);
       
       // Allow create if user is authenticated and owns the category
-      allow create: if isOwner(userId)
-        && request.resource.data.keys().hasAll(['name', 'color', 'createdAt'])
-        && request.resource.data.name is string
-        && request.resource.data.color is string
-        && request.resource.data.createdAt is timestamp;
+      allow create: if isOwner(userId) && isValidCategoryCreate(request.resource.data);
       
       // Allow update if user is authenticated and owns the category.
       // Only name and color may change; see isValidCategoryUpdate.
@@ -292,10 +299,17 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
     
-    // User settings
+    // User settings. Only settings/email can be written. Any settings document
+    // can be deleted, so account deletion can clear old ones.
     match /users/{userId}/settings/{settingsId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId);
+      allow create: if isOwner(userId) && settingsId == 'email'
+        && request.resource.data.keys().hasOnly(['defaultEmailThresholds'])
+        && isThresholdList(request.resource.data.get('defaultEmailThresholds', null));
+      allow update: if isOwner(userId) && settingsId == 'email'
+        && changedKeys().hasOnly(['defaultEmailThresholds'])
+        && isThresholdList(request.resource.data.get('defaultEmailThresholds', null));
+      allow delete: if isOwner(userId);
     }
 
     // Medication dose history (taken / skipped entries)

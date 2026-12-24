@@ -6,6 +6,9 @@ export interface UserSettings {
   defaultEmailThresholds?: number[]; // Array of days before run out date (e.g., [10, 5])
 }
 
+/** Most reminder days a list can hold. firestore.rules enforces the same limit. */
+export const MAX_EMAIL_THRESHOLDS = 10;
+
 const DEFAULT_EMAIL_THRESHOLDS = [10]; // Default to 10 days
 
 /**
