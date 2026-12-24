@@ -4,10 +4,12 @@ import { Timestamp } from 'firebase/firestore';
 import { addPrescription } from '../services/prescriptionService';
 import { uploadPrescriptionPhoto } from '../services/storageService';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
-import { Prescription } from '../types';
+import { Prescription, TabletIcon } from '../types';
 import { PhotoUpload } from './PhotoUpload';
 import { CategorySelector } from './CategorySelector';
 import { DoseScheduleEditor } from './DoseScheduleEditor';
+import { TabletIconPicker } from './TabletIconPicker';
+import { DEFAULT_TABLET_ICON, normalizeTabletIcon } from '../utils/tabletIcon';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import { getUserSettings } from '../services/userSettingsService';
 import {
@@ -58,6 +60,8 @@ export function AddPrescriptionForm({
   const [enableDailyReminders, setEnableDailyReminders] = useState(false);
   const [reminderTimes, setReminderTimes] = useState<string[]>([]);
   const [reminderTimeInput, setReminderTimeInput] = useState(DEFAULT_REMINDER_TIME);
+  const [showTabletIcon, setShowTabletIcon] = useState(false);
+  const [tabletIcon, setTabletIcon] = useState<TabletIcon>(DEFAULT_TABLET_ICON);
 
   // Load default thresholds when form opens
   useEffect(() => {
@@ -139,6 +143,8 @@ export function AddPrescriptionForm({
           ? { enabled: true, times: normalizedReminderTimes }
           : undefined;
 
+      const normalizedTabletIcon = showTabletIcon ? normalizeTabletIcon(tabletIcon) : null;
+
       const prescriptionData: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'> = {
         name,
         packSize: packSizeNum,
@@ -151,6 +157,7 @@ export function AddPrescriptionForm({
         ...(categoryId && { categoryId }),
         ...(notes.trim() && { notes: notes.trim() }),
         ...(medicationReminder && { medicationReminder }),
+        ...(normalizedTabletIcon && { tabletIcon: normalizedTabletIcon }),
         ...(asNeeded && { asNeeded: true }),
         ...(!asNeeded && emailThresholds.length > 0 && { emailThresholds }),
         ...(!asNeeded && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
@@ -189,6 +196,8 @@ export function AddPrescriptionForm({
       setEnableDailyReminders(false);
       setReminderTimes([]);
       setReminderTimeInput(DEFAULT_REMINDER_TIME);
+      setShowTabletIcon(false);
+      setTabletIcon(DEFAULT_TABLET_ICON);
       
       onSuccess(`${name} added successfully!`);
       // Close with animation
@@ -561,6 +570,34 @@ export function AddPrescriptionForm({
             )}
           </div>
         )}
+
+        <div className="md:col-span-2">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            Tablet Icon (Optional)
+          </label>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            Pick a shape, size, and color so you can recognize this tablet at a glance.
+          </p>
+          <label className="flex items-center gap-2.5 mb-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showTabletIcon}
+              onChange={(e) => setShowTabletIcon(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            <span className="text-sm text-gray-700 dark:text-gray-300">
+              Show a tablet icon for this prescription
+            </span>
+          </label>
+          {showTabletIcon && (
+            <TabletIconPicker
+              value={tabletIcon}
+              onChange={setTabletIcon}
+              disabled={isSubmitting}
+              idPrefix="add-tablet-icon"
+            />
+          )}
+        </div>
 
         <div className="md:col-span-2">
           <PhotoUpload

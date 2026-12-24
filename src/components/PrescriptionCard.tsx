@@ -8,6 +8,8 @@ import { formatReminderTime, type ScheduledDose } from '../utils/medicationRemin
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
 import { OrderControls } from './OrderControls';
+import { TabletIconSvg } from './TabletIconSvg';
+import { formatTabletIconLabel } from '../utils/tabletIcon';
 import { openOrder, type OpenOrder } from '../utils/purchaseOrder';
 
 interface PrescriptionCardProps {
@@ -19,6 +21,7 @@ interface PrescriptionCardProps {
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
   onManageDosage: (prescription: Prescription) => void;
+  onManageTabletIcon?: (prescription: Prescription) => void;
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
@@ -39,6 +42,7 @@ export function PrescriptionCard({
   onLogDelivery,
   onViewLogs,
   onManageDosage,
+  onManageTabletIcon,
   onManageReminders,
   onMarkDose,
   onDelete,
@@ -144,7 +148,31 @@ export function PrescriptionCard({
       <div className="bg-white dark:bg-gray-800 shadow-lg rounded-xl p-6 border border-gray-200 dark:border-gray-700 transition-shadow hover:shadow-xl flex flex-col h-full">
         <div className="flex flex-col md:flex-row md:flex-wrap justify-between md:items-center gap-x-3 gap-y-2 mb-4">
           <div className="flex items-center gap-3 flex-wrap min-w-0 max-w-full">
+            {prescription.tabletIcon &&
+              (onManageTabletIcon ? (
+                <button
+                  type="button"
+                  onClick={() => onManageTabletIcon(prescription)}
+                  className="p-1 rounded-lg bg-gray-50 dark:bg-gray-700/80 border border-gray-200 dark:border-gray-600 hover:border-blue-400 dark:hover:border-blue-400 transition-colors flex-shrink-0"
+                  aria-label={`Edit tablet icon for ${prescription.name}`}
+                  title={`${formatTabletIconLabel(prescription.tabletIcon)} — click to edit`}
+                >
+                  <TabletIconSvg icon={prescription.tabletIcon} className="w-8 h-8" decorative />
+                </button>
+              ) : (
+                <TabletIconSvg icon={prescription.tabletIcon} className="w-9 h-9" />
+              ))}
             <h3 className="text-3xl font-bold text-gray-900 dark:text-white min-w-0 break-words">{prescription.name}</h3>
+            {!prescription.tabletIcon && onManageTabletIcon && (
+              <button
+                type="button"
+                onClick={() => onManageTabletIcon(prescription)}
+                className="text-xs font-medium px-2 py-1 rounded-md border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 dark:hover:border-blue-400 transition-colors flex-shrink-0"
+                aria-label={`Set tablet icon for ${prescription.name}`}
+              >
+                Add icon
+              </button>
+            )}
             {category && (
               <div className="flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium bg-gray-100 dark:bg-gray-700 flex-shrink-0">
                 <div

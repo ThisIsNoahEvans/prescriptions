@@ -11,6 +11,7 @@ import {
   updatePrescriptionDoseChanges,
   updatePrescriptionReminder,
   updatePrescriptionOrder,
+  updatePrescriptionTabletIcon,
 } from './services/prescriptionService';
 import {
   subscribeToDoseLogs,
@@ -19,7 +20,7 @@ import {
 } from './services/doseLogService';
 import { subscribeToCategories } from './services/categoryService';
 import { type DeliveryEvent, type DeliveryValues, toSupplyLogEntry } from './services/deliveryLog';
-import { Category, DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription, PurchaseOrder } from './types';
+import { Category, DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription, PurchaseOrder, TabletIcon } from './types';
 import { Timestamp } from 'firebase/firestore';
 import { civilDayToUtcDate, type CivilDay } from './utils/civilDay';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
@@ -31,6 +32,7 @@ import { AccountSettings } from './components/AccountSettings';
 import { LogDeliveryModal } from './components/LogDeliveryModal';
 import { DeliveryLogsModal } from './components/DeliveryLogsModal';
 import { DosageModal } from './components/DosageModal';
+import { TabletIconModal } from './components/TabletIconModal';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
 import { SignOutConfirmationModal } from './components/SignOutConfirmationModal';
 import { CategoryManager } from './components/CategoryManager';
@@ -62,6 +64,8 @@ function App() {
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
   const [selectedPrescriptionForDosage, setSelectedPrescriptionForDosage] = useState<Prescription | null>(null);
   const [isDosageModalOpen, setIsDosageModalOpen] = useState(false);
+  const [selectedPrescriptionForIcon, setSelectedPrescriptionForIcon] = useState<Prescription | null>(null);
+  const [isTabletIconModalOpen, setIsTabletIconModalOpen] = useState(false);
   const [selectedPrescriptionForDelete, setSelectedPrescriptionForDelete] = useState<Prescription | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [reminderPrescriptionId, setReminderPrescriptionId] = useState<string | null>(null);
@@ -167,6 +171,18 @@ function App() {
   const handleManageDosage = (prescription: Prescription) => {
     setSelectedPrescriptionForDosage(prescription);
     setIsDosageModalOpen(true);
+  };
+
+  const handleManageTabletIcon = (prescription: Prescription) => {
+    setSelectedPrescriptionForIcon(prescription);
+    setIsTabletIconModalOpen(true);
+  };
+
+  const handleSaveTabletIcon = async (prescriptionId: string, icon: TabletIcon | null) => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    await updatePrescriptionTabletIcon(user.uid, prescriptionId, icon);
   };
 
   const handleSaveDoseChanges = async (prescriptionId: string, doseChanges: DoseChange[]) => {
@@ -476,6 +492,7 @@ function App() {
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
                     onManageDosage={handleManageDosage}
+                    onManageTabletIcon={handleManageTabletIcon}
                     onManageReminders={handleManageReminders}
                     onMarkDose={handleMarkDose}
                     onDelete={handleDeletePrescription}
@@ -623,6 +640,18 @@ function App() {
             setSelectedPrescriptionForDosage(null);
           }}
           onSave={handleSaveDoseChanges}
+          onError={(message) => showToast(message, true)}
+          onSuccess={(message) => showToast(message)}
+        />
+
+        <TabletIconModal
+          prescription={selectedPrescriptionForIcon}
+          isOpen={isTabletIconModalOpen}
+          onClose={() => {
+            setIsTabletIconModalOpen(false);
+            setSelectedPrescriptionForIcon(null);
+          }}
+          onSave={handleSaveTabletIcon}
           onError={(message) => showToast(message, true)}
           onSuccess={(message) => showToast(message)}
         />
