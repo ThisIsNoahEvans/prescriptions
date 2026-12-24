@@ -18,7 +18,9 @@ struct PrescriptionDetail: View {
                         NavigationLink { SyncScreen() } label: { SyncLabel() }
                     }
                     Section {
-                        if let supply = record.supply(on: session.today) {
+                        if record.isAsNeeded {
+                            Text("As needed")
+                        } else if let supply = record.supply(on: session.today) {
                             SupplyOverview(supply: supply, start: record.startDate)
                             if supply.hasCoverage {
                                 LabeledContent("Last covered day", value: supply.lastDay.full)
@@ -33,12 +35,13 @@ struct PrescriptionDetail: View {
                         }
                         .accessibilityIdentifier("delivery.add")
                     } footer: {
-                        Text("Estimated from your daily amount. Check the pack for the actual number left.")
+                        Text(record.isAsNeeded ? "Check the pack for remaining stock. No estimates or reminders." :
+                             "Estimated from your daily amount. Check the pack for the actual number left.")
                     }
 
                     Section("Prescription") {
                         Text(record.name).font(.headline).textSelection(.enabled)
-                        LabeledContent("Tablets per day", value: record.dailyDose.display)
+                        if !record.isAsNeeded { LabeledContent("Tablets per day", value: record.dailyDose.display) }
                         LabeledContent("Pack size", value: "\(record.packSize)")
                         LabeledContent("Start date", value: record.startDate.full)
                         LabeledContent("Starting supply", value: "\(record.startSupply)")
@@ -50,18 +53,19 @@ struct PrescriptionDetail: View {
                         if !record.notes.isEmpty { Text(record.notes).textSelection(.enabled) }
                     }
 
-                    Section {
-                        LabeledContent("Reorder lead time", value: dayCount(record.bufferDays))
-                        LabeledContent("Reminder days", value: Thresholds.effective(record.thresholds, defaults: tracker.library.defaults).map(String.init).joined(separator: ", "))
-                        if record.thresholds == nil { Text("Using default reminder days").font(.footnote).foregroundStyle(Color.supportingText) }
-                    } header: {
-                        Text("Orders and reminders")
-                    } footer: {
-                        if tracker.cloud {
-                            Text("Email reminders use the website’s estimate, which can differ after a gap, a future date or a fractional amount.")
+                    if !record.isAsNeeded {
+                        Section {
+                            LabeledContent("Reorder lead time", value: dayCount(record.bufferDays))
+                            LabeledContent("Reminder days", value: Thresholds.effective(record.thresholds, defaults: tracker.library.defaults).map(String.init).joined(separator: ", "))
+                            if record.thresholds == nil { Text("Using default reminder days").font(.footnote).foregroundStyle(Color.supportingText) }
+                        } header: {
+                            Text("Orders and reminders")
+                        } footer: {
+                            if tracker.cloud {
+                                Text("Email reminders use the website’s estimate, which can differ after a gap, a future date or a fractional amount.")
+                            }
                         }
                     }
-
                     PackPhotos(record: record)
                     DeliveryHistory(record: record, today: session.today)
 
