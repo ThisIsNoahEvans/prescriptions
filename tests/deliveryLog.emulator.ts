@@ -9,6 +9,7 @@ import {
   DeliveryChangedError, prepareDeliverySubmission, recordCorrection, recordDelivery, toSupplyLogEntry,
 } from '../src/services/deliveryLog.ts';
 import { currentDeliveries } from '../src/utils/deliveryCorrections.ts';
+import { emulatorAdmin } from './support/emulatorAdmin.ts';
 
 test('concurrent deliveries and retries preserve existing prescription data', async (t) => {
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:18551');
@@ -34,7 +35,7 @@ test('concurrent deliveries and retries preserve existing prescription data', as
     emailThresholds: [10, 5], reorderBufferDays: 7, createdAt: legacy.date,
     supplyLog: [legacy, legacy, ios],
   };
-  await setDoc(a, original);
+  await setDoc(doc(emulatorAdmin(t), a.path), original);
   const first = prepareDeliverySubmission(null, id, day, 28);
   const second = prepareDeliverySubmission(null, id, day, 28);
   await Promise.all([recordDelivery(a, first.event), recordDelivery(b, second.event)]);
@@ -69,7 +70,7 @@ test('corrections keep the log, reject stale edits and tolerate retries', async 
     name: 'Synthetic medicine', packSize: 28, dailyDose: 1, startDate: legacy.date, startSupply: 14,
     photoUrls: [], createdAt: legacy.date, supplyLog: [legacy, legacy],
   };
-  await setDoc(ref, original);
+  await setDoc(doc(emulatorAdmin(t), ref.path), original);
   const read = async () => (await getDocFromServer(ref)).data()!;
 
   const fixed = { date: day('2026-12-02'), quantity: 28 };

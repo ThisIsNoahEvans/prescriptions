@@ -5,6 +5,7 @@ These tests run `firestore.rules` from the repository root in the local Firestor
 They check that:
 
 - each supported web and iOS update succeeds: a delivery append (with or without `eventId`), a delivery correction, photo URLs, `categoryId`, `notes`, `emailThresholds` and `reorderBufferDays`, including clearing optional fields and editing records with legacy fields;
+- creates and settings writes with every supported field succeed, and fail with unknown fields, a non-empty `supplyLog` or malformed values;
 - an update fails if it bundles any other field change, such as `name` or `createdAt`, or gives a changed field the wrong type;
 - other users and signed-out clients cannot read or write a user's records.
 

@@ -29,6 +29,14 @@ On the web, **Log pharmacy delivery** (shown once you have two or more prescript
 
 If some do not save, the window lists them and **Retry** sends only those, without logging anything twice. They are kept while the page stays open, even if you close the window.
 
+## Placed orders
+
+**Mark as ordered** on a prescription records the day you ordered it. Until the delivery arrives, the card shows the order in place of the reorder prompt, and reorder reminders stop. The run-out reminder is still sent. You can change the order date or cancel the order.
+
+A delivery logged after you mark the order, and dated on or after the order date, completes it. If none is logged within the prescription's delivery time, the order shows as not logged yet and reorder reminders start again.
+
+Each prescription keeps its latest order as `order`: the `date` and `logCount`, the length of `supplyLog` when it was marked. Older versions of either app ignore it. The rules are in `src/utils/purchaseOrder.ts` (copied into `functions/src/utils/`) and `ios/Core/Supply.swift`.
+
 ## Finding a prescription
 
 Both apps can search names, categories and notes, show one category or only what is due to order, and sort by order date, name or most recently added. On the web the controls sit above the list. On the iPhone, search is under the title and the rest is in the **Filter and Sort** menu.
@@ -81,6 +89,8 @@ The tests need an official Node build of 23.6 or later for the web app, or 22.18
 ## Releasing the web app
 
 The build writes `dist/sw.js` from the template in `service-worker/`. It lists the release's files and their hashes, so browsers pick up each new release without any manual version change. Page loads go to the network first. The stored copy is only used offline, and it always holds the files of a single release. `npm run dev` does not register a service worker.
+
+An app that is already open looks for a new release when it returns to the foreground. If the new release has replaced the files the page runs, it shows **New version ready** with a **Refresh** button. It never reloads by itself.
 
 Build with the `VITE_FIREBASE_*` values in `.env`, then deploy Hosting only:
 

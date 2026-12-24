@@ -21,6 +21,7 @@ export interface PrescriptionData {
   supplyLog: Array<LoggedDelivery<FirebaseFirestore.Timestamp>>; // As first logged; read with currentDeliveries()
   supplyCorrections?: Array<DeliveryCorrection<FirebaseFirestore.Timestamp>>; // Later fixes to supplyLog entries
   emailThresholds?: number[]; // Array of days before run out date
+  order?: unknown; // Latest order; see utils/purchaseOrder.ts
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time)
   reorderReminder?: unknown; // Last reorder reminder sent; written only by the job (see SentReorderReminder)
   runOutReminder?: unknown; // Last run-out reminder sent; written only by the job (see SentRunOutReminder)

@@ -99,6 +99,48 @@ extension Prescription {
     }
 }
 
+/// An order still waiting for its delivery. src/utils/purchaseOrder.ts matches this.
+struct OpenOrder: Equatable, Sendable {
+    let ordered: Day
+    /// Last day the delivery is expected. Nil without a lead time (as needed).
+    let expected: Day?
+    /// True once `expected` has passed with nothing logged.
+    let late: Bool
+}
+
+extension Prescription {
+    /// True if a delivery logged after the order, and dated from the order day, is in by `day`.
+    private func orderArrived(_ order: PurchaseOrder, by day: Day) -> Bool {
+        history.dropFirst(max(0, order.logCount)).contains { entry in
+            guard let delivery = entry.current else { return false }
+            return delivery.date >= order.date && delivery.date <= day
+        }
+    }
+
+    func openOrder(on today: Day) -> OpenOrder? {
+        guard let order, !orderArrived(order, by: today) else { return nil }
+        let expected = isAsNeeded ? nil : order.date.adding(bufferDays)
+        return OpenOrder(ordered: order.date, expected: expected, late: expected.map { today > $0 } ?? false)
+    }
+
+    /// An order placed on `day`, completed by the next delivery logged.
+    func newOrder(on day: Day) -> PurchaseOrder {
+        PurchaseOrder(date: day, logCount: deliveries.count)
+    }
+
+    /// An order on its way that has not become late.
+    func awaitsDelivery(on today: Day) -> Bool {
+        openOrder(on: today).map { !$0.late } ?? false
+    }
+
+    /// Whether the order covers a reorder prompt dated `day`: it falls within
+    /// the lead time and the delivery has not arrived by then.
+    func orderCovers(_ day: Day) -> Bool {
+        guard let order, !isAsNeeded else { return false }
+        return day <= order.date.adding(bufferDays) && !orderArrived(order, by: day)
+    }
+}
+
 struct AgendaEvent: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case delivery(Delivery), reorder, runOut
@@ -147,7 +189,7 @@ extension Library {
                     if let next, date >= next { return false }
                     return true
                 }
-                if belongs(supply.orderDay) {
+                if belongs(supply.orderDay) && !prescription.orderCovers(supply.orderDay) {
                     events.append(.init(date: supply.orderDay, prescriptionID: id,
                                         kind: .reorder, usesFutureDelivery: index > 0))
                 }

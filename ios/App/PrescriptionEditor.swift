@@ -149,10 +149,12 @@ struct NumberRow: View {
     @Binding var value: String
     let identifier: String
     var decimal = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         LabeledContent(title) {
             TextField(hint, text: $value, prompt: .fieldHint(hint))
+                .focused($focused)
                 .accessibilityLabel(title)
                 .accessibilityIdentifier(identifier)
                 .keyboardType(decimal ? .decimalPad : .numberPad)
@@ -160,6 +162,8 @@ struct NumberRow: View {
                 .monospacedDigit()
                 .frame(minWidth: 78, minHeight: 34)
         }
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
     }
 }
 

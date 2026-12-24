@@ -48,8 +48,20 @@ test('filters by category, treating a deleted category as none', () => {
 
 test('due to order means the reorder date has arrived or stock is gone', () => {
   assert.deepEqual(names({ dueOnly: true }), ['Zinc']);
-  assert.equal(isDueToOrder(record('e', 'Empty', { startSupply: 0 }).supplyInfo, now), true);
+  assert.equal(isDueToOrder(record('e', 'Empty', { startSupply: 0 }), now), true);
   // 20 tablets from 1 June last until 20 June; the reorder date is 10 June.
-  assert.equal(isDueToOrder(record('f', 'Today', { startSupply: 20 }).supplyInfo, now), true);
-  assert.equal(isDueToOrder(record('g', 'Tomorrow', { startSupply: 21 }).supplyInfo, now), false);
+  assert.equal(isDueToOrder(record('f', 'Today', { startSupply: 20 }), now), true);
+  assert.equal(isDueToOrder(record('g', 'Tomorrow', { startSupply: 21 }), now), false);
+});
+
+test('an order on its way is not due, and sorts by its run-out date until it is late', () => {
+  const ordered = (date: string) => record('h', 'Ordered', { startSupply: 12, order: { date: ts(date), logCount: 0 } });
+  const list = [ordered('2025-06-09'), ...items];
+  assert.equal(isDueToOrder(list[0], now), false);
+  // Zinc is overdue to order; the ordered record follows it despite the same stock.
+  assert.deepEqual(
+    visiblePrescriptions(list, categories, DEFAULT_VIEW, now).map((i) => i.prescription.name).slice(0, 2),
+    ['Zinc', 'Ordered']
+  );
+  assert.equal(isDueToOrder(ordered('2025-05-01'), now), true);
 });
