@@ -11,7 +11,9 @@ struct OrderList {
             .map { record in
                 let name = record.name.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
                 var line = "• \(name) (\(record.packSize) per pack)"
-                if includeDates, let supply = record.supply(on: today) {
+                if includeDates, let order = record.openOrder(on: today), !order.late {
+                    line += " · Ordered \(order.ordered.full)"
+                } else if includeDates, let supply = record.supply(on: today) {
                     if supply.exhausted { line += " · Check stock" }
                     else { line += " · Reorder by \(supply.orderDay.full)" }
                 }

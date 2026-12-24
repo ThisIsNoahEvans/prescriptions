@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
-import { DoseChange, MedicationReminder, Prescription } from '../types';
+import { DoseChange, MedicationReminder, Prescription, PurchaseOrder } from '../types';
 import { normalizeMedicationReminder } from '../utils/medicationReminders';
 import { type DeliveryEvent, type DeliveryValues, recordCorrection, recordDelivery } from './deliveryLog';
 
@@ -75,6 +75,16 @@ export async function correctDelivery(
 ): Promise<void> {
   const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
   await recordCorrection(ref, deliveryId, seen, next);
+}
+
+/** Record the latest order for a prescription, or clear it with null (#37). */
+export async function updatePrescriptionOrder(
+  userId: string,
+  prescriptionId: string,
+  order: PurchaseOrder | null
+): Promise<void> {
+  const docRef = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
+  await updateDoc(docRef, { order: order ?? deleteField() });
 }
 
 /**

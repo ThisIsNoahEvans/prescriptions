@@ -12,6 +12,8 @@ import {
   normalizeDate as normalizeDateUtil,
   storedDateToLocal,
 } from '../utils/dateUtils';
+import { civilDayFromLocalDate } from '../utils/civilDay';
+import { openOrder } from '../utils/purchaseOrder';
 
 interface CalendarViewProps {
   prescriptions: Prescription[];
@@ -36,13 +38,18 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
     const supplyInfo = calculateSupplyInfo(prescription);
 
     if (supplyInfo) {
-      // Add reorder date
-      events.push({
-        type: 'reorder',
-        prescription,
-        date: supplyInfo.reorderDate,
-        label: `Reorder ${prescription.name}`,
-      });
+      // Add reorder date, unless an order already covers it
+      const order = openOrder(prescription, civilDayFromLocalDate(today));
+      const ordered = order && !order.late && order.expectedDay !== null
+        && civilDayFromLocalDate(supplyInfo.reorderDate) <= order.expectedDay;
+      if (!ordered) {
+        events.push({
+          type: 'reorder',
+          prescription,
+          date: supplyInfo.reorderDate,
+          label: `Reorder ${prescription.name}`,
+        });
+      }
 
       // Add run out date
       events.push({

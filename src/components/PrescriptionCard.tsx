@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { currentDeliveries } from '../utils/deliveryCorrections';
 import { Prescription, SupplyInfo, Category, DoseStatus } from '../types';
 import { formatDisplayDate, normalizeDate, dateDiffInDays, storedDateToLocal } from '../utils/dateUtils';
-import { civilDayFromLocalDate, civilDayToLocalDate } from '../utils/civilDay';
+import { civilDayFromLocalDate, civilDayToLocalDate, type CivilDay } from '../utils/civilDay';
 import { formatDoseLabel, getNextDoseChange } from '../utils/dosage';
 import { formatReminderTime, type ScheduledDose } from '../utils/medicationReminders';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
+import { OrderControls } from './OrderControls';
+import { openOrder, type OpenOrder } from '../utils/purchaseOrder';
 
 interface PrescriptionCardProps {
   prescription: Prescription;
@@ -20,6 +22,12 @@ interface PrescriptionCardProps {
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
+  onOrder?: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
+  onRedateOrder?: (prescription: Prescription, day: CivilDay) => Promise<void>;
+}
+
+function orderedOn(order: OpenOrder): string {
+  return `Ordered ${formatDisplayDate(civilDayToLocalDate(order.orderedDay))}`;
 }
 
 export function PrescriptionCard({
@@ -34,6 +42,8 @@ export function PrescriptionCard({
   onManageReminders,
   onMarkDose,
   onDelete,
+  onOrder,
+  onRedateOrder,
 }: PrescriptionCardProps) {
   const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false);
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
@@ -67,6 +77,18 @@ export function PrescriptionCard({
   const todayDay = civilDayFromLocalDate(today);
   const nextDoseChange = getNextDoseChange(prescription, todayDay);
   const doseChangeCount = prescription.doseChanges?.length ?? 0;
+  const order = openOrder(prescription, todayDay);
+  // While an order is on its way, it replaces the prompt to reorder.
+  const awaitingOrder = order && !order.late ? order : null;
+  const orderControls = onOrder && onRedateOrder && (
+    <OrderControls
+      name={prescription.name}
+      order={order}
+      today={todayDay}
+      onChange={(day) => onOrder(prescription, day)}
+      onRedate={(day) => onRedateOrder(prescription, day)}
+    />
+  );
   const startDisplayDate = formatDisplayDate(storedDateToLocal(prescription.startDate.toDate()));
   const category = prescription.categoryId
     ? categories.find((cat) => cat.id === prescription.categoryId)
@@ -230,13 +252,33 @@ export function PrescriptionCard({
         {supplyInfo ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
             <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Re-order Date</p>
-              <p className={`text-xl ${reorderColor} break-words`}>
-                {reorderDate
-                  ? formatDisplayDate(reorderDate)
-                  : 'Calculating...'}{' '}
-                <span className={`text-sm ${reorderColor}`}>{reorderLabel}</span>
-              </p>
+              {awaitingOrder ? (
+                <>
+                  <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Order placed</p>
+                  <p className="text-xl text-blue-700 dark:text-blue-400 font-bold break-words">
+                    {orderedOn(awaitingOrder)}
+                  </p>
+                  {awaitingOrder.expectedDay !== null && (
+                    <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+                      Expected by {formatDisplayDate(civilDayToLocalDate(awaitingOrder.expectedDay))}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Re-order Date</p>
+                  <p className={`text-xl ${reorderColor} break-words`}>
+                    {reorderDate
+                      ? formatDisplayDate(reorderDate)
+                      : 'Calculating...'}{' '}
+                    <span className={`text-sm ${reorderColor}`}>{reorderLabel}</span>
+                  </p>
+                  {order && (
+                    <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">{orderedOn(order)}, not logged yet</p>
+                  )}
+                </>
+              )}
+              {orderControls}
             </div>
             <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
               <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Est. Run Out Date</p>
@@ -246,9 +288,11 @@ export function PrescriptionCard({
             </div>
           </div>
         ) : (
-          <p className="mb-6 text-gray-700 dark:text-gray-300">
-            Check the pack for remaining stock. No estimates or reminders.
-          </p>
+          <div className="mb-6 text-gray-700 dark:text-gray-300">
+            <p className="mb-2">Check the pack for remaining stock. No estimates or reminders.</p>
+            {order && <p className="font-semibold">{orderedOn(order)}</p>}
+            {orderControls}
+          </div>
         )}
 
         {/* Daily medication reminder strip */}

@@ -4,6 +4,7 @@ import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import type { ScheduledDose } from '../utils/medicationReminders';
 import { subscribeToCategories } from '../services/categoryService';
 import { PrescriptionCard } from './PrescriptionCard';
+import type { CivilDay } from '../utils/civilDay';
 import { PrescriptionListControls } from './PrescriptionListControls';
 import { isDueToOrder, visiblePrescriptions, type ListView } from '../utils/prescriptionView';
 
@@ -22,6 +23,8 @@ interface PrescriptionListProps {
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
+  onOrder: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
+  onRedateOrder: (prescription: Prescription, day: CivilDay) => Promise<void>;
 }
 
 export function PrescriptionList({
@@ -38,6 +41,8 @@ export function PrescriptionList({
   onManageReminders,
   onMarkDose,
   onDelete,
+  onOrder,
+  onRedateOrder,
 }: PrescriptionListProps) {
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -81,7 +86,7 @@ export function PrescriptionList({
         view={view}
         onChange={onViewChange}
         categories={categories}
-        dueCount={items.filter((item) => isDueToOrder(item.supplyInfo)).length}
+        dueCount={items.filter((item) => isDueToOrder(item)).length}
         shown={visible.length}
         total={items.length}
       />
@@ -112,6 +117,8 @@ export function PrescriptionList({
             onManageReminders={onManageReminders}
             onMarkDose={onMarkDose}
             onDelete={onDelete}
+            onOrder={onOrder}
+            onRedateOrder={onRedateOrder}
           />
         );
       })}

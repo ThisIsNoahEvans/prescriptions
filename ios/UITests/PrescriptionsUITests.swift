@@ -97,6 +97,31 @@ final class PrescriptionsUITests: XCTestCase {
         expectStock("27")
     }
 
+    func testMarkOrderedUntilTheDeliveryArrives() {
+        let app = launch()
+        add("Example pack", app: app)
+        tap(app.buttons["prescription.row"].firstMatch)
+        let mark = app.buttons["order.add"]
+        tap(mark)
+        XCTAssertTrue(app.buttons["order.cancel"].waitForExistence(timeout: 8))
+        attach("ordered", app: app)
+        tap(app.buttons["order.cancel"])
+        XCTAssertTrue(mark.waitForExistence(timeout: 8))
+
+        tap(mark)
+        tap(app.navigationBars.buttons["Prescriptions"])
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ordered")).firstMatch
+            .waitForExistence(timeout: 8))
+        attach("ordered-list", app: app)
+        tap(app.buttons["prescription.row"].firstMatch)
+        tap(app.buttons["delivery.add"])
+        tap(app.buttons["delivery.save"])
+        XCTAssertTrue(mark.waitForExistence(timeout: 8))
+        // Undoing the delivery reopens the order.
+        tap(app.buttons["delivery.undo"])
+        XCTAssertTrue(app.buttons["order.cancel"].waitForExistence(timeout: 8))
+    }
+
     private func attach(_ name: String, app: XCUIApplication) {
         let picture = XCTAttachment(screenshot: app.screenshot())
         picture.name = name

@@ -50,6 +50,8 @@ struct ReminderPlan: Equatable, Sendable {
                     let next = forecast.indices.contains(index + 1) ? forecast[index + 1].asOf : nil
                     for day in days where day >= supply.asOf {
                         if let next, day >= next { continue }
+                        // An order on its way quiets reorder prompts, not the last covered day.
+                        if day != supply.lastDay && record.orderCovers(day) { continue }
                         dates[day, default: []].insert(record.id)
                     }
                 }
