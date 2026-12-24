@@ -16,8 +16,9 @@ import {
   recordDose,
   deleteDoseLog,
 } from './services/doseLogService';
+import { subscribeToCategories } from './services/categoryService';
 import { type DeliveryEvent, type DeliveryValues, toSupplyLogEntry } from './services/deliveryLog';
-import { DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
+import { Category, DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
 import { DEFAULT_VIEW } from './utils/prescriptionView';
@@ -33,6 +34,7 @@ import { CategoryManager } from './components/CategoryManager';
 import { TodayRemindersPanel } from './components/TodayRemindersPanel';
 import { MedicationReminderModal } from './components/MedicationReminderModal';
 import { DoseHistoryModal } from './components/DoseHistoryModal';
+import { ExportDataModal } from './components/ExportDataModal';
 import { Toast, type ToastAction } from './components/Toast';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useDarkMode } from './hooks/useDarkMode';
@@ -46,6 +48,7 @@ function App() {
   useDarkMode();
   const [user, setUser] = useState<User | null>(null);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [doseLogs, setDoseLogs] = useState<DoseLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useState(false);
@@ -61,6 +64,7 @@ function App() {
   const [reminderPrescriptionId, setReminderPrescriptionId] = useState<string | null>(null);
   const [reminderInitialTab, setReminderInitialTab] = useState<'schedule' | 'history'>('schedule');
   const [isDoseHistoryOpen, setIsDoseHistoryOpen] = useState(false);
+  const [showExportData, setShowExportData] = useState(false);
   const [isSignOutModalOpen, setIsSignOutModalOpen] = useState(false);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
@@ -96,6 +100,7 @@ function App() {
   useEffect(() => {
     if (!user) {
       setPrescriptions([]);
+      setCategories([]);
       setDoseLogs([]);
       setListView(DEFAULT_VIEW);
       setIsLoadingPrescriptions(false);
@@ -105,10 +110,13 @@ function App() {
     // Set loading state when starting to fetch prescriptions
     setIsLoadingPrescriptions(true);
 
-    // Subscribe to prescriptions and dose history
+    // Subscribe to prescriptions, categories and dose history
     const unsubscribePrescriptions = subscribeToPrescriptions(user.uid, (prescriptionsList) => {
       setPrescriptions(prescriptionsList);
       setIsLoadingPrescriptions(false);
+    });
+    const unsubscribeCategories = subscribeToCategories(user.uid, (categoriesList) => {
+      setCategories(categoriesList);
     });
     const unsubscribeDoseLogs = subscribeToDoseLogs(user.uid, (logs) => {
       setDoseLogs(logs);
@@ -116,6 +124,7 @@ function App() {
 
     return () => {
       unsubscribePrescriptions();
+      unsubscribeCategories();
       unsubscribeDoseLogs();
     };
   }, [user]);
@@ -343,6 +352,7 @@ function App() {
                   user={user}
                   onShowCategories={() => setShowCategoryManager(true)}
                   onShowDoseHistory={() => setIsDoseHistoryOpen(true)}
+                  onShowExportData={() => setShowExportData(true)}
                   onShowAccount={() => setShowAccountSettings(true)}
                   onSignOut={handleSignOut}
                 />
@@ -591,6 +601,15 @@ function App() {
           isOpen={isDoseHistoryOpen}
           onClose={() => setIsDoseHistoryOpen(false)}
           onUndoDose={handleUndoDose}
+        />
+        <ExportDataModal
+          isOpen={showExportData}
+          onClose={() => setShowExportData(false)}
+          prescriptions={prescriptions}
+          categories={categories}
+          doseLogs={doseLogs}
+          onSuccess={(message) => showToast(message)}
+          onError={(message) => showToast(message, true)}
         />
         <DeleteConfirmationModal
           prescription={selectedPrescriptionForDelete}
