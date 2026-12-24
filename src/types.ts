@@ -15,6 +15,7 @@ export interface Prescription {
   name: string;
   packSize: number;
   dailyDose: number;
+  asNeeded?: boolean; // When true, dailyDose is zero and there is no forecast.
   startDate: Timestamp;
   startSupply: number;
   supplyLog: SupplyLogEntry[];
