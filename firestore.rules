@@ -54,6 +54,37 @@ service cloud.firestore {
         && positiveIntAt(days, 9);
     }
 
+    // A doseChanges entry: effective date (Timestamp) and positive dailyDose.
+    function isDoseChange(entry) {
+      return entry is map
+        && entry.keys().hasAll(['effectiveDate', 'dailyDose'])
+        && entry.keys().hasOnly(['effectiveDate', 'dailyDose'])
+        && entry.effectiveDate is timestamp
+        && entry.dailyDose is number
+        && entry.dailyDose > 0;
+    }
+
+    // True if `changes` has no index `i` or has a valid dose change there.
+    function doseChangeAt(changes, i) {
+      return changes.size() <= i || isDoseChange(changes[i]);
+    }
+
+    // Scheduled dose changes: up to ten valid entries.
+    function isDoseChangeList(changes) {
+      return changes is list
+        && changes.size() <= 10
+        && doseChangeAt(changes, 0)
+        && doseChangeAt(changes, 1)
+        && doseChangeAt(changes, 2)
+        && doseChangeAt(changes, 3)
+        && doseChangeAt(changes, 4)
+        && doseChangeAt(changes, 5)
+        && doseChangeAt(changes, 6)
+        && doseChangeAt(changes, 7)
+        && doseChangeAt(changes, 8)
+        && doseChangeAt(changes, 9);
+    }
+
     // A supplyLog entry. Web entries have no eventId; iOS entries carry a
     // stable eventId so retried appends stay idempotent.
     function isDelivery(entry) {
@@ -90,6 +121,7 @@ service cloud.firestore {
           || changed.hasOnly(['notes'])
           || changed.hasOnly(['emailThresholds'])
           || changed.hasOnly(['reorderBufferDays'])
+          || changed.hasOnly(['doseChanges'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
@@ -101,7 +133,9 @@ service cloud.firestore {
         && (!('emailThresholds' in changed) || !('emailThresholds' in updated)
           || isThresholdList(updated.emailThresholds))
         && (!('reorderBufferDays' in changed) || !('reorderBufferDays' in updated)
-          || (updated.reorderBufferDays is int && updated.reorderBufferDays > 0));
+          || (updated.reorderBufferDays is int && updated.reorderBufferDays > 0))
+        && (!('doseChanges' in changed) || !('doseChanges' in updated)
+          || isDoseChangeList(updated.doseChanges));
     }
 
     function isValidCategoryUpdate() {
@@ -133,7 +167,8 @@ service cloud.firestore {
         && (!('categoryId' in request.resource.data) || request.resource.data.categoryId is string)
         && (!('notes' in request.resource.data) || request.resource.data.notes is string)
         && (!('emailThresholds' in request.resource.data) || (request.resource.data.emailThresholds is list && request.resource.data.emailThresholds.size() <= 10 && request.resource.data.emailThresholds.size() > 0))
-        && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0));
+        && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0))
+        && (!('doseChanges' in request.resource.data) || isDoseChangeList(request.resource.data.doseChanges));
       
       // Allow update if user is authenticated and owns the prescription.
       // Only the documented mutable fields may change; see isValidPrescriptionUpdate.

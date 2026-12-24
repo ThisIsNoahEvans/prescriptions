@@ -20,6 +20,12 @@ for (const c of loadSupplyCases()) {
         startDate: ts(c.record.start),
         startSupply: c.record.startSupply,
         supplyLog: c.record.deliveries.map(([iso, quantity]) => ({ date: ts(iso), quantity })),
+        ...(c.record.doseChanges !== undefined && {
+          doseChanges: c.record.doseChanges.map(([iso, dailyDose]) => ({
+            effectiveDate: ts(iso),
+            dailyDose,
+          })),
+        }),
         createdAt: ts(c.record.start),
         ...(c.record.reorderBufferDays !== undefined && { reorderBufferDays: c.record.reorderBufferDays }),
       } as Prescription;
@@ -36,6 +42,7 @@ for (const c of loadSupplyCases()) {
           daysLeft: info.daysRemaining,
           lastDay: formatCivilDay(civilDayFromLocalDate(info.runOutDate)),
           reorderDay: formatCivilDay(civilDayFromLocalDate(info.reorderDate)),
+          ...(c.expect.currentDailyDose !== undefined && { currentDailyDose: info.currentDailyDose }),
           hasCoverage: info.hasCoverage,
           startsLater: info.startsLater,
           gap: info.gap,

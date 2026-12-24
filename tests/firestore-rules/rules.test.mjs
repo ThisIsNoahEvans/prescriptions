@@ -35,6 +35,7 @@ const day = (iso) => Timestamp.fromDate(new Date(`${iso}T00:00:00Z`));
 const CREATED = Timestamp.fromDate(new Date('2026-01-01T09:30:00Z'));
 const WEB_DELIVERY = { date: day('2026-02-01'), quantity: 28 };
 const IOS_DELIVERY = { eventId: 'evt-ios-1', date: day('2026-03-01'), quantity: 56 };
+const DOSE_CHANGE = { effectiveDate: day('2026-01-08'), dailyDose: 1 };
 const photo = (n) =>
   `https://firebasestorage.googleapis.com/v0/b/demo-prescriptions.appspot.com/o/prescriptions%2Falice%2Frx-1%2Fphoto-${n}.jpg?alt=media`;
 
@@ -204,6 +205,29 @@ describe('prescriptions: supported owner updates succeed', () => {
     await assertSucceeds(updateDoc(rxRef(store), { reorderBufferDays: deleteField() }));
   });
 
+  test('doseChanges can be set, filled to ten, emptied and cleared', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { doseChanges: [DOSE_CHANGE] }));
+    await assertSucceeds(
+      updateDoc(rxRef(store), {
+        doseChanges: Array.from({ length: 10 }, (_, i) => ({
+          effectiveDate: day(`2026-02-${String(i + 1).padStart(2, '0')}`),
+          dailyDose: 0.5 + i * 0.25,
+        })),
+      }),
+    );
+    await assertSucceeds(updateDoc(rxRef(store), { doseChanges: [] }));
+    await assertSucceeds(updateDoc(rxRef(store), { doseChanges: deleteField() }));
+    await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { doseChanges: [DOSE_CHANGE] }));
+  });
+
+  test('a prescription can be created with valid doseChanges', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(
+      setDoc(rxRef(store, 'rx-taper'), { ...prescription(), supplyLog: [], doseChanges: [DOSE_CHANGE] }),
+    );
+  });
+
   test('a legacy record keeps its unknown fields through a single-field edit', async () => {
     await assertSucceeds(updateDoc(rxRef(db(ALICE), LEGACY_RX), { notes: 'Still on these' }));
     const data = await readAsAdmin((s) => rxRef(s, LEGACY_RX));
@@ -256,9 +280,15 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: [photo(1)], createdAt: day('2020-01-01') }));
   });
 
-  for (const field of ['categoryId', 'notes', 'emailThresholds', 'reorderBufferDays']) {
+  for (const field of ['categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'doseChanges']) {
     test(`${field} plus name fails`, async () => {
-      const values = { categoryId: 'cat-2', notes: 'x', emailThresholds: [3], reorderBufferDays: 2 };
+      const values = {
+        categoryId: 'cat-2',
+        notes: 'x',
+        emailThresholds: [3],
+        reorderBufferDays: 2,
+        doseChanges: [DOSE_CHANGE],
+      };
       await assertFails(updateDoc(rxRef(db(ALICE)), { [field]: values[field], name: 'Renamed' }));
     });
   }
@@ -396,6 +426,30 @@ describe('prescriptions: changed fields must have valid types', () => {
   for (const [label, value] of Object.entries({ zero: 0, negative: -5, fractional: 2.5, string: '5' })) {
     test(`reorderBufferDays that is ${label} fails`, async () => {
       await assertFails(updateDoc(rxRef(db(ALICE)), { reorderBufferDays: value }));
+    });
+  }
+
+  const badDoseChanges = {
+    'eleven entries': Array.from({ length: 11 }, (_, i) => ({
+      effectiveDate: day(`2026-02-${String(i + 1).padStart(2, '0')}`),
+      dailyDose: 1,
+    })),
+    'zero dailyDose': [{ effectiveDate: day('2026-02-01'), dailyDose: 0 }],
+    'negative dailyDose': [{ effectiveDate: day('2026-02-01'), dailyDose: -1 }],
+    'string dailyDose': [{ effectiveDate: day('2026-02-01'), dailyDose: '1' }],
+    'string effectiveDate': [{ effectiveDate: '2026-02-01', dailyDose: 1 }],
+    'missing effectiveDate': [{ dailyDose: 1 }],
+    'missing dailyDose': [{ effectiveDate: day('2026-02-01') }],
+    'extra key': [{ effectiveDate: day('2026-02-01'), dailyDose: 1, note: 'taper' }],
+    'non-map entry': ['2026-02-01'],
+    'non-list value': DOSE_CHANGE,
+  };
+  for (const [label, value] of Object.entries(badDoseChanges)) {
+    test(`doseChanges with ${label} fails on update and create`, async () => {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { doseChanges: value }));
+      await assertFails(
+        setDoc(rxRef(db(ALICE), 'rx-bad-dose'), { ...prescription(), supplyLog: [], doseChanges: value }),
+      );
     });
   }
 });
