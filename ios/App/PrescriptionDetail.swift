@@ -9,6 +9,8 @@ struct PrescriptionDetail: View {
     @State private var error: String?
     @State private var editing = false
     @State private var delivering = false
+    @State private var logged: LoggedDelivery?
+    @State private var correcting: Delivery?
 
     var body: some View {
         Group {
@@ -63,7 +65,7 @@ struct PrescriptionDetail: View {
                     }
 
                     PackPhotos(record: record)
-                    DeliveryHistory(record: record, today: session.today)
+                    DeliveryHistory(record: record, today: session.today) { correcting = $0 }
 
                     Section {
                         Button("Delete Prescription", role: .destructive) { confirmDelete = record }
@@ -79,7 +81,13 @@ struct PrescriptionDetail: View {
                 .sheet(isPresented: $editing) {
                     PrescriptionEditor(record: record, today: session.today, defaults: tracker.library.defaults)
                 }
-                .sheet(isPresented: $delivering) { DeliveryEditor(record: record, today: session.today) }
+                .undoDelivery($logged)
+                .sheet(isPresented: $delivering) {
+                    DeliveryEditor(record: record, today: session.today) {
+                        logged = LoggedDelivery(recordID: record.id, name: record.name, delivery: $0)
+                    }
+                }
+                .sheet(item: $correcting) { DeliveryEditor(record: record, today: session.today, correcting: $0) }
             } else {
                 ContentUnavailableView("Prescription unavailable", systemImage: "pills",
                                        description: Text("It may have been removed on another device."))
@@ -194,24 +202,46 @@ struct CoverageStrip: View {
 struct DeliveryHistory: View {
     let record: Prescription
     let today: Day
+    let correct: (Delivery) -> Void
+
     var body: some View {
-        let total = record.deliveries.filter { $0.date <= today }.reduce(0) { $0 + $1.quantity }
+        let received = record.received
+        let total = received.filter { $0.date <= today }.reduce(0) { $0 + $1.quantity }
         Section {
-            ForEach(record.deliveries.sorted { $0.date > $1.date }) { delivery in
-                LabeledContent {
-                    Text("+\(delivery.quantity)").monospacedDigit()
-                } label: {
-                    Text(delivery.date.full)
-                    if delivery.date > today { Text("Future delivery · not counted yet") }
+            ForEach(record.history.sorted { $0.date > $1.date }) { entry in
+                if let delivery = entry.current {
+                    Button { correct(delivery) } label: { row(entry) }
+                        .tint(.primary)
+                        .accessibilityHint("Correct or remove this delivery")
+                        .accessibilityIdentifier("delivery.entry")
+                } else {
+                    row(entry).accessibilityElement(children: .combine)
                 }
             }
             LabeledContent("Starting supply", value: "\(record.startSupply)")
             LabeledContent("Total delivered", value: "\(total)")
             LabeledContent("Total received", value: "\(record.startSupply + total)").bold()
         } header: {
-            Text("Delivery history · \(record.deliveries.count)")
+            Text("Delivery history · \(received.count)")
         } footer: {
-            Text("Total received includes your starting supply and deliveries through today.")
+            Text(received.isEmpty ? "Total received includes your starting supply and deliveries through today." :
+                    "Total received includes your starting supply and deliveries through today. Tap a delivery to correct or remove it.")
+        }
+    }
+
+    private func row(_ entry: DeliveryRecord) -> some View {
+        LabeledContent {
+            if let delivery = entry.current {
+                Text("+\(delivery.quantity)").monospacedDigit()
+            } else {
+                Text("Removed")
+            }
+        } label: {
+            Text(entry.date.full)
+            if !entry.removed && entry.date > today { Text("Future delivery · not counted yet") }
+            if entry.correction != nil {
+                Text("First logged as \(entry.original.quantity) tablets on \(entry.original.date.full)")
+            }
         }
     }
 }
