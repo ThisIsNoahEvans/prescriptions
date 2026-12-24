@@ -23,6 +23,12 @@ Each reorder reminder is sent once, on the day its threshold falls on. If that d
 
 A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.
 
+## Logging a pharmacy delivery
+
+On the web, **Log pharmacy delivery** (shown once you have two or more prescriptions) records one collection for several of them. Pick the date, tick what you collected, change any quantities, then check the list before saving. Each prescription gets its own delivery.
+
+If some do not save, the window lists them and **Retry** sends only those, without logging anything twice. They are kept while the page stays open, even if you close the window.
+
 ## Correcting a delivery
 
 After you log a delivery, **Undo** stays on screen for ten seconds. To fix an older one, open **View Logs** on the web, or tap the delivery under **Delivery history** on the iPhone. You can change its date and quantity or remove it.
