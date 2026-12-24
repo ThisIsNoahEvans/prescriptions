@@ -84,6 +84,8 @@ The tests need an official Node build of 23.6 or later for the web app, or 22.18
 
 The build writes `dist/sw.js` from the template in `service-worker/`. It lists the release's files and their hashes, so browsers pick up each new release without any manual version change. Page loads go to the network first. The stored copy is only used offline, and it always holds the files of a single release. `npm run dev` does not register a service worker.
 
+An app that is already open looks for a new release when it returns to the foreground. If the new release has replaced the files the page runs, it shows **New version ready** with a **Refresh** button. It never reloads by itself.
+
 Build with the `VITE_FIREBASE_*` values in `.env`, then deploy Hosting only:
 
 ```sh

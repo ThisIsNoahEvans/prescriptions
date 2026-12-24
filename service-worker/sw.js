@@ -86,6 +86,12 @@ async function loadShellFile(request, path) {
   return (await fromShell(path)) || fetch(request);
 }
 
+// An open page asks whether this release still has the files it started with.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'has-files') return;
+  event.ports[0]?.postMessage(event.data.paths.every((path) => SHELL_URLS.has(path)));
+});
+
 // Focus an open app window (or open one) when the user clicks a medication reminder notification.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
