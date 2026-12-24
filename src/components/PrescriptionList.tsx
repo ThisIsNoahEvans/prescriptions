@@ -10,6 +10,7 @@ interface PrescriptionListProps {
   isLoading: boolean;
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
+  onManageDosage: (prescription: Prescription) => void;
   onDelete: (prescription: Prescription) => void;
 }
 
@@ -19,6 +20,7 @@ export function PrescriptionList({
   isLoading,
   onLogDelivery,
   onViewLogs,
+  onManageDosage,
   onDelete,
 }: PrescriptionListProps) {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -70,6 +72,7 @@ export function PrescriptionList({
             categories={categories}
             onLogDelivery={onLogDelivery}
             onViewLogs={onViewLogs}
+            onManageDosage={onManageDosage}
             onDelete={onDelete}
           />
         );

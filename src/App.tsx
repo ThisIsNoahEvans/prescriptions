@@ -3,9 +3,14 @@ import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
 import { initializeFirebase } from './firebase/config';
 import { onAuthStateChange, signOutAuth } from './services/authService';
-import { subscribeToPrescriptions, logDelivery, deletePrescription } from './services/prescriptionService';
+import {
+  subscribeToPrescriptions,
+  logDelivery,
+  deletePrescription,
+  updatePrescriptionDoseChanges,
+} from './services/prescriptionService';
 import type { DeliveryEvent } from './services/deliveryLog';
-import { Prescription } from './types';
+import { DoseChange, Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
 import { CalendarView } from './components/CalendarView';
@@ -13,6 +18,7 @@ import { SignInForm } from './components/SignInForm';
 import { AccountSettings } from './components/AccountSettings';
 import { LogDeliveryModal } from './components/LogDeliveryModal';
 import { DeliveryLogsModal } from './components/DeliveryLogsModal';
+import { DosageModal } from './components/DosageModal';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
 import { SignOutConfirmationModal } from './components/SignOutConfirmationModal';
 import { CategoryManager } from './components/CategoryManager';
@@ -34,6 +40,8 @@ function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPrescriptionForLogs, setSelectedPrescriptionForLogs] = useState<Prescription | null>(null);
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
+  const [selectedPrescriptionForDosage, setSelectedPrescriptionForDosage] = useState<Prescription | null>(null);
+  const [isDosageModalOpen, setIsDosageModalOpen] = useState(false);
   const [selectedPrescriptionForDelete, setSelectedPrescriptionForDelete] = useState<Prescription | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isSignOutModalOpen, setIsSignOutModalOpen] = useState(false);
@@ -100,6 +108,18 @@ function App() {
   const handleViewLogs = (prescription: Prescription) => {
     setSelectedPrescriptionForLogs(prescription);
     setIsLogsModalOpen(true);
+  };
+
+  const handleManageDosage = (prescription: Prescription) => {
+    setSelectedPrescriptionForDosage(prescription);
+    setIsDosageModalOpen(true);
+  };
+
+  const handleSaveDoseChanges = async (prescriptionId: string, doseChanges: DoseChange[]) => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    await updatePrescriptionDoseChanges(user.uid, prescriptionId, doseChanges);
   };
 
   const handleSaveDelivery = async (prescriptionId: string, event: DeliveryEvent) => {
@@ -246,6 +266,7 @@ function App() {
                     isLoading={isLoadingPrescriptions}
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
+                    onManageDosage={handleManageDosage}
                     onDelete={handleDeletePrescription}
                   />
                 </div>
@@ -272,6 +293,7 @@ function App() {
                       isLoading={isLoadingPrescriptions}
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
+                      onManageDosage={handleManageDosage}
                       onDelete={handleDeletePrescription}
                     />
                   </div>
@@ -352,6 +374,18 @@ function App() {
             setIsLogsModalOpen(false);
             setSelectedPrescriptionForLogs(null);
           }}
+        />
+
+        <DosageModal
+          prescription={selectedPrescriptionForDosage}
+          isOpen={isDosageModalOpen}
+          onClose={() => {
+            setIsDosageModalOpen(false);
+            setSelectedPrescriptionForDosage(null);
+          }}
+          onSave={handleSaveDoseChanges}
+          onError={(message) => showToast(message, true)}
+          onSuccess={(message) => showToast(message)}
         />
 
         <DeleteConfirmationModal

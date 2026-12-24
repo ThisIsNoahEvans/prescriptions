@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Prescription, SupplyInfo, Category } from '../types';
-import { formatDisplayDate, normalizeDate, dateDiffInDays } from '../utils/dateUtils';
+import { formatDisplayDate, normalizeDate, dateDiffInDays, storedDateToLocal } from '../utils/dateUtils';
+import { civilDayFromLocalDate, civilDayToLocalDate } from '../utils/civilDay';
+import { formatDoseLabel, getNextDoseChange } from '../utils/dosage';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
 
@@ -10,6 +12,7 @@ interface PrescriptionCardProps {
   categories: Category[];
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
+  onManageDosage: (prescription: Prescription) => void;
   onDelete: (prescription: Prescription) => void;
 }
 
@@ -19,6 +22,7 @@ export function PrescriptionCard({
   categories,
   onLogDelivery,
   onViewLogs,
+  onManageDosage,
   onDelete,
 }: PrescriptionCardProps) {
   const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false);
@@ -49,6 +53,10 @@ export function PrescriptionCard({
   
   const hasPhotos = prescription.photoUrls && prescription.photoUrls.length > 0;
   const hasNotes = prescription.notes && prescription.notes.trim().length > 0;
+  const todayDay = civilDayFromLocalDate(today);
+  const nextDoseChange = getNextDoseChange(prescription, todayDay);
+  const doseChangeCount = prescription.doseChanges?.length ?? 0;
+  const startDisplayDate = formatDisplayDate(storedDateToLocal(prescription.startDate.toDate()));
   const category = prescription.categoryId
     ? categories.find((cat) => cat.id === prescription.categoryId)
     : null;
@@ -160,6 +168,34 @@ export function PrescriptionCard({
             </div>
           </div>
         )}
+
+        <div className="mb-4 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
+              {supplyInfo.startsLater
+                ? `Starts at ${formatDoseLabel(supplyInfo.currentDailyDose)} on ${startDisplayDate}`
+                : `Dose: ${formatDoseLabel(supplyInfo.currentDailyDose)}`}
+            </p>
+            {nextDoseChange ? (
+              <p className="text-xs text-blue-700 dark:text-blue-300 mt-0.5">
+                Next: {formatDoseLabel(nextDoseChange.dailyDose)} from{' '}
+                {formatDisplayDate(civilDayToLocalDate(nextDoseChange.effectiveDay))}
+              </p>
+            ) : doseChangeCount > 0 ? (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                {doseChangeCount} scheduled {doseChangeCount === 1 ? 'change' : 'changes'}
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => onManageDosage(prescription)}
+            aria-label={`Edit dosage for ${prescription.name}`}
+            className="text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap flex-shrink-0 transition-colors"
+          >
+            {doseChangeCount > 0 ? 'Edit Schedule' : 'Change Dose'}
+          </button>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
           <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
