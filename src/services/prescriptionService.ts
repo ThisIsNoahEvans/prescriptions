@@ -13,8 +13,9 @@ import {
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
-import { DoseChange, MedicationReminder, Prescription, PurchaseOrder } from '../types';
+import { DoseChange, MedicationReminder, Prescription, PurchaseOrder, TabletIcon } from '../types';
 import { normalizeMedicationReminder } from '../utils/medicationReminders';
+import { normalizeTabletIcon } from '../utils/tabletIcon';
 import { type DeliveryEvent, type DeliveryValues, recordCorrection, recordDelivery } from './deliveryLog';
 
 const COLLECTION_NAME = 'prescriptions';
@@ -132,6 +133,22 @@ export async function updatePrescriptionReminder(
     return;
   }
   await updateDoc(docRef, { medicationReminder: normalized });
+}
+
+/**
+ * Update or clear a prescription's tablet icon (#35).
+ */
+export async function updatePrescriptionTabletIcon(
+  userId: string,
+  prescriptionId: string,
+  icon: TabletIcon | null
+): Promise<void> {
+  const db = getFirebaseDb();
+  const docRef = doc(db, 'users', userId, COLLECTION_NAME, prescriptionId);
+  const normalized = normalizeTabletIcon(icon);
+  await updateDoc(docRef, {
+    tabletIcon: normalized ?? deleteField(),
+  });
 }
 
 /**
