@@ -48,7 +48,8 @@ struct CloudCodec: Sendable {
             startSupply: amount, deliveries: entries, corrections: corrections,
             photos: try photos(data, id: id),
             categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
-            thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10, createdAt: created.dateValue()
+            thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10,
+            order: order(data["order"]), createdAt: created.dateValue()
         )
         try record.validate()
         return record
@@ -60,6 +61,13 @@ struct CloudCodec: Sendable {
         let category = Category(id: id, name: name, color: color, createdAt: created.dateValue())
         try category.validate()
         return category
+    }
+
+    /// A malformed order is ignored: it must never hide the prescription.
+    func order(_ value: Any?) -> PurchaseOrder? {
+        guard let map = value as? [String: Any], let date = map["date"] as? Timestamp,
+              let logCount = integer(map["logCount"]) else { return nil }
+        return PurchaseOrder(date: Day(webDate: date.dateValue()), logCount: logCount)
     }
 
     func offsets(_ value: Any?) -> [Int]? {
@@ -103,6 +111,10 @@ struct CloudCodec: Sendable {
         case .category(_, let value): return ["categoryId": value.map { $0 as Any } ?? FieldValue.delete()]
         case .thresholds(_, let value): return ["emailThresholds": value.map { $0 as Any } ?? FieldValue.delete()]
         case .buffer(_, let value): return ["reorderBufferDays": value]
+        case .order(_, let value):
+            return ["order": value.map {
+                ["date": Timestamp(date: $0.date.webDate), "logCount": $0.logCount] as [String: Any] as Any
+            } ?? FieldValue.delete()]
         }
     }
 

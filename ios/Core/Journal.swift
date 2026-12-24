@@ -7,6 +7,7 @@ enum FieldEdit: Codable, Equatable, Sendable {
     case category(from: String?, to: String?)
     case thresholds(from: [Int]?, to: [Int]?)
     case buffer(from: Int, to: Int)
+    case order(from: PurchaseOrder?, to: PurchaseOrder?)
 
     func apply(to record: inout Prescription, checkConflict: Bool) throws {
         func assign<T: Equatable>(_ value: inout T, _ before: T, _ after: T) throws {
@@ -18,6 +19,7 @@ enum FieldEdit: Codable, Equatable, Sendable {
         case .category(let before, let after): try assign(&record.categoryID, before, after)
         case .thresholds(let before, let after): try assign(&record.thresholds, before, after)
         case .buffer(let before, let after): try assign(&record.bufferDays, before, after)
+        case .order(let before, let after): try assign(&record.order, before, after)
         }
     }
 }
@@ -39,6 +41,7 @@ enum Change: Codable, Equatable, Sendable {
     var title: String {
         switch self {
         case .create: "Add prescription"
+        case .edit(_, .order(_, let order)): order == nil ? "Cancel order" : "Mark as ordered"
         case .edit: "Edit prescription"
         case .deliver: "Log delivery"
         case .correct(_, _, let correction): correction.quantity == 0 ? "Remove delivery" : "Correct delivery"

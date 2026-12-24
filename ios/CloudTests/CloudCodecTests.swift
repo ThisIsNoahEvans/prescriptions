@@ -58,6 +58,10 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     #expect(overflow.photos.count == 6)
     #expect(codec.edit(.category(from: "id", to: nil))["categoryId"] is FieldValue)
     #expect(codec.edit(.thresholds(from: nil, to: [10])).keys.sorted() == ["emailThresholds"])
+    #expect(codec.edit(.order(from: nil, to: nil))["order"] is FieldValue)
+    let placed = PurchaseOrder(date: Day(webDate: Date(timeIntervalSince1970: 1_772_323_200)), logCount: 2)
+    #expect(codec.order(codec.edit(.order(from: nil, to: placed))["order"]) == placed)
+    #expect(codec.order(true) == nil)
 }
 
 @Test func storageRecognisesWrappedDisconnectsAndServerFailures() {
