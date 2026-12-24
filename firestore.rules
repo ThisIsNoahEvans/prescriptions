@@ -85,6 +85,51 @@ service cloud.firestore {
         && doseChangeAt(changes, 9);
     }
 
+    // Daily medication reminder time in 24-hour HH:MM format.
+    function isReminderTime(value) {
+      return value is string && value.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    // True if `times` has no index `i` or has a valid HH:MM string there.
+    function reminderTimeAt(times, i) {
+      return times.size() <= i || isReminderTime(times[i]);
+    }
+
+    // Opt-in daily medication reminder configuration: enabled flag plus 1-6 daily times.
+    function isMedicationReminder(reminder) {
+      return reminder is map
+        && reminder.keys().hasAll(['enabled', 'times'])
+        && reminder.keys().hasOnly(['enabled', 'times'])
+        && reminder.enabled is bool
+        && reminder.times is list
+        && reminder.times.size() > 0
+        && reminder.times.size() <= 6
+        && reminderTimeAt(reminder.times, 0)
+        && reminderTimeAt(reminder.times, 1)
+        && reminderTimeAt(reminder.times, 2)
+        && reminderTimeAt(reminder.times, 3)
+        && reminderTimeAt(reminder.times, 4)
+        && reminderTimeAt(reminder.times, 5);
+    }
+
+    // Civil date string in YYYY-MM-DD format (month 01-12, day 01-31).
+    function isCivilDateString(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    // A logged dose event in the user's medication dose history.
+    function isValidDoseLog(data) {
+      return data.keys().hasAll(['prescriptionId', 'prescriptionName', 'date', 'scheduledTime', 'status', 'loggedAt'])
+        && data.keys().hasOnly(['prescriptionId', 'prescriptionName', 'date', 'scheduledTime', 'status', 'loggedAt'])
+        && data.prescriptionId is string && data.prescriptionId.size() > 0 && data.prescriptionId.size() <= 128
+        && data.prescriptionName is string && data.prescriptionName.size() > 0 && data.prescriptionName.size() <= 200
+        && isCivilDateString(data.date)
+        && isReminderTime(data.scheduledTime)
+        && data.status in ['taken', 'skipped']
+        && data.loggedAt is timestamp;
+    }
+
     // A supplyLog entry. Web entries have no eventId; iOS entries carry a
     // stable eventId so retried appends stay idempotent.
     function isDelivery(entry) {
@@ -122,6 +167,7 @@ service cloud.firestore {
           || changed.hasOnly(['emailThresholds'])
           || changed.hasOnly(['reorderBufferDays'])
           || changed.hasOnly(['doseChanges'])
+          || changed.hasOnly(['medicationReminder'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
@@ -135,7 +181,9 @@ service cloud.firestore {
         && (!('reorderBufferDays' in changed) || !('reorderBufferDays' in updated)
           || (updated.reorderBufferDays is int && updated.reorderBufferDays > 0))
         && (!('doseChanges' in changed) || !('doseChanges' in updated)
-          || isDoseChangeList(updated.doseChanges));
+          || isDoseChangeList(updated.doseChanges))
+        && (!('medicationReminder' in changed) || !('medicationReminder' in updated)
+          || isMedicationReminder(updated.medicationReminder));
     }
 
     function isValidCategoryUpdate() {
@@ -168,7 +216,8 @@ service cloud.firestore {
         && (!('notes' in request.resource.data) || request.resource.data.notes is string)
         && (!('emailThresholds' in request.resource.data) || (request.resource.data.emailThresholds is list && request.resource.data.emailThresholds.size() <= 10 && request.resource.data.emailThresholds.size() > 0))
         && (!('reorderBufferDays' in request.resource.data) || (request.resource.data.reorderBufferDays is int && request.resource.data.reorderBufferDays > 0))
-        && (!('doseChanges' in request.resource.data) || isDoseChangeList(request.resource.data.doseChanges));
+        && (!('doseChanges' in request.resource.data) || isDoseChangeList(request.resource.data.doseChanges))
+        && (!('medicationReminder' in request.resource.data) || isMedicationReminder(request.resource.data.medicationReminder));
       
       // Allow update if user is authenticated and owns the prescription.
       // Only the documented mutable fields may change; see isValidPrescriptionUpdate.
@@ -202,6 +251,14 @@ service cloud.firestore {
     match /users/{userId}/settings/{settingsId} {
       allow read: if isOwner(userId);
       allow write: if isOwner(userId);
+    }
+
+    // Medication dose history (taken / skipped entries)
+    match /users/{userId}/doseLogs/{logId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidDoseLog(request.resource.data);
+      allow update: if isOwner(userId) && isValidDoseLog(request.resource.data);
+      allow delete: if isOwner(userId);
     }
     
     // Deny all other access

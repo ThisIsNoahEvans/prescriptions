@@ -10,6 +10,13 @@ import { CategorySelector } from './CategorySelector';
 import { DoseScheduleEditor } from './DoseScheduleEditor';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import { getUserSettings } from '../services/userSettingsService';
+import {
+  DEFAULT_REMINDER_TIME,
+  MAX_REMINDER_TIMES,
+  formatReminderTime,
+  isValidReminderTime,
+  normalizeReminderTimes,
+} from '../utils/medicationReminders';
 import { logSafeError } from '../utils/safeLog';
 import {
   type DoseChangeDraft,
@@ -47,6 +54,9 @@ export function AddPrescriptionForm({
   const [emailThresholds, setEmailThresholds] = useState<number[]>([]);
   const [thresholdInput, setThresholdInput] = useState('');
   const [reorderBufferDays, setReorderBufferDays] = useState('10');
+  const [enableDailyReminders, setEnableDailyReminders] = useState(false);
+  const [reminderTimes, setReminderTimes] = useState<string[]>([]);
+  const [reminderTimeInput, setReminderTimeInput] = useState(DEFAULT_REMINDER_TIME);
 
   // Load default thresholds when form opens
   useEffect(() => {
@@ -122,6 +132,12 @@ export function AddPrescriptionForm({
     setIsSubmitting(true);
 
     try {
+      const normalizedReminderTimes = normalizeReminderTimes(reminderTimes);
+      const medicationReminder =
+        enableDailyReminders && normalizedReminderTimes.length > 0
+          ? { enabled: true, times: normalizedReminderTimes }
+          : undefined;
+
       const prescriptionData: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'> = {
         name,
         packSize: packSizeNum,
@@ -135,6 +151,7 @@ export function AddPrescriptionForm({
         ...(notes.trim() && { notes: notes.trim() }),
         ...(emailThresholds.length > 0 && { emailThresholds }),
         ...(reorderBufferDays && !isNaN(Number(reorderBufferDays)) && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
+        ...(medicationReminder && { medicationReminder }),
       };
 
       // Upload photos first
@@ -175,6 +192,9 @@ export function AddPrescriptionForm({
       // Reset thresholds to default (will be reloaded on next open)
       setEmailThresholds([]);
       setReorderBufferDays('10');
+      setEnableDailyReminders(false);
+      setReminderTimes([]);
+      setReminderTimeInput(DEFAULT_REMINDER_TIME);
       
       onSuccess(`${name} added successfully!`);
       // Close with animation
@@ -428,6 +448,98 @@ export function AddPrescriptionForm({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            Daily Medication Reminders (Optional)
+          </label>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            Opt in to daily dose reminders (for example, every day at 7:00 PM) and track taken doses in your history.
+          </p>
+          <label className="flex items-center gap-2.5 mb-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={enableDailyReminders}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setEnableDailyReminders(checked);
+                if (checked && reminderTimes.length === 0) {
+                  setReminderTimes([
+                    isValidReminderTime(reminderTimeInput)
+                      ? reminderTimeInput
+                      : DEFAULT_REMINDER_TIME,
+                  ]);
+                }
+              }}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            <span className="text-sm text-gray-700 dark:text-gray-300">
+              Enable daily reminders for this prescription
+            </span>
+          </label>
+          {enableDailyReminders && (
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="time"
+                  value={reminderTimeInput}
+                  onChange={(e) => setReminderTimeInput(e.target.value)}
+                  disabled={reminderTimes.length >= MAX_REMINDER_TIMES}
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = reminderTimeInput.trim();
+                    if (
+                      isValidReminderTime(trimmed) &&
+                      !reminderTimes.includes(trimmed) &&
+                      reminderTimes.length < MAX_REMINDER_TIMES
+                    ) {
+                      setReminderTimes(normalizeReminderTimes([...reminderTimes, trimmed]));
+                    }
+                  }}
+                  disabled={
+                    !isValidReminderTime(reminderTimeInput) ||
+                    reminderTimes.includes(reminderTimeInput.trim()) ||
+                    reminderTimes.length >= MAX_REMINDER_TIMES
+                  }
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  Add
+                </button>
+              </div>
+              {reminderTimes.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {reminderTimes.map((time) => (
+                    <div
+                      key={time}
+                      className="flex items-center gap-2 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 rounded-lg"
+                    >
+                      <span className="text-sm font-medium">{formatReminderTime(time)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = reminderTimes.filter((t) => t !== time);
+                          setReminderTimes(next);
+                          if (next.length === 0) {
+                            setEnableDailyReminders(false);
+                          }
+                        }}
+                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200"
+                        aria-label={`Remove ${formatReminderTime(time)} reminder`}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

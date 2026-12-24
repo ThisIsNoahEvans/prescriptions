@@ -8,9 +8,15 @@ import {
   logDelivery,
   deletePrescription,
   updatePrescriptionDoseChanges,
+  updatePrescriptionReminder,
 } from './services/prescriptionService';
+import {
+  subscribeToDoseLogs,
+  recordDose,
+  deleteDoseLog,
+} from './services/doseLogService';
 import type { DeliveryEvent } from './services/deliveryLog';
-import { DoseChange, Prescription } from './types';
+import { DoseChange, DoseLog, DoseStatus, MedicationReminder, Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
 import { CalendarView } from './components/CalendarView';
@@ -22,10 +28,15 @@ import { DosageModal } from './components/DosageModal';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
 import { SignOutConfirmationModal } from './components/SignOutConfirmationModal';
 import { CategoryManager } from './components/CategoryManager';
+import { TodayRemindersPanel } from './components/TodayRemindersPanel';
+import { MedicationReminderModal } from './components/MedicationReminderModal';
+import { DoseHistoryModal } from './components/DoseHistoryModal';
 import { Toast } from './components/Toast';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useDarkMode } from './hooks/useDarkMode';
+import { useMedicationReminders } from './hooks/useMedicationReminders';
 import { UserMenu } from './components/UserMenu';
+import { formatReminderTime, type ScheduledDose } from './utils/medicationReminders';
 import { logSafeError } from './utils/safeLog';
 
 function App() {
@@ -33,6 +44,7 @@ function App() {
   useDarkMode();
   const [user, setUser] = useState<User | null>(null);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [doseLogs, setDoseLogs] = useState<DoseLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useState(false);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
@@ -44,6 +56,9 @@ function App() {
   const [isDosageModalOpen, setIsDosageModalOpen] = useState(false);
   const [selectedPrescriptionForDelete, setSelectedPrescriptionForDelete] = useState<Prescription | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [reminderPrescriptionId, setReminderPrescriptionId] = useState<string | null>(null);
+  const [reminderInitialTab, setReminderInitialTab] = useState<'schedule' | 'history'>('schedule');
+  const [isDoseHistoryOpen, setIsDoseHistoryOpen] = useState(false);
   const [isSignOutModalOpen, setIsSignOutModalOpen] = useState(false);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
@@ -77,6 +92,7 @@ function App() {
   useEffect(() => {
     if (!user) {
       setPrescriptions([]);
+      setDoseLogs([]);
       setIsLoadingPrescriptions(false);
       return;
     }
@@ -84,16 +100,33 @@ function App() {
     // Set loading state when starting to fetch prescriptions
     setIsLoadingPrescriptions(true);
 
-    // Subscribe to prescriptions
-    const unsubscribe = subscribeToPrescriptions(user.uid, (prescriptionsList) => {
+    // Subscribe to prescriptions and dose history
+    const unsubscribePrescriptions = subscribeToPrescriptions(user.uid, (prescriptionsList) => {
       setPrescriptions(prescriptionsList);
       setIsLoadingPrescriptions(false);
     });
+    const unsubscribeDoseLogs = subscribeToDoseLogs(user.uid, (logs) => {
+      setDoseLogs(logs);
+    });
 
     return () => {
-      unsubscribe();
+      unsubscribePrescriptions();
+      unsubscribeDoseLogs();
     };
   }, [user]);
+
+  const {
+    todayDoses,
+    dueCount,
+    permission: notificationPermission,
+    browserAlertsEnabled,
+    enableBrowserAlerts,
+    disableBrowserAlerts,
+  } = useMedicationReminders(prescriptions, doseLogs);
+
+  const selectedPrescriptionForReminder = reminderPrescriptionId
+    ? prescriptions.find((item) => item.id === reminderPrescriptionId) ?? null
+    : null;
 
   const showToast = (message: string, isError = false) => {
     setToastMessage(message);
@@ -127,6 +160,82 @@ function App() {
       throw new Error('User not authenticated');
     }
     await logDelivery(user.uid, prescriptionId, event);
+  };
+
+  const handleManageReminders = (
+    prescription: Prescription,
+    initialTab: 'schedule' | 'history' = 'schedule'
+  ) => {
+    setReminderInitialTab(initialTab);
+    setReminderPrescriptionId(prescription.id);
+  };
+
+  const handleSaveReminder = async (
+    prescriptionId: string,
+    reminder: MedicationReminder | null
+  ) => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    await updatePrescriptionReminder(user.uid, prescriptionId, reminder);
+  };
+
+  const handleMarkDose = async (dose: ScheduledDose, status: DoseStatus) => {
+    if (!user) {
+      showToast('You must be signed in.', true);
+      return;
+    }
+    try {
+      await recordDose(user.uid, {
+        prescriptionId: dose.prescription.id,
+        prescriptionName: dose.prescription.name,
+        date: dose.date,
+        scheduledTime: dose.scheduledTime,
+        status,
+      });
+      showToast(
+        status === 'taken'
+          ? `Marked ${dose.prescription.name} (${formatReminderTime(dose.scheduledTime)}) as taken.`
+          : `Marked ${dose.prescription.name} (${formatReminderTime(dose.scheduledTime)}) as skipped.`
+      );
+    } catch (error) {
+      logSafeError('Error recording dose', error);
+      showToast('Error saving dose history. Please try again.', true);
+    }
+  };
+
+  const handleUndoDose = async (logId: string) => {
+    if (!user) {
+      showToast('You must be signed in.', true);
+      return;
+    }
+    try {
+      await deleteDoseLog(user.uid, logId);
+      showToast('Dose log entry removed.');
+    } catch (error) {
+      logSafeError('Error removing dose log', error);
+      showToast('Error updating dose history. Please try again.', true);
+    }
+  };
+
+  const handleEnableBrowserAlerts = async () => {
+    const result = await enableBrowserAlerts();
+    if (result === 'granted') {
+      showToast('Browser alerts enabled for daily medication reminders.');
+    } else if (result === 'denied') {
+      showToast(
+        'Browser notifications are blocked. In-app reminders will still appear here.',
+        true
+      );
+    } else if (result === 'unsupported') {
+      showToast('This browser does not support desktop notifications.', true);
+    }
+    return result;
+  };
+
+  const handleDisableBrowserAlerts = () => {
+    disableBrowserAlerts();
+    showToast('Browser alerts turned off on this device.');
   };
 
   const handleDeletePrescription = (prescription: Prescription) => {
@@ -200,6 +309,7 @@ function App() {
                 <UserMenu
                   user={user}
                   onShowCategories={() => setShowCategoryManager(true)}
+                  onShowDoseHistory={() => setIsDoseHistoryOpen(true)}
                   onShowAccount={() => setShowAccountSettings(true)}
                   onSignOut={handleSignOut}
                 />
@@ -259,14 +369,29 @@ function App() {
             {/* Desktop Layout: Prescriptions on left, Calendar on right (sticky) */}
             <div className="hidden lg:grid lg:grid-cols-[1.5fr_1fr] xl:grid-cols-[2fr_1fr] lg:gap-8 xl:gap-12 lg:items-start">
               <div className="space-y-6">
+                <TodayRemindersPanel
+                  todayDoses={todayDoses}
+                  dueCount={dueCount}
+                  permission={notificationPermission}
+                  browserAlertsEnabled={browserAlertsEnabled}
+                  onEnableBrowserAlerts={handleEnableBrowserAlerts}
+                  onDisableBrowserAlerts={handleDisableBrowserAlerts}
+                  onMarkDose={handleMarkDose}
+                  onUndoDose={handleUndoDose}
+                  onOpenHistory={() => setIsDoseHistoryOpen(true)}
+                />
                 <div>
                   <PrescriptionList
                     userId={user.uid}
                     prescriptions={prescriptions}
+                    todayDoses={todayDoses}
+                    doseLogs={doseLogs}
                     isLoading={isLoadingPrescriptions}
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
                     onManageDosage={handleManageDosage}
+                    onManageReminders={handleManageReminders}
+                    onMarkDose={handleMarkDose}
                     onDelete={handleDeletePrescription}
                   />
                 </div>
@@ -283,6 +408,17 @@ function App() {
             <div className="lg:hidden pb-20">
               {activeView === 'prescriptions' && (
                 <div className="space-y-6">
+                  <TodayRemindersPanel
+                    todayDoses={todayDoses}
+                    dueCount={dueCount}
+                    permission={notificationPermission}
+                    browserAlertsEnabled={browserAlertsEnabled}
+                    onEnableBrowserAlerts={handleEnableBrowserAlerts}
+                    onDisableBrowserAlerts={handleDisableBrowserAlerts}
+                    onMarkDose={handleMarkDose}
+                    onUndoDose={handleUndoDose}
+                    onOpenHistory={() => setIsDoseHistoryOpen(true)}
+                  />
                   <div>
                     <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4 sm:mb-6">
                       My Medications
@@ -290,10 +426,14 @@ function App() {
                     <PrescriptionList
                       userId={user.uid}
                       prescriptions={prescriptions}
+                      todayDoses={todayDoses}
+                      doseLogs={doseLogs}
                       isLoading={isLoadingPrescriptions}
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
                       onManageDosage={handleManageDosage}
+                      onManageReminders={handleManageReminders}
+                      onMarkDose={handleMarkDose}
                       onDelete={handleDeletePrescription}
                     />
                   </div>
@@ -388,6 +528,26 @@ function App() {
           onSuccess={(message) => showToast(message)}
         />
 
+        <MedicationReminderModal
+          prescription={selectedPrescriptionForReminder}
+          doseLogs={doseLogs}
+          isOpen={selectedPrescriptionForReminder !== null}
+          initialTab={reminderInitialTab}
+          onClose={() => {
+            setReminderPrescriptionId(null);
+          }}
+          onSaveReminder={handleSaveReminder}
+          onUndoDose={handleUndoDose}
+          onError={(message) => showToast(message, true)}
+          onSuccess={(message) => showToast(message)}
+        />
+
+        <DoseHistoryModal
+          doseLogs={doseLogs}
+          isOpen={isDoseHistoryOpen}
+          onClose={() => setIsDoseHistoryOpen(false)}
+          onUndoDose={handleUndoDose}
+        />
         <DeleteConfirmationModal
           prescription={selectedPrescriptionForDelete}
           isOpen={isDeleteModalOpen}
