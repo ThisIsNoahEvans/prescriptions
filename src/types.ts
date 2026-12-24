@@ -44,6 +44,12 @@ export interface DoseLog {
   loggedAt: Timestamp;
 }
 
+/** The latest order placed for a prescription. See utils/purchaseOrder.ts. */
+export interface PurchaseOrder {
+  date: Timestamp; // 00:00 UTC on the day the order was placed
+  logCount: number; // Length of supplyLog when the order was marked
+}
+
 export interface Prescription {
   id: string;
   name: string;
@@ -55,6 +61,7 @@ export interface Prescription {
   startSupply: number;
   supplyLog: SupplyLogEntry[]; // Deliveries as first logged; read them with currentDeliveries()
   supplyCorrections?: SupplyCorrection[]; // Later fixes to supplyLog entries, oldest first
+  order?: PurchaseOrder; // Latest order; a delivery logged afterwards completes it
   photoUrls?: string[]; // Array of Firebase Storage URLs for medication photos
   categoryId?: string; // Optional category ID
   notes?: string; // Optional notes
