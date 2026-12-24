@@ -29,6 +29,10 @@ On the web, **Log pharmacy delivery** (shown once you have two or more prescript
 
 If some do not save, the window lists them and **Retry** sends only those, without logging anything twice. They are kept while the page stays open, even if you close the window.
 
+## Finding a prescription
+
+Both apps can search names, categories and notes, show one category or only what is due to order, and sort by order date, name or most recently added. On the web the controls sit above the list. On the iPhone, search is under the title and the rest is in the **Filter and Sort** menu.
+
 ## Correcting a delivery
 
 After you log a delivery, **Undo** stays on screen for ten seconds. To fix an older one, open **View Logs** on the web, or tap the delivery under **Delivery history** on the iPhone. You can change its date and quantity or remove it.
