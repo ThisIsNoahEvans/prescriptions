@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
+import { UpdatePrompt } from './components/UpdatePrompt.tsx'
 import './index.css'
 import { logSafeError } from './utils/safeLog'
 
@@ -20,6 +21,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
+    <UpdatePrompt />
   </React.StrictMode>,
 )
 
