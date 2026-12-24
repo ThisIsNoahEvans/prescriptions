@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DoseStatus } from '../types';
 import type { BrowserNotificationPermission } from '../hooks/useMedicationReminders';
 import { formatReminderTime, type ScheduledDose } from '../utils/medicationReminders';
+import { TabletIconSvg } from './TabletIconSvg';
 
 interface TodayRemindersPanelProps {
   todayDoses: ScheduledDose[];
@@ -176,19 +177,28 @@ export function TodayRemindersPanel({
                 >
                   {formatReminderTime(dose.scheduledTime)}
                 </span>
-                <div className="min-w-0">
-                  <p className="font-semibold text-gray-900 dark:text-white truncate">
-                    {dose.prescription.name}
-                  </p>
-                  <p className="text-xs text-gray-600 dark:text-gray-300">
-                    {isDue && 'Due now'}
-                    {dose.state === 'upcoming' && 'Scheduled later today'}
-                    {isTaken &&
-                      (dose.log
-                        ? `Taken at ${formatLoggedTime(dose.log.loggedAt.toDate())}`
-                        : 'Taken')}
-                    {isSkipped && 'Skipped'}
-                  </p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {dose.prescription.tabletIcon && (
+                    <TabletIconSvg
+                      icon={dose.prescription.tabletIcon}
+                      className="w-6 h-6"
+                      decorative
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-gray-900 dark:text-white truncate">
+                      {dose.prescription.name}
+                    </p>
+                    <p className="text-xs text-gray-600 dark:text-gray-300">
+                      {isDue && 'Due now'}
+                      {dose.state === 'upcoming' && 'Scheduled later today'}
+                      {isTaken &&
+                        (dose.log
+                          ? `Taken at ${formatLoggedTime(dose.log.loggedAt.toDate())}`
+                          : 'Taken')}
+                      {isSkipped && 'Skipped'}
+                    </p>
+                  </div>
                 </div>
               </div>
 

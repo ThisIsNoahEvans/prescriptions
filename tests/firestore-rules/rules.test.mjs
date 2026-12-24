@@ -888,6 +888,45 @@ describe('settings', () => {
   }
 });
 
+describe('tablet icon updates and creates', () => {
+  const VALID_ICON = { shape: 'oval', size: 'large', color: '#2563EB', scored: true };
+
+  test('can create a prescription with a valid tabletIcon', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(setDoc(rxRef(store, 'rx-icon'), {
+      ...prescription(),
+      supplyLog: [],
+      tabletIcon: VALID_ICON,
+    }));
+  });
+
+  test('can set, update, and remove tabletIcon on an existing prescription', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(updateDoc(rxRef(store), { tabletIcon: { shape: 'capsule', size: 'small', color: '#EF4444' } }));
+    await assertSucceeds(updateDoc(rxRef(store), { tabletIcon: VALID_ICON }));
+    await assertSucceeds(updateDoc(rxRef(store), { tabletIcon: deleteField() }));
+  });
+
+  for (const [label, value] of Object.entries({
+    'an unknown shape': { shape: 'star', size: 'medium', color: '#FFFFFF' },
+    'an unknown size': { shape: 'round', size: 'giant', color: '#FFFFFF' },
+    'an invalid color': { shape: 'round', size: 'medium', color: 'blue' },
+    'a non-boolean scored flag': { shape: 'round', size: 'medium', color: '#FFFFFF', scored: 'yes' },
+    'an extra key': { shape: 'round', size: 'medium', color: '#FFFFFF', extra: true },
+    'a missing color': { shape: 'round', size: 'medium' },
+  })) {
+    test(`tabletIcon with ${label} is denied`, async () => {
+      const store = db(ALICE);
+      await assertFails(updateDoc(rxRef(store), { tabletIcon: value }));
+      await assertFails(setDoc(rxRef(store, `rx-bad-icon-${label.replace(/\s+/g, '-')}`), {
+        ...prescription(),
+        supplyLog: [],
+        tabletIcon: value,
+      }));
+    });
+  }
+});
+
 describe('other users are denied', () => {
   test('cannot read, update, overwrite, create or delete a prescription', async () => {
     const store = db(BOB);

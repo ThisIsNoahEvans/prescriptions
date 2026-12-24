@@ -50,6 +50,26 @@ export interface PurchaseOrder {
   logCount: number; // Length of supplyLog when the order was marked
 }
 
+export type TabletShape =
+  | 'round'
+  | 'oval'
+  | 'capsule'
+  | 'oblong'
+  | 'square'
+  | 'diamond'
+  | 'triangle';
+
+export type TabletSize = 'small' | 'medium' | 'large';
+
+export interface TabletIcon {
+  shape: TabletShape;
+  size: TabletSize;
+  /** Hex color in #RRGGBB format. */
+  color: string;
+  /** Optional dividing score line across the tablet face. */
+  scored?: boolean;
+}
+
 export interface Prescription {
   id: string;
   name: string;
@@ -68,6 +88,7 @@ export interface Prescription {
   emailThresholds?: number[]; // Array of days before run out date to send email reminders (e.g., [10, 5])
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time, e.g., 10 for 10-day delivery, 1 for next-day)
   medicationReminder?: MedicationReminder; // Optional daily dose reminder times (#11)
+  tabletIcon?: TabletIcon; // Optional tablet shape, size, color and score line (#35)
   createdAt: Timestamp;
 }
 

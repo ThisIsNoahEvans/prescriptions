@@ -187,13 +187,25 @@ service cloud.firestore {
       return appendsOne(oldLog, newLog) && isCorrection(newLog[oldLog.size()]);
     }
 
+    // Tablet icon appearance: shape, size, #RRGGBB color, and optional scored flag.
+    function isTabletIcon(icon) {
+      return icon is map
+        && icon.keys().hasAll(['shape', 'size', 'color'])
+        && icon.keys().hasOnly(['shape', 'size', 'color', 'scored'])
+        && icon.shape in ['round', 'oval', 'capsule', 'oblong', 'square', 'diamond', 'triangle']
+        && icon.size in ['small', 'medium', 'large']
+        && icon.color is string
+        && icon.color.matches('^#[0-9a-fA-F]{6}$')
+        && (!('scored' in icon) || icon.scored is bool);
+    }
+
     // A new prescription. Updates cannot touch unknown fields, so an extra key
     // accepted here could never be removed. Add any new field that a client
     // sends on create to this list before releasing that client. The first eight
     // are required: each is read below, which denies the write if it is missing.
     function isValidPrescriptionCreate(data) {
       return data.keys().hasOnly(['name', 'packSize', 'dailyDose', 'startDate', 'startSupply', 'supplyLog', 'createdAt', 'photoUrls',
-          'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder', 'order'])
+          'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder', 'order', 'tabletIcon'])
         && data.name is string
         && data.packSize is int
         && data.dailyDose is number
@@ -210,7 +222,8 @@ service cloud.firestore {
         && (!('asNeeded' in data) || data.asNeeded is bool)
         && (!('doseChanges' in data) || isDoseChangeList(data.doseChanges))
         && (!('medicationReminder' in data) || isMedicationReminder(data.medicationReminder))
-        && (!('order' in data) || isOrder(data.order));
+        && (!('order' in data) || isOrder(data.order))
+        && (!('tabletIcon' in data) || isTabletIcon(data.tabletIcon));
     }
 
     function isValidPrescriptionUpdate() {
@@ -228,6 +241,7 @@ service cloud.firestore {
           || changed.hasOnly(['doseChanges'])
           || changed.hasOnly(['medicationReminder'])
           || changed.hasOnly(['order'])
+          || changed.hasOnly(['tabletIcon'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
@@ -246,7 +260,8 @@ service cloud.firestore {
           || isDoseChangeList(updated.doseChanges))
         && (!('medicationReminder' in changed) || !('medicationReminder' in updated)
           || isMedicationReminder(updated.medicationReminder))
-        && (!('order' in changed) || !('order' in updated) || isOrder(updated.order));
+        && (!('order' in changed) || !('order' in updated) || isOrder(updated.order))
+        && (!('tabletIcon' in changed) || !('tabletIcon' in updated) || isTabletIcon(updated.tabletIcon));
     }
 
     function isValidCategoryCreate(data) {
