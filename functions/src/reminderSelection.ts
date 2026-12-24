@@ -4,6 +4,7 @@ import type { PrescriptionData } from './utils/supplyCalculator';
 import { accountDay, storedDay } from './utils/dateUtils';
 import type { CivilDay } from './utils/civilDay';
 import { currentDeliveries } from './utils/deliveryCorrections';
+import { openOrder } from './utils/purchaseOrder';
 import {
   generateReorderEmailHTML,
   generateCombinedReorderEmailHTML,
@@ -114,6 +115,10 @@ export function prescriptionFromSnapshot(snapshot: PrescriptionSnapshot): Prescr
  * inside its window, is caught up on the next run (#64). Only the most
  * urgent due threshold is used, and only if it was not already sent.
  *
+ * No reorder reminder is due while an order is expected (#37). It is not
+ * recorded as sent, so it goes out if the order becomes late. The run-out
+ * reminder is still sent: the stock is gone whether or not more is coming.
+ *
  * A run-out reminder is due from the run-out date for RUN_OUT_CATCH_UP_DAYS
  * more days, once, unless a delivery has arrived since (#81).
  */
@@ -162,6 +167,9 @@ export function selectReminders(
       }
       continue; // Thresholds only apply before the run-out date
     }
+
+    const order = openOrder(prescription, today);
+    if (order && !order.late) continue;
 
     const thresholds = prescription.emailThresholds && prescription.emailThresholds.length > 0
       ? prescription.emailThresholds

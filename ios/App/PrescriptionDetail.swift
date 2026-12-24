@@ -1,12 +1,12 @@
 import SwiftUI
 
 struct PrescriptionDetail: View {
-    @Environment(Tracker.self) private var tracker
-    @Environment(AppSession.self) private var session
+    @Environment(Tracker.self) fileprivate var tracker
+    @Environment(AppSession.self) fileprivate var session
     @Environment(\.dismiss) private var dismiss
     let id: String
     @State private var confirmDelete: Prescription?
-    @State private var error: String?
+    @State fileprivate var error: String?
     @State private var editing = false
     @State private var delivering = false
     @State private var logged: LoggedDelivery?
@@ -23,7 +23,8 @@ struct PrescriptionDetail: View {
                         if record.isAsNeeded {
                             Text("As needed")
                         } else if let supply = record.supply(on: session.today) {
-                            SupplyOverview(supply: supply, start: record.startDate)
+                            SupplyOverview(supply: supply, start: record.startDate,
+                                           order: record.openOrder(on: session.today))
                             if supply.hasCoverage {
                                 LabeledContent("Last covered day", value: supply.lastDay.full)
                                 LabeledContent("Reorder by", value: supply.orderDay.full)
@@ -36,6 +37,7 @@ struct PrescriptionDetail: View {
                             ActionLabel("Log Delivery", systemImage: "shippingbox.fill")
                         }
                         .accessibilityIdentifier("delivery.add")
+                        orderRows(record)
                     } footer: {
                         Text(record.isAsNeeded ? "Check the pack for remaining stock. No estimates or reminders." :
                              "Estimated from your daily amount. Check the pack for the actual number left.")
@@ -114,16 +116,49 @@ struct PrescriptionDetail: View {
     }
 }
 
+extension PrescriptionDetail {
+    @ViewBuilder fileprivate func orderRows(_ record: Prescription) -> some View {
+        if let order = record.openOrder(on: session.today) {
+            DatePicker("Ordered", selection: Binding(
+                get: { order.ordered.localDate() },
+                set: { place(PurchaseOrder(date: Day(local: $0), logCount: record.order?.logCount ?? 0), for: record) }
+            ), in: ...session.today.localDate(), displayedComponents: .date)
+            .accessibilityIdentifier("order.date")
+            if let expected = order.expected {
+                LabeledContent(order.late ? "Was expected by" : "Expected by", value: expected.full)
+            }
+            if order.late {
+                Text("No delivery logged yet. Reorder reminders are on again.")
+                    .font(.footnote).foregroundStyle(Color.supportingText)
+                Button("Ordered Again Today") { place(record.newOrder(on: session.today), for: record) }
+            }
+            Button("Cancel Order", role: .destructive) { place(nil, for: record) }
+                .accessibilityIdentifier("order.cancel")
+        } else {
+            Button { place(record.newOrder(on: session.today), for: record) } label: {
+                ActionLabel("Mark as Ordered", systemImage: "cart.badge.plus")
+            }
+            .accessibilityIdentifier("order.add")
+        }
+    }
+
+    private func place(_ order: PurchaseOrder?, for record: Prescription) {
+        do { try tracker.save([.edit(record.id, .order(from: record.order, to: order))]) }
+        catch { self.error = friendlyError(error) }
+    }
+}
+
 struct SupplyOverview: View {
     let supply: Supply
     let start: Day
+    var order: OpenOrder?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label {
-                Text(supply.orderLabel)
+                Text(supply.label(with: order))
             } icon: {
-                Image(systemName: supply.orderSymbol).foregroundStyle(supply.prominentColor)
+                Image(systemName: supply.symbol(with: order)).foregroundStyle(supply.color(with: order))
             }
             .font(.headline)
             ViewThatFits(in: .horizontal) {

@@ -25,7 +25,25 @@ struct CategoryLabel: View {
     }
 }
 
+extension OpenOrder {
+    var label: String { late ? "Ordered \(ordered.full), not logged" : "Ordered \(ordered.full)" }
+}
+
 extension Supply {
+    /// An order on its way replaces the prompt to order. A late one does not.
+    func label(with order: OpenOrder?) -> String {
+        guard let order else { return orderLabel }
+        return order.late ? "\(orderLabel) · \(order.label)" : order.label
+    }
+
+    func symbol(with order: OpenOrder?) -> String {
+        order.map { !$0.late } == true ? "shippingbox" : orderSymbol
+    }
+
+    func color(with order: OpenOrder?) -> Color {
+        order.map { !$0.late } == true && !exhausted ? .actionBlue : prominentColor
+    }
+
     var coverageLabel: String {
         if exhausted { return "No full days covered" }
         if startsLater { return "\(daysLeft) \(daysLeft == 1 ? "day" : "days") from start" }
@@ -49,6 +67,10 @@ private struct StockRow: Identifiable {
     let record: Prescription
     let supply: Supply?
     let category: Category?
+    let order: OpenOrder?
+
+    var awaiting: Bool { order.map { !$0.late } ?? false }
+    var due: Bool { supply?.needsOrder == true && !awaiting }
 }
 
 struct PrescriptionList: View {
@@ -66,18 +88,20 @@ struct PrescriptionList: View {
     @State private var delivery: Prescription?
     @State private var logged: LoggedDelivery?
     @State private var sharing = false
+    @State private var error: String?
 
     private var items: [StockRow] {
         let library = tracker.library
         return library.prescriptions.map { record in
-            StockRow(record: record, supply: record.supply(on: session.today), category: library.category(record.categoryID))
+            StockRow(record: record, supply: record.supply(on: session.today), category: library.category(record.categoryID),
+                     order: record.openOrder(on: session.today))
         }
     }
 
     private func visible(_ all: [StockRow]) -> [StockRow] {
         let text = Input.tidy(query)
         return all.filter { item in
-            if dueOnly && item.supply?.needsOrder != true { return false }
+            if dueOnly && !item.due { return false }
             if case .category(let id) = filter, item.category?.id != id { return false }
             if filter == .uncategorised && item.category != nil { return false }
             return text.isEmpty || [item.record.name, item.record.notes, item.category?.name ?? ""].contains {
@@ -87,8 +111,13 @@ struct PrescriptionList: View {
             switch sort {
             case .order:
                 if lhs.record.isAsNeeded != rhs.record.isAsNeeded { return !lhs.record.isAsNeeded }
-                let a = lhs.supply?.orderIn ?? Int.min
-                let b = rhs.supply?.orderIn ?? Int.min
+                // With an order on its way, the last covered day is the next date to watch.
+                func next(_ row: StockRow) -> Int {
+                    guard let supply = row.supply else { return Int.min }
+                    return row.awaiting ? supply.asOf.distance(to: supply.lastDay) : supply.orderIn
+                }
+                let a = next(lhs)
+                let b = next(rhs)
                 if a != b { return a < b }
             case .latest:
                 if lhs.record.createdAt != rhs.record.createdAt { return lhs.record.createdAt > rhs.record.createdAt }
@@ -144,11 +173,23 @@ struct PrescriptionList: View {
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
                                             .tint(.actionBlue)
+                                        if row.order == nil {
+                                            Button("Mark as Ordered", systemImage: "cart.badge.plus") { markOrdered(row.record) }
+                                                .tint(.indigo)
+                                        }
                                     }
                                     .contextMenu {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
+                                        if row.order == nil {
+                                            Button("Mark as Ordered", systemImage: "cart.badge.plus") { markOrdered(row.record) }
+                                        }
                                     }
-                                    .accessibilityAction(named: "Log Delivery") { delivery = row.record }
+                                    .accessibilityActions {
+                                        Button("Log Delivery") { delivery = row.record }
+                                        if row.order == nil {
+                                            Button("Mark as Ordered") { markOrdered(row.record) }
+                                        }
+                                    }
                             }
                         } header: {
                             Text(listTitle(filtered.count))
@@ -185,6 +226,7 @@ struct PrescriptionList: View {
                     logged = LoggedDelivery(recordID: record.id, name: record.name, delivery: $0)
                 }
             }
+            .notice($error)
             .sheet(isPresented: $showingSync) {
                 NavigationStack { SyncScreen().toolbar { Button("Done") { showingSync = false } } }
             }
@@ -194,6 +236,11 @@ struct PrescriptionList: View {
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Name, category or note")
+    }
+
+    private func markOrdered(_ record: Prescription) {
+        do { try tracker.save([.edit(record.id, .order(from: record.order, to: record.newOrder(on: session.today)))]) }
+        catch { self.error = friendlyError(error) }
     }
 
     private func listTitle(_ count: Int) -> String {
@@ -246,8 +293,8 @@ struct PrescriptionList: View {
     }
 
     @ViewBuilder private func orderSummary(_ all: [StockRow]) -> some View {
-        let due = all.filter { $0.supply?.needsOrder == true }.count
-        let next = all.compactMap(\.supply).filter { !$0.needsOrder }.map(\.orderDay).min()
+        let due = all.filter(\.due).count
+        let next = all.filter { !$0.awaiting }.compactMap(\.supply).filter { !$0.needsOrder }.map(\.orderDay).min()
         Section {
             if due > 0 || dueOnly {
                 Button {
@@ -307,10 +354,13 @@ private struct PrescriptionRow: View {
             }
             if item.record.isAsNeeded {
                 Text("As needed · No reminders").font(.subheadline)
+                if let order = item.order {
+                    Label(order.label, systemImage: "shippingbox").font(.subheadline.weight(.medium))
+                }
             } else if let supply = item.supply {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: supply.orderSymbol).foregroundStyle(supply.prominentColor)
-                    Text(supply.orderLabel)
+                    Image(systemName: supply.symbol(with: item.order)).foregroundStyle(supply.color(with: item.order))
+                    Text(supply.label(with: item.order))
                 }
                 .font(.subheadline.weight(.medium))
                 Text("\(supply.remaining.display) \(supply.remaining == 1 ? "tablet" : "tablets") · \(supply.coverageLabel)")

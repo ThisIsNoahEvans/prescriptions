@@ -146,6 +146,13 @@ struct PackPhoto: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+/// The latest order placed. `logCount` is the number of deliveries logged when
+/// it was marked, so only one logged afterwards can complete it.
+struct PurchaseOrder: Codable, Equatable, Sendable {
+    var date: Day
+    var logCount: Int
+}
+
 struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var id = UUID().uuidString
     var name: String
@@ -163,6 +170,7 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var notes = ""
     var thresholds: [Int]?
     var bufferDays = 10
+    var order: PurchaseOrder?
     var createdAt = Date.now
 
     /// Every logged delivery with its latest correction, in log order.

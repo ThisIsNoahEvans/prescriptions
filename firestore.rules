@@ -105,6 +105,16 @@ service cloud.firestore {
         && reminderTimeAt(reminder.times, 5);
     }
 
+    // The latest order: the day it was placed and the length of supplyLog then.
+    function isOrder(order) {
+      return order is map
+        && order.keys().hasAll(['date', 'logCount'])
+        && order.keys().hasOnly(['date', 'logCount'])
+        && order.date is timestamp
+        && order.logCount is int
+        && order.logCount >= 0;
+    }
+
     // Civil date string in YYYY-MM-DD format (month 01-12, day 01-31).
     function isCivilDateString(value) {
       return value is string
@@ -183,7 +193,7 @@ service cloud.firestore {
     // are required: each is read below, which denies the write if it is missing.
     function isValidPrescriptionCreate(data) {
       return data.keys().hasOnly(['name', 'packSize', 'dailyDose', 'startDate', 'startSupply', 'supplyLog', 'createdAt', 'photoUrls',
-          'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder'])
+          'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder', 'order'])
         && data.name is string
         && data.packSize is int
         && data.dailyDose is number
@@ -199,7 +209,8 @@ service cloud.firestore {
         && (!('reorderBufferDays' in data) || (data.reorderBufferDays is int && data.reorderBufferDays > 0))
         && (!('asNeeded' in data) || data.asNeeded is bool)
         && (!('doseChanges' in data) || isDoseChangeList(data.doseChanges))
-        && (!('medicationReminder' in data) || isMedicationReminder(data.medicationReminder));
+        && (!('medicationReminder' in data) || isMedicationReminder(data.medicationReminder))
+        && (!('order' in data) || isOrder(data.order));
     }
 
     function isValidPrescriptionUpdate() {
@@ -216,6 +227,7 @@ service cloud.firestore {
           || changed.hasOnly(['reorderBufferDays'])
           || changed.hasOnly(['doseChanges'])
           || changed.hasOnly(['medicationReminder'])
+          || changed.hasOnly(['order'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
         && (!('supplyLog' in changed)
@@ -233,7 +245,8 @@ service cloud.firestore {
         && (!('doseChanges' in changed) || !('doseChanges' in updated)
           || isDoseChangeList(updated.doseChanges))
         && (!('medicationReminder' in changed) || !('medicationReminder' in updated)
-          || isMedicationReminder(updated.medicationReminder));
+          || isMedicationReminder(updated.medicationReminder))
+        && (!('order' in changed) || !('order' in updated) || isOrder(updated.order));
     }
 
     function isValidCategoryCreate(data) {

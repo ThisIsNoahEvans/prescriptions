@@ -23,12 +23,12 @@ final class PrescriptionsUITests: XCTestCase {
         field.typeText(value)
     }
 
-    private func add(_ name: String, app: XCUIApplication) {
+    private func add(_ name: String, supply: String = "28", app: XCUIApplication) {
         tap(app.buttons["prescription.add"])
         enter(name, in: "prescription.name", app: app)
         enter("28", in: "prescription.pack", app: app)
         enter("1", in: "prescription.daily", app: app)
-        enter("28", in: "prescription.amount", app: app)
+        enter(supply, in: "prescription.amount", app: app)
         tap(app.buttons["prescription.save"])
         XCTAssertTrue(app.buttons["prescription.row"].firstMatch.waitForExistence(timeout: 8))
     }
@@ -97,6 +97,31 @@ final class PrescriptionsUITests: XCTestCase {
         expectStock("27")
     }
 
+    func testMarkOrderedUntilTheDeliveryArrives() {
+        let app = launch()
+        add("Example pack", app: app)
+        tap(app.buttons["prescription.row"].firstMatch)
+        let mark = app.buttons["order.add"]
+        tap(mark)
+        XCTAssertTrue(app.buttons["order.cancel"].waitForExistence(timeout: 8))
+        attach("ordered", app: app)
+        tap(app.buttons["order.cancel"])
+        XCTAssertTrue(mark.waitForExistence(timeout: 8))
+
+        tap(mark)
+        tap(app.navigationBars.buttons["Prescriptions"])
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ordered")).firstMatch
+            .waitForExistence(timeout: 8))
+        attach("ordered-list", app: app)
+        tap(app.buttons["prescription.row"].firstMatch)
+        tap(app.buttons["delivery.add"])
+        tap(app.buttons["delivery.save"])
+        XCTAssertTrue(mark.waitForExistence(timeout: 8))
+        // Undoing the delivery reopens the order.
+        tap(app.buttons["delivery.undo"])
+        XCTAssertTrue(app.buttons["order.cancel"].waitForExistence(timeout: 8))
+    }
+
     private func attach(_ name: String, app: XCUIApplication) {
         let picture = XCTAttachment(screenshot: app.screenshot())
         picture.name = name
@@ -129,6 +154,42 @@ final class PrescriptionsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["prescription.row"].firstMatch.exists)
     }
 
+    func testSearchSortAndFilter() {
+        let app = launch()
+        add("Zinc pack", supply: "5", app: app)
+        add("Apple pack", app: app)
+        let rows = app.buttons.matching(identifier: "prescription.row")
+        func expectRows(_ names: [String], line: UInt = #line) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let labels = rows.allElementsBoundByIndex.map(\.label)
+                return labels.count == names.count && zip(labels, names).allSatisfy { $0.hasPrefix($1) }
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 8), .completed,
+                           "Expected \(names)", line: line)
+        }
+        // Order date puts the pack that is running out first; name does not.
+        expectRows(["Zinc pack", "Apple pack"])
+        tap(app.buttons["Filter and Sort"])
+        tap(app.buttons["Name"])
+        expectRows(["Apple pack", "Zinc pack"])
+
+        tap(app.buttons["Filter and Sort"])
+        tap(app.buttons["Due to order"].firstMatch)
+        expectRows(["Zinc pack"])
+        tap(app.buttons["Filter and Sort"])
+        tap(app.buttons["Clear Filters"])
+        expectRows(["Apple pack", "Zinc pack"])
+
+        let search = app.searchFields.firstMatch
+        tap(search)
+        search.typeText("appl")
+        expectRows(["Apple pack"])
+        search.typeText("zz")
+        XCTAssertTrue(app.staticTexts["No matches"].waitForExistence(timeout: 5))
+        tap(app.buttons["Clear Filters"])
+        expectRows(["Apple pack", "Zinc pack"])
+    }
+
     func testLargeTextDarkModeAndReorderPreview() {
         let app = launch(["-AppleInterfaceStyle", "Dark", "-UIPreferredContentSizeCategoryName",
                           "UICTContentSizeCategoryAccessibilityL"])
@@ -137,5 +198,53 @@ final class PrescriptionsUITests: XCTestCase {
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Evening pack")).firstMatch)
         XCTAssertTrue(app.buttons["Share Reorder List"].waitForExistence(timeout: 5))
         tap(app.buttons["Done"])
+    }
+
+    func testLargeTextNumberRowsFocusAnywhere() {
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        tap(app.buttons["prescription.add"])
+
+        func assertTapsFocus(_ id: String, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+            let field = app.textFields[id]
+            if !field.exists || !field.isHittable {
+                let dismiss = app.toolbars.buttons["Done"]
+                if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+            }
+            let list = app.collectionViews.firstMatch
+            let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+            let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            for _ in 0..<10 where !field.exists || !field.isHittable {
+                from.press(forDuration: 0.05, thenDragTo: to)
+            }
+            XCTAssertTrue(field.waitForExistence(timeout: 8), "Expected \(id)", file: file, line: line)
+            let offsets: [(String, CGFloat)] = [("label", 0.15), ("middle", 0.5), ("value", 0.85)]
+            for (part, dy) in offsets {
+                // Move focus elsewhere so each tap proves the row itself acquires focus.
+                if part != "label" || id != "prescription.pack" {
+                    let dismiss = app.toolbars.buttons["Done"]
+                    if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+                }
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+                let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+                let expectation = XCTNSPredicateExpectation(predicate: hasFocus, object: field)
+                XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed,
+                               "Expected \(id) to gain focus when tapping its \(part)", file: file, line: line)
+            }
+        }
+
+        // Start focused on the name field to match the original failure condition.
+        enter("Evening pack", in: "prescription.name", app: app)
+        assertTapsFocus("prescription.pack", app: app)
+        app.textFields["prescription.pack"].typeText("28")
+        assertTapsFocus("prescription.daily", app: app)
+        app.textFields["prescription.daily"].typeText("1")
+        assertTapsFocus("prescription.amount", app: app)
+        app.textFields["prescription.amount"].typeText("28")
+        assertTapsFocus("prescription.buffer", app: app)
+        tap(app.buttons["prescription.save"])
+
+        tap(app.buttons["prescription.row"].firstMatch)
+        tap(app.buttons["delivery.add"])
+        assertTapsFocus("delivery.quantity", app: app)
     }
 }

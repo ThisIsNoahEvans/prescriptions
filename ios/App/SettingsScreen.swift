@@ -45,6 +45,9 @@ struct SettingsScreen: View {
                     NavigationLink { AlertSettings() } label: {
                         ActionLabel("Reminders", systemImage: "bell.badge")
                     }
+                    NavigationLink { ExportScreen() } label: {
+                        ActionLabel("Export Data", systemImage: "square.and.arrow.up")
+                    }
                     Toggle(isOn: Binding(get: { session.lockEnabled }, set: { value in
                         Task { await session.authenticate(enabling: value) }
                     })) {
