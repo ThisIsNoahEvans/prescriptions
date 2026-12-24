@@ -1,4 +1,4 @@
-// Firestore security rules tests for issue #54.
+// Firestore security rules tests for issues #54 and #70.
 // Run with `npm test` in this directory (JDK 25+ and the Firebase CLI required).
 // All data is synthetic; the demo- project ID keeps the emulator offline.
 import { after, before, beforeEach, describe, test } from 'node:test';
@@ -606,6 +606,89 @@ describe('prescriptions: changed fields must have valid types', () => {
   });
 });
 
+describe('prescriptions: creates accept only known, valid fields', () => {
+  // Required fields only, as both clients send them.
+  const minimal = () => ({
+    name: 'Example tablets',
+    packSize: 28,
+    dailyDose: 1,
+    startDate: day('2026-01-01'),
+    startSupply: 28,
+    supplyLog: [],
+    photoUrls: [],
+    createdAt: CREATED,
+  });
+  const create = (data) => setDoc(rxRef(db(ALICE), 'rx-created'), data);
+
+  const payloads = {
+    'web and iOS, no optional fields': {},
+    'web, every optional field at its largest': {
+      photoUrls: [1, 2, 3, 4, 5].map(photo),
+      categoryId: CATEGORY,
+      notes: 'Take with food',
+      emailThresholds: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+      reorderBufferDays: 10,
+      asNeeded: false,
+      doseChanges: Array.from({ length: 10 }, (_, i) => ({
+        effectiveDate: day(`2026-02-${String(i + 1).padStart(2, '0')}`),
+        dailyDose: 0.5 + i,
+      })),
+      medicationReminder: { enabled: true, times: ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'] },
+    },
+    'iOS, scheduled with optional fields': {
+      reorderBufferDays: 10, emailThresholds: [10, 5], categoryId: CATEGORY, notes: 'Take with food',
+    },
+    'web and iOS, as needed': { dailyDose: 0, asNeeded: true, notes: 'For pain' },
+  };
+  for (const [label, extra] of Object.entries(payloads)) {
+    test(`${label}: succeeds`, async () => {
+      await assertSucceeds(create({ ...minimal(), ...extra }));
+    });
+  }
+
+  test('an iOS create inside a transaction succeeds', async () => {
+    const store = db(ALICE);
+    const ref = rxRef(store, 'rx-created');
+    await assertSucceeds(
+      runTransaction(store, async (tx) => {
+        await tx.get(ref);
+        tx.set(ref, { ...minimal(), reorderBufferDays: 10 });
+      }),
+    );
+  });
+
+  const rejected = {
+    'an unknown field': { shared: true },
+    'an embedded id': { id: 'rx-created' },
+    'supplyCorrections': { supplyCorrections: [CORRECTION] },
+    'a valid delivery': { supplyLog: [WEB_DELIVERY] },
+    'a malformed delivery': { supplyLog: [{ quantity: '28' }] },
+    'a supplyLog that is not a list': { supplyLog: {} },
+    'a non-string photo URL': { photoUrls: [photo(1), 42] },
+    'six photo URLs': { photoUrls: [1, 2, 3, 4, 5, 6].map(photo) },
+    'photoUrls that is not a list': { photoUrls: photo(1) },
+    'no reminder days': { emailThresholds: [] },
+    'a string reminder day': { emailThresholds: [10, '5'] },
+    'a zero reminder day': { emailThresholds: [0] },
+    'a fractional reminder day': { emailThresholds: [1.5] },
+    'eleven reminder days': { emailThresholds: [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1] },
+    'a non-boolean asNeeded': { asNeeded: 'yes' },
+  };
+  for (const [label, extra] of Object.entries(rejected)) {
+    test(`${label}: fails`, async () => {
+      await assertFails(create({ ...minimal(), ...extra }));
+    });
+  }
+
+  for (const field of Object.keys(minimal())) {
+    test(`a missing ${field}: fails`, async () => {
+      const data = minimal();
+      delete data[field];
+      await assertFails(create(data));
+    });
+  }
+});
+
 describe('doseLogs', () => {
   test('the owner can create, read, update and delete dose logs', async () => {
     const store = db(ALICE);
@@ -666,6 +749,13 @@ describe('categories', () => {
     await assertSucceeds(deleteDoc(catRef(store, 'cat-new')));
   });
 
+  test('creating a category with an extra, missing or mistyped field fails', async () => {
+    const ref = catRef(db(ALICE), 'cat-new');
+    await assertFails(setDoc(ref, { ...category(), shared: true }));
+    await assertFails(setDoc(ref, legacyCategory()));
+    await assertFails(setDoc(ref, { ...category(), color: 5 }));
+  });
+
   test('name + color + createdAt fails', async () => {
     await assertFails(
       updateDoc(catRef(db(ALICE)), { name: 'Evening', color: '#10B981', createdAt: day('2020-01-01') }),
@@ -703,6 +793,63 @@ describe('settings', () => {
     await assertSucceeds(getDoc(settingsRef(store)));
     await assertSucceeds(setDoc(settingsRef(store), { defaultEmailThresholds: [14, 7] }, { merge: true }));
   });
+
+  test('the web merge write and the iOS transaction can create the document', async () => {
+    const store = db(ALICE);
+    const ref = settingsRef(store);
+    await assertSucceeds(deleteDoc(ref));
+    await assertSucceeds(setDoc(ref, { defaultEmailThresholds: [10] }, { merge: true }));
+    await assertSucceeds(deleteDoc(ref));
+    for (const days of [[7], [14, 7]]) {
+      await assertSucceeds(
+        runTransaction(store, async (tx) => {
+          await tx.get(ref);
+          tx.set(ref, { defaultEmailThresholds: days }, { merge: true });
+        }),
+      );
+    }
+  });
+
+  test('other document IDs cannot be written but can be deleted', async () => {
+    const old = (store) => doc(store, 'users', ALICE, 'settings', 'old');
+    await assertFails(setDoc(old(db(ALICE)), { defaultEmailThresholds: [10] }));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(old(ctx.firestore()), { a: 1 }));
+    await assertFails(setDoc(old(db(ALICE)), { defaultEmailThresholds: [10] }));
+    await assertFails(deleteDoc(old(db(BOB))));
+    await assertSucceeds(deleteDoc(old(db(ALICE))));
+  });
+
+  test('other keys fail on create, merge and overwrite', async () => {
+    const ref = settingsRef(db(ALICE));
+    const data = { defaultEmailThresholds: [10], theme: 'dark' };
+    await assertFails(setDoc(ref, data));
+    await assertFails(setDoc(ref, data, { merge: true }));
+    await assertFails(setDoc(ref, { theme: 'dark' }, { merge: true }));
+    await assertSucceeds(deleteDoc(ref));
+    await assertFails(setDoc(ref, data));
+    await assertFails(setDoc(ref, {}));
+  });
+
+  test('an old document with an extra key still accepts new reminder days', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(settingsRef(ctx.firestore()), { defaultEmailThresholds: [10], theme: 'dark' }));
+    await assertSucceeds(setDoc(settingsRef(db(ALICE)), { defaultEmailThresholds: [7] }, { merge: true }));
+  });
+
+  for (const [label, value] of Object.entries({
+    'an empty list': [],
+    'eleven days': [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+    'a string day': ['10'],
+    'a zero day': [0],
+    'a fractional day': [1.5],
+    'a non-list': 10,
+    'a removed value': deleteField(),
+  })) {
+    test(`default reminder days with ${label} fail`, async () => {
+      const ref = settingsRef(db(ALICE));
+      await assertFails(setDoc(ref, { defaultEmailThresholds: value }, { merge: true }));
+    });
+  }
 });
 
 describe('other users are denied', () => {

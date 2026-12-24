@@ -66,6 +66,17 @@ test('prescription and category updates go through hasOnly() validators', () => 
   assert.deepEqual([...new Set(keys('isValidCategoryUpdate'))].sort(), ['color', 'name']);
 });
 
+test('prescription and category creates go through hasOnly() validators', () => {
+  assert.match(source, /allow create: if isOwner\(userId\) && isValidPrescriptionCreate\(request\.resource\.data\);/);
+  assert.match(source, /allow create: if isOwner\(userId\) && isValidCategoryCreate\(request\.resource\.data\);/);
+  for (const name of ['isValidPrescriptionCreate', 'isValidCategoryCreate']) {
+    const start = source.indexOf(`function ${name}(`);
+    assert.notEqual(start, -1, `${name} is missing`);
+    assert.match(source.slice(start, source.indexOf('\n    }', start)), /data\.keys\(\)\.hasOnly\(\[/);
+  }
+  assert.doesNotMatch(source, /allow write:/);
+});
+
 test('signed-out access and the catch-all stay denied', () => {
   assert.match(source, /function isOwner\(userId\) \{\s*return isAuthenticated\(\) && request\.auth\.uid == userId;/);
   assert.match(source, /match \/\{document=\*\*\} \{\s*allow read, write: if false;/);
