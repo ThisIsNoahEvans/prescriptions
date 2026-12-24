@@ -317,6 +317,41 @@ describe('prescriptions: supported owner updates succeed', () => {
   });
 });
 
+describe('prescriptions: placed orders (#37)', () => {
+  const ORDER = { date: day('2026-02-10'), logCount: 1 };
+
+  test('an order can be marked, redated and cancelled, also on a legacy record', async () => {
+    for (const id of [RX, LEGACY_RX]) {
+      const ref = rxRef(db(ALICE), id);
+      await assertSucceeds(updateDoc(ref, { order: ORDER }));
+      await assertSucceeds(updateDoc(ref, { order: { ...ORDER, date: day('2026-02-09') } }));
+      await assertSucceeds(updateDoc(ref, { order: deleteField() }));
+    }
+  });
+
+  test('a prescription can be created with a valid order only', async () => {
+    const store = db(ALICE);
+    await assertSucceeds(setDoc(rxRef(store, 'rx-new'), { ...prescription(), order: ORDER }));
+    await assertFails(setDoc(rxRef(store, 'rx-bad'), { ...prescription(), order: true }));
+  });
+
+  test('a malformed order is refused', async () => {
+    for (const order of [
+      null, true, day('2026-02-10'), {}, { date: ORDER.date }, { logCount: 1 },
+      { ...ORDER, date: '2026-02-10' }, { ...ORDER, logCount: -1 }, { ...ORDER, logCount: 1.5 },
+      { ...ORDER, note: 'extra' },
+    ]) {
+      await assertFails(updateDoc(rxRef(db(ALICE)), { order }));
+    }
+  });
+
+  test('an order cannot be bundled with another change or set by someone else', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { order: ORDER, notes: 'changed' }));
+    await assertFails(updateDoc(rxRef(db(ALICE)), { order: ORDER, supplyLog: arrayUnion(IOS_DELIVERY) }));
+    await assertFails(updateDoc(rxRef(db(BOB)), { order: ORDER }));
+  });
+});
+
 describe('prescriptions: unrelated changes bundled into an update fail', () => {
   const bundles = {
     'supplyLog + photoUrls + name': { name: 'Something else' },
