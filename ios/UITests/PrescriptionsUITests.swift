@@ -174,4 +174,52 @@ final class PrescriptionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Share Reorder List"].waitForExistence(timeout: 5))
         tap(app.buttons["Done"])
     }
+
+    func testLargeTextNumberRowsFocusAnywhere() {
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        tap(app.buttons["prescription.add"])
+
+        func assertTapsFocus(_ id: String, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+            let field = app.textFields[id]
+            if !field.exists || !field.isHittable {
+                let dismiss = app.toolbars.buttons["Done"]
+                if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+            }
+            let list = app.collectionViews.firstMatch
+            let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+            let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            for _ in 0..<10 where !field.exists || !field.isHittable {
+                from.press(forDuration: 0.05, thenDragTo: to)
+            }
+            XCTAssertTrue(field.waitForExistence(timeout: 8), "Expected \(id)", file: file, line: line)
+            let offsets: [(String, CGFloat)] = [("label", 0.15), ("middle", 0.5), ("value", 0.85)]
+            for (part, dy) in offsets {
+                // Move focus elsewhere so each tap proves the row itself acquires focus.
+                if part != "label" || id != "prescription.pack" {
+                    let dismiss = app.toolbars.buttons["Done"]
+                    if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+                }
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+                let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+                let expectation = XCTNSPredicateExpectation(predicate: hasFocus, object: field)
+                XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed,
+                               "Expected \(id) to gain focus when tapping its \(part)", file: file, line: line)
+            }
+        }
+
+        // Start focused on the name field to match the original failure condition.
+        enter("Evening pack", in: "prescription.name", app: app)
+        assertTapsFocus("prescription.pack", app: app)
+        app.textFields["prescription.pack"].typeText("28")
+        assertTapsFocus("prescription.daily", app: app)
+        app.textFields["prescription.daily"].typeText("1")
+        assertTapsFocus("prescription.amount", app: app)
+        app.textFields["prescription.amount"].typeText("28")
+        assertTapsFocus("prescription.buffer", app: app)
+        tap(app.buttons["prescription.save"])
+
+        tap(app.buttons["prescription.row"].firstMatch)
+        tap(app.buttons["delivery.add"])
+        assertTapsFocus("delivery.quantity", app: app)
+    }
 }
