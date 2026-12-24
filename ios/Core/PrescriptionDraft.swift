@@ -6,6 +6,7 @@ struct PrescriptionDraft: Equatable {
     let original: Prescription?
     var name: String
     var pack: String
+    var asNeeded: Bool
     var daily: String
     var start: Day
     var amount: String
@@ -19,6 +20,7 @@ struct PrescriptionDraft: Equatable {
         self.original = original
         name = original?.name ?? ""
         pack = original.map { String($0.packSize) } ?? ""
+        asNeeded = original?.isAsNeeded ?? false
         daily = original?.dailyDose.display ?? ""
         start = original?.startDate ?? today
         amount = original.map { String($0.startSupply) } ?? ""
@@ -33,26 +35,29 @@ struct PrescriptionDraft: Equatable {
         guard let packSize = Input.whole(pack), packSize > 0 else {
             throw TrackerError("Enter the number of tablets in one pack.")
         }
-        guard let dose = Input.decimal(daily), dose > 0 else {
+        guard let dose = asNeeded ? Decimal.zero : Input.decimal(daily), asNeeded || dose > 0 else {
             throw TrackerError("Enter a positive daily amount, for example 1 or 0.5.")
         }
         guard let initial = Input.whole(amount) else {
             throw TrackerError("Enter the starting supply as a whole number. Use zero for an empty pack.")
         }
-        guard let days = Input.whole(buffer), Thresholds.range.contains(days) else {
+        guard let days = asNeeded ? 10 : Input.whole(buffer), Thresholds.range.contains(days) else {
             throw TrackerError("Enter a reorder lead time between 1 and 3,650 days.")
         }
-        guard inherit || Thresholds.cleaned(thresholds) == thresholds else {
+        guard asNeeded || inherit || Thresholds.cleaned(thresholds) == thresholds else {
             throw TrackerError("Add a reminder day or use your defaults.")
         }
         var record = original ?? Prescription(name: Input.tidy(name), packSize: packSize, dailyDose: dose,
+                                              asNeeded: asNeeded ? true : nil,
                                               startDate: start, startSupply: initial)
         record.categoryID = category
         record.notes = notes
-        record.thresholds = inherit ? nil : thresholds
-        record.bufferDays = days
+        if !record.isAsNeeded {
+            record.thresholds = inherit ? nil : thresholds
+            record.bufferDays = days
+        }
         try record.validate()
-        guard record.supply(on: start) != nil else {
+        guard record.isAsNeeded || record.supply(on: start) != nil else {
             throw TrackerError("This pack would run beyond the supported calendar. Check the quantities.")
         }
         return record

@@ -85,6 +85,7 @@ struct PrescriptionList: View {
         }.sorted { lhs, rhs in
             switch sort {
             case .order:
+                if lhs.record.isAsNeeded != rhs.record.isAsNeeded { return !lhs.record.isAsNeeded }
                 let a = lhs.supply?.orderIn ?? Int.min
                 let b = rhs.supply?.orderIn ?? Int.min
                 if a != b { return a < b }
@@ -298,7 +299,9 @@ private struct PrescriptionRow: View {
             if let category = item.category {
                 CategoryLabel(category: category).font(.caption).foregroundStyle(Color.supportingText)
             }
-            if let supply = item.supply {
+            if item.record.isAsNeeded {
+                Text("As needed · No reminders").font(.subheadline)
+            } else if let supply = item.supply {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: supply.orderSymbol).foregroundStyle(supply.prominentColor)
                     Text(supply.orderLabel)

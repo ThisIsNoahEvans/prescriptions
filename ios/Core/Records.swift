@@ -109,6 +109,8 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var name: String
     var packSize: Int
     var dailyDose: Decimal
+    var asNeeded: Bool? // Absent on daily prescriptions, including older saved libraries.
+    var isAsNeeded: Bool { asNeeded == true }
     var startDate: Day
     var startSupply: Int
     var deliveries: [Delivery] = []
@@ -126,7 +128,7 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
         guard (1...1_000_000).contains(packSize), (0...1_000_000).contains(startSupply) else {
             throw TrackerError("Enter a whole pack size and a starting quantity of zero or more, up to 1,000,000.")
         }
-        guard !dailyDose.isNaN, dailyDose > 0, dailyDose <= 1_000_000, dailyDose.exponent >= -6 else {
+        guard !dailyDose.isNaN, (isAsNeeded ? dailyDose == 0 : dailyDose > 0), dailyDose <= 1_000_000, dailyDose.exponent >= -6 else {
             throw TrackerError("Enter the daily amount as a positive number with up to six decimal places.")
         }
         guard Thresholds.range.contains(bufferDays) else {

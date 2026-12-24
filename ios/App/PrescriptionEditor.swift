@@ -27,7 +27,8 @@ struct PrescriptionEditor: View {
                 if let original = draft.original {
                     Section {
                         Text(original.name).font(.headline)
-                        LabeledContent("Tablets per day", value: original.dailyDose.display)
+                        if original.isAsNeeded { Text("As needed") }
+                        else { LabeledContent("Tablets per day", value: original.dailyDose.display) }
                         LabeledContent("Pack size", value: "\(original.packSize)")
                     } footer: {
                         Text("The name, pack, daily amount and starting supply are fixed to preserve the delivery history.")
@@ -43,8 +44,14 @@ struct PrescriptionEditor: View {
                                 .accessibilityIdentifier("prescription.name")
                         }
                         NumberRow(title: "Tablets per pack", hint: "e.g. 28", value: $draft.pack, identifier: "prescription.pack")
-                        NumberRow(title: "Tablets per day", hint: "e.g. 0.5", value: $draft.daily,
-                                  identifier: "prescription.daily", decimal: true)
+                        Toggle("Taken as needed", isOn: $draft.asNeeded)
+                        if draft.asNeeded {
+                            Text("You can log deliveries. Check the pack for remaining stock. There are no estimates or reminders.")
+                                .font(.footnote).foregroundStyle(Color.supportingText)
+                        } else {
+                            NumberRow(title: "Tablets per day", hint: "e.g. 0.5", value: $draft.daily,
+                                      identifier: "prescription.daily", decimal: true)
+                        }
                     } header: {
                         Text("Medication")
                     }
@@ -73,22 +80,24 @@ struct PrescriptionEditor: View {
                         .accessibilityIdentifier("prescription.notes")
                 }
                 if draft.original == nil { NewPhotos(photos: $photos, loading: $loadingPhotos) }
-                Section {
-                    NumberRow(title: "Days to reorder", hint: "10", value: $draft.buffer, identifier: "prescription.buffer")
-                } footer: {
-                    Text("Allow this many days for your order to arrive before your supply runs out.")
-                }
-                Section {
-                    Toggle("Use default reminder days", isOn: $draft.inherit)
-                    if draft.inherit {
-                        Text(tracker.library.defaults.map { dayCount($0) }.joined(separator: ", ") + " before the last covered day")
-                            .font(.footnote).foregroundStyle(Color.supportingText)
+                if !draft.asNeeded {
+                    Section {
+                        NumberRow(title: "Days to reorder", hint: "10", value: $draft.buffer, identifier: "prescription.buffer")
+                    } footer: {
+                        Text("Allow this many days for your order to arrive before your supply runs out.")
                     }
-                } footer: {
-                    Text(tracker.cloud ? "These days apply to email and local reminders." :
-                         "Turn on notifications in Settings to receive reminders.")
+                    Section {
+                        Toggle("Use default reminder days", isOn: $draft.inherit)
+                        if draft.inherit {
+                            Text(tracker.library.defaults.map { dayCount($0) }.joined(separator: ", ") + " before the last covered day")
+                                .font(.footnote).foregroundStyle(Color.supportingText)
+                        }
+                    } footer: {
+                        Text(tracker.cloud ? "These days apply to email and local reminders." :
+                             "Turn on notifications in Settings to receive reminders.")
+                    }
+                    if !draft.inherit { OffsetFields(days: $draft.thresholds, text: $reminderInput) }
                 }
-                if !draft.inherit { OffsetFields(days: $draft.thresholds, text: $reminderInput) }
             }
             .formKeyboard()
             .navigationTitle(draft.original == nil ? "New Prescription" : "Edit Prescription")
@@ -119,7 +128,7 @@ struct PrescriptionEditor: View {
         guard !saved else { return }
         do {
             var form = draft
-            if !form.inherit { form.thresholds = try OffsetFields.includingInput(form.thresholds, reminderInput) }
+            if !form.asNeeded && !form.inherit { form.thresholds = try OffsetFields.includingInput(form.thresholds, reminderInput) }
             if let id = form.category, id != initial.category, tracker.library.category(id) == nil {
                 throw TrackerError("The selected category is no longer available. Choose another category.")
             }

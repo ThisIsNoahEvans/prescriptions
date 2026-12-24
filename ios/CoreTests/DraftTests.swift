@@ -54,3 +54,27 @@ import Testing
         .edit(record.id, .thresholds(from: [9, 4], to: nil))
     ])
 }
+
+@Test func asNeededKeepsDeliveriesWithoutForecasts() throws {
+    let today = Day()
+    var draft = PrescriptionDraft(today: today, defaults: [10])
+    draft.name = "Example"
+    draft.pack = "20"
+    draft.amount = "5"
+    draft.daily = "0"
+    #expect(throws: TrackerError.self) { try draft.validated() }
+    draft.asNeeded = true
+    draft.buffer = ""
+    draft.inherit = false
+    draft.thresholds = []
+    var record = try draft.validated()
+    #expect(record.isAsNeeded && record.dailyDose == 0 && record.thresholds == nil)
+    record.deliveries = [Delivery(date: today.adding(1), quantity: 20)]
+    #expect(record.supply(on: today) == nil)
+    #expect(record.reminderForecast(from: today).isEmpty)
+    let events = Library(prescriptions: [record]).agenda(on: today)
+    #expect(events.map(\.kind) == [.delivery(record.deliveries[0])])
+    var edit = PrescriptionDraft(original: record, today: today, defaults: [10])
+    edit.notes = "Updated"
+    #expect(try edit.changes() == [.edit(record.id, .notes(from: "", to: "Updated"))])
+}

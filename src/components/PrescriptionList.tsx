@@ -66,6 +66,8 @@ export function PrescriptionList({
   const sortedPrescriptions = [...prescriptions].sort((a, b) => {
     const infoA = calculateSupplyInfo(a);
     const infoB = calculateSupplyInfo(b);
+    if (!infoA) return infoB ? 1 : a.name.localeCompare(b.name);
+    if (!infoB) return -1;
     return infoA.reorderDate.getTime() - infoB.reorderDate.getTime();
   });
 

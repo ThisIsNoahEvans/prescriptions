@@ -14,7 +14,8 @@ import { estimateSupply } from './supplyMath';
  * its account day instead (functions/src/utils/supplyCalculator.ts).
  * Returned dates are local midnight on the calendar date.
  */
-export function calculateSupplyInfo(prescription: Prescription, now: Date = new Date()): SupplyInfo {
+export function calculateSupplyInfo(prescription: Prescription, now: Date = new Date()): SupplyInfo | null {
+  if (prescription.asNeeded) return null;
   try {
     const today = civilDayFromLocalDate(now);
     const doseChanges = Array.isArray(prescription.doseChanges)
