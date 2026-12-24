@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
 import { initializeFirebase } from './firebase/config';
 import { onAuthStateChange, signOutAuth } from './services/authService';
-import { subscribeToPrescriptions, logDelivery, deletePrescription } from './services/prescriptionService';
-import type { DeliveryEvent } from './services/deliveryLog';
+import { subscribeToPrescriptions, logDelivery, correctDelivery, deletePrescription } from './services/prescriptionService';
+import { type DeliveryEvent, type DeliveryValues, toSupplyLogEntry } from './services/deliveryLog';
 import { Prescription } from './types';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
@@ -16,7 +16,7 @@ import { DeliveryLogsModal } from './components/DeliveryLogsModal';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
 import { SignOutConfirmationModal } from './components/SignOutConfirmationModal';
 import { CategoryManager } from './components/CategoryManager';
-import { Toast } from './components/Toast';
+import { Toast, type ToastAction } from './components/Toast';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useDarkMode } from './hooks/useDarkMode';
 import { UserMenu } from './components/UserMenu';
@@ -32,7 +32,7 @@ function App() {
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const [selectedPrescription, setSelectedPrescription] = useState<Prescription | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedPrescriptionForLogs, setSelectedPrescriptionForLogs] = useState<Prescription | null>(null);
+  const [prescriptionIdForLogs, setPrescriptionIdForLogs] = useState<string | null>(null);
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
   const [selectedPrescriptionForDelete, setSelectedPrescriptionForDelete] = useState<Prescription | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -42,6 +42,7 @@ function App() {
   const [showAddPrescriptionForm, setShowAddPrescriptionForm] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [isToastError, setIsToastError] = useState(false);
+  const [toastAction, setToastAction] = useState<ToastAction | undefined>();
   const [activeView, setActiveView] = useState<'prescriptions' | 'calendar'>('prescriptions');
 
   useEffect(() => {
@@ -87,10 +88,14 @@ function App() {
     };
   }, [user]);
 
-  const showToast = (message: string, isError = false) => {
+  const showToast = (message: string, isError = false, action?: ToastAction) => {
     setToastMessage(message);
     setIsToastError(isError);
+    setToastAction(action);
   };
+
+  // Stable, so re-rendering the app does not restart the toast's timer.
+  const closeToast = useCallback(() => setToastMessage(''), []);
 
   const handleLogDelivery = (prescription: Prescription) => {
     setSelectedPrescription(prescription);
@@ -98,7 +103,7 @@ function App() {
   };
 
   const handleViewLogs = (prescription: Prescription) => {
-    setSelectedPrescriptionForLogs(prescription);
+    setPrescriptionIdForLogs(prescription.id);
     setIsLogsModalOpen(true);
   };
 
@@ -107,6 +112,30 @@ function App() {
       throw new Error('User not authenticated');
     }
     await logDelivery(user.uid, prescriptionId, event);
+  };
+
+  const handleCorrectDelivery = async (
+    prescriptionId: string,
+    deliveryId: string,
+    seen: DeliveryValues,
+    next: DeliveryValues
+  ) => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    await correctDelivery(user.uid, prescriptionId, deliveryId, seen, next);
+  };
+
+  const handleUndoDelivery = async (prescriptionId: string, event: DeliveryEvent) => {
+    showToast('Undoing delivery...');
+    try {
+      const logged = toSupplyLogEntry(event);
+      await handleCorrectDelivery(prescriptionId, event.eventId, logged, { ...logged, quantity: 0 });
+      showToast('Delivery undone. It no longer counts towards your stock.');
+    } catch (error) {
+      logSafeError('Error undoing delivery', error);
+      showToast('Could not undo the delivery. Open View Logs to check it and try again.', true);
+    }
   };
 
   const handleDeletePrescription = (prescription: Prescription) => {
@@ -342,16 +371,23 @@ function App() {
           }}
           onSave={handleSaveDelivery}
           onError={(message) => showToast(message, true)}
-          onSuccess={(message) => showToast(message)}
+          onSuccess={(message, prescriptionId, event) => showToast(message, false, {
+            label: 'Undo',
+            onClick: () => void handleUndoDelivery(prescriptionId, event),
+          })}
         />
 
         <DeliveryLogsModal
-          prescription={selectedPrescriptionForLogs}
+          key={prescriptionIdForLogs}
+          prescription={prescriptions.find(({ id }) => id === prescriptionIdForLogs) ?? null}
           isOpen={isLogsModalOpen}
           onClose={() => {
             setIsLogsModalOpen(false);
-            setSelectedPrescriptionForLogs(null);
+            setPrescriptionIdForLogs(null);
           }}
+          onCorrect={handleCorrectDelivery}
+          onError={(message) => showToast(message, true)}
+          onSuccess={(message) => showToast(message)}
         />
 
         <DeleteConfirmationModal
@@ -404,7 +440,8 @@ function App() {
         <Toast
           message={toastMessage}
           isError={isToastError}
-          onClose={() => setToastMessage('')}
+          action={toastAction}
+          onClose={closeToast}
         />
       </div>
       </div>

@@ -16,7 +16,7 @@ interface LogDeliveryModalProps {
   onClose: () => void;
   onSave: (prescriptionId: string, event: DeliveryEvent) => Promise<void>;
   onError: (message: string) => void;
-  onSuccess: (message: string) => void;
+  onSuccess: (message: string, prescriptionId: string, event: DeliveryEvent) => void;
 }
 
 export function LogDeliveryModal({
@@ -70,7 +70,7 @@ export function LogDeliveryModal({
       if (pendingDelivery.current === submission) {
         pendingDelivery.current = null;
       }
-      onSuccess(`Delivery logged for ${prescription.name}.`);
+      onSuccess(`Delivery logged for ${prescription.name}.`, prescription.id, submission.event);
       onClose();
       setQuantity(prescription.packSize.toString());
       setDeliveryDate(formatDateYYYYMMDD(new Date()));
