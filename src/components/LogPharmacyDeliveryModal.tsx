@@ -1,4 +1,5 @@
 import { useState, FormEvent, useEffect, useRef } from 'react';
+import { DeliverySaveNotice } from './DeliverySaveNotice';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
 import { formatDateYYYYMMDD, formatDisplayDate, storedDateToLocal } from '../utils/dateUtils';
@@ -168,6 +169,7 @@ export function LogPharmacyDeliveryModal({
             : `${saved.length} of ${countDeliveries(items.length)} saved.`}
           {' '}Delivery date: {formatDisplayDate(storedDateToLocal(items[0].event.date))}.
         </p>
+        {isSaving && <DeliverySaveNotice />}
         <h3 className="font-semibold text-gray-900 dark:text-white">
           {isSaving ? 'Saving' : 'Not saved yet'}
         </h3>
@@ -287,6 +289,8 @@ export function LogPharmacyDeliveryModal({
       </div>
     </form>
   );
+
+  if (!isOpen && isSaving) return <DeliverySaveNotice floating />;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8">
