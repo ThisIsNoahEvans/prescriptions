@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deleteApp, initializeApp } from 'firebase/app';
 import {
-  connectFirestoreEmulator, doc, getDocFromServer, getFirestore, setDoc, Timestamp,
+  connectFirestoreEmulator, disableNetwork, doc, enableNetwork, getDocFromServer, getFirestore, setDoc, Timestamp,
 } from 'firebase/firestore';
 import {
   DeliveryChangedError, prepareDeliverySubmission, recordCorrection, recordDelivery, toSupplyLogEntry,
@@ -52,6 +52,17 @@ test('concurrent deliveries and retries preserve existing prescription data', as
   const retry = prepareDeliverySubmission(first, id, new Date(day), 28);
   await recordDelivery(b, retry.event);
   assert.deepEqual((await getDocFromServer(a)).data(), after);
+  // A disconnected write should resume without a second submission.
+  const offline = prepareDeliverySubmission(null, id, day, 14);
+  await disableNetwork(a.firestore);
+  const pending = recordDelivery(a, offline.event);
+  assert.deepEqual((await getDocFromServer(b)).data(), after);
+  await enableNetwork(a.firestore);
+  await pending;
+  assert.deepEqual((await getDocFromServer(b)).data()!.supplyLog, [
+    ...after.supplyLog, toSupplyLogEntry(offline.event),
+  ]);
+
   const missing = doc(a.parent);
   await assert.rejects(recordDelivery(missing, first.event), (error: { code: string }) =>
     error.code === 'permission-denied' || error.code === 'not-found'
