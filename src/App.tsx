@@ -50,15 +50,23 @@ import { UserMenu } from './components/UserMenu';
 import { formatReminderTime, type ScheduledDose } from './utils/medicationReminders';
 import { logSafeError } from './utils/safeLog';
 
+interface PrescriptionLoad {
+  userId: string;
+  status: 'loading' | 'ready' | 'error';
+  prescriptions: Prescription[];
+}
+
+const EMPTY_PRESCRIPTIONS: Prescription[] = [];
+
 function App() {
   // Initialize dark mode detection
   useDarkMode();
   const [user, setUser] = useState<User | null>(null);
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [prescriptionLoad, setPrescriptionLoad] = useState<PrescriptionLoad | null>(null);
+  const [prescriptionAttempt, setPrescriptionAttempt] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [doseLogs, setDoseLogs] = useState<DoseLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useState(false);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const [selectedPrescription, setSelectedPrescription] = useState<Prescription | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -84,6 +92,11 @@ function App() {
   const [toastAction, setToastAction] = useState<ToastAction | undefined>();
   const [activeView, setActiveView] = useState<'prescriptions' | 'calendar'>('prescriptions');
   const [listView, setListView] = useState(DEFAULT_VIEW);
+  const userId = user?.uid;
+  const currentLoad = prescriptionLoad?.userId === userId ? prescriptionLoad : null;
+  const prescriptions = currentLoad?.prescriptions ?? EMPTY_PRESCRIPTIONS;
+  const prescriptionStatus = currentLoad?.status ?? 'loading';
+  const isLoadingPrescriptions = prescriptionStatus === 'loading' && prescriptions.length === 0;
 
   useEffect(() => {
     // Initialize Firebase
@@ -108,36 +121,46 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
-      setPrescriptions([]);
-      setCategories([]);
-      setDoseLogs([]);
-      setListView(DEFAULT_VIEW);
-      setIsLoadingPrescriptions(false);
+    if (!userId) {
+      setPrescriptionLoad(null);
       return;
     }
 
-    // Set loading state when starting to fetch prescriptions
-    setIsLoadingPrescriptions(true);
+    const updateStatus = (status: 'loading' | 'error') => {
+      setPrescriptionLoad((previous) => ({
+        userId,
+        status,
+        prescriptions: previous?.userId === userId ? previous.prescriptions : EMPTY_PRESCRIPTIONS,
+      }));
+    };
+    updateStatus('loading');
+    return subscribeToPrescriptions(
+      userId,
+      (prescriptions) => setPrescriptionLoad({ userId, status: 'ready', prescriptions }),
+      () => updateStatus('error')
+    );
+  }, [userId, prescriptionAttempt]);
 
-    // Subscribe to prescriptions, categories and dose history
-    const unsubscribePrescriptions = subscribeToPrescriptions(user.uid, (prescriptionsList) => {
-      setPrescriptions(prescriptionsList);
-      setIsLoadingPrescriptions(false);
-    });
-    const unsubscribeCategories = subscribeToCategories(user.uid, (categoriesList) => {
+  useEffect(() => {
+    if (!userId) {
+      setCategories([]);
+      setDoseLogs([]);
+      setListView(DEFAULT_VIEW);
+      return;
+    }
+
+    const unsubscribeCategories = subscribeToCategories(userId, (categoriesList) => {
       setCategories(categoriesList);
     });
-    const unsubscribeDoseLogs = subscribeToDoseLogs(user.uid, (logs) => {
+    const unsubscribeDoseLogs = subscribeToDoseLogs(userId, (logs) => {
       setDoseLogs(logs);
     });
 
     return () => {
-      unsubscribePrescriptions();
       unsubscribeCategories();
       unsubscribeDoseLogs();
     };
-  }, [user]);
+  }, [userId]);
 
   const {
     todayDoses,
@@ -445,6 +468,24 @@ function App() {
           />
         ) : (
           <>
+            {prescriptionStatus === 'error' && (
+              <div className="mb-6 rounded-lg bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100">
+                <p role="alert">
+                  Couldn’t load your prescriptions.
+                  {prescriptions.length > 0 && ' Showing previously loaded prescriptions.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPrescriptionAttempt((attempt) => attempt + 1)}
+                  className="mt-2 rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800"
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+            {prescriptionStatus === 'loading' && prescriptions.length > 0 && (
+              <p role="status" className="mb-6 text-gray-600 dark:text-gray-300">Retrying prescription load…</p>
+            )}
 
             <div className="mb-6 sm:mb-8 lg:mb-6 flex flex-col sm:flex-row gap-3">
               <button
@@ -515,6 +556,7 @@ function App() {
                     todayDoses={todayDoses}
                     doseLogs={doseLogs}
                     isLoading={isLoadingPrescriptions}
+                    hasLoadError={prescriptionStatus === 'error'}
                     view={listView}
                     onViewChange={setListView}
                     onLogDelivery={handleLogDelivery}
@@ -562,6 +604,7 @@ function App() {
                       todayDoses={todayDoses}
                       doseLogs={doseLogs}
                       isLoading={isLoadingPrescriptions}
+                      hasLoadError={prescriptionStatus === 'error'}
                       view={listView}
                       onViewChange={setListView}
                       onLogDelivery={handleLogDelivery}
