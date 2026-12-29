@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
 interface PhotoGalleryModalProps {
@@ -8,21 +8,17 @@ interface PhotoGalleryModalProps {
   prescriptionName: string;
 }
 
-export function PhotoGalleryModal({
-  isOpen,
+export function PhotoGalleryModal(props: PhotoGalleryModalProps) {
+  if (!props.isOpen || !props.photoUrls.length) return null;
+  return <OpenPhotoGalleryModal key={props.photoUrls.length} {...props} />;
+}
+
+function OpenPhotoGalleryModal({
   onClose,
   photoUrls,
   prescriptionName,
 }: PhotoGalleryModalProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    if (isOpen && photoUrls.length > 0) {
-      setCurrentIndex(0);
-    }
-  }, [isOpen, photoUrls.length]);
-
-  if (!isOpen || photoUrls.length === 0) return null;
 
   const goToPrevious = () => {
     setCurrentIndex((prev) => (prev === 0 ? photoUrls.length - 1 : prev - 1));

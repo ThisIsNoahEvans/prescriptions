@@ -1,4 +1,4 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent } from 'react';
 import { Modal } from './Modal';
 import { User } from 'firebase/auth';
 import { linkEmailPasswordProvider } from '../services/authService';
@@ -12,9 +12,13 @@ interface LinkProviderModalProps {
   onError: (message: string) => void;
 }
 
-export function LinkProviderModal({
+export function LinkProviderModal(props: LinkProviderModalProps) {
+  if (!props.isOpen) return null;
+  return <OpenLinkProviderModal key={props.user.uid} {...props} />;
+}
+
+function OpenLinkProviderModal({
   user,
-  isOpen,
   onClose,
   onSuccess,
   onError,
@@ -23,14 +27,6 @@ export function LinkProviderModal({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setEmail('');
-      setPassword('');
-      setConfirmPassword('');
-    }
-  }, [isOpen]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -75,7 +71,7 @@ export function LinkProviderModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8">
+    <Modal isOpen onClose={onClose} maxWidth="lg" contentClassName="p-8">
         <h2 className="text-2xl font-semibold mb-2 text-gray-900 dark:text-white">Link Email/Password</h2>
         <p className="text-lg mb-6 text-gray-700 dark:text-gray-300">
           Add an email and password to your account so you can sign in with either method.

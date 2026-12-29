@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
 import { logSafeError } from '../utils/safeLog';
@@ -19,13 +19,6 @@ export function DeleteConfirmationModal({
   onError,
 }: DeleteConfirmationModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
-  const [prescriptionName, setPrescriptionName] = useState<string>('');
-
-  useEffect(() => {
-    if (isOpen && prescription) {
-      setPrescriptionName(prescription.name);
-    }
-  }, [isOpen, prescription]);
 
   if (!prescription) {
     return null;
@@ -45,13 +38,11 @@ export function DeleteConfirmationModal({
     }
   };
 
-  const displayName = prescription?.name || prescriptionName;
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8" closeOnBackdropClick={!isDeleting}>
         <h2 className="text-2xl font-semibold mb-2 text-red-600 dark:text-red-400">Delete Prescription</h2>
         <p className="text-lg mb-6 text-gray-700 dark:text-gray-300">
-          Are you sure you want to delete <strong>{displayName}</strong>?
+          Are you sure you want to delete <strong>{prescription.name}</strong>?
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-8">
           This action cannot be undone. All prescription data will be permanently deleted.

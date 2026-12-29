@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal } from './Modal';
 import { User } from 'firebase/auth';
 import { deleteAccount } from '../services/authService';
@@ -14,9 +14,13 @@ interface DeleteAccountModalProps {
   onError: (message: string) => void;
 }
 
-export function DeleteAccountModal({
+export function DeleteAccountModal(props: DeleteAccountModalProps) {
+  if (!props.isOpen) return null;
+  return <OpenDeleteAccountModal key={props.user.uid} {...props} />;
+}
+
+function OpenDeleteAccountModal({
   user,
-  isOpen,
   onClose,
   onConfirm,
   onError,
@@ -25,12 +29,6 @@ export function DeleteAccountModal({
   const [confirmText, setConfirmText] = useState('');
   const [showReauthModal, setShowReauthModal] = useState(false);
   const requiredText = 'DELETE';
-
-  useEffect(() => {
-    if (isOpen) {
-      setConfirmText('');
-    }
-  }, [isOpen]);
 
   const performDelete = async () => {
     try {
@@ -90,7 +88,7 @@ export function DeleteAccountModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8">
+    <Modal isOpen onClose={onClose} maxWidth="lg" contentClassName="p-8">
         <h2 className="text-2xl font-semibold mb-2 text-red-600 dark:text-red-400">Delete Account</h2>
         <p className="text-lg mb-4 text-gray-700 dark:text-gray-300">
           Are you sure you want to delete your account?
