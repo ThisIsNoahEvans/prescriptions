@@ -123,3 +123,5 @@ jobs:
           xcodebuild -project Prescriptions.xcodeproj -scheme Prescriptions
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO build
+      - name: Run PrescriptionsUITests on an available iPhone
+        run: Scripts/test-ui.sh
