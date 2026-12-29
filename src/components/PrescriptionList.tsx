@@ -14,6 +14,7 @@ interface PrescriptionListProps {
   todayDoses?: ScheduledDose[];
   doseLogs?: DoseLog[];
   isLoading: boolean;
+  hasLoadError: boolean;
   /** Held by the parent so it survives layout and tab changes. */
   view: ListView;
   onViewChange: (view: ListView) => void;
@@ -34,6 +35,7 @@ export function PrescriptionList({
   todayDoses = [],
   doseLogs = [],
   isLoading,
+  hasLoadError,
   view,
   onViewChange,
   onLogDelivery,
@@ -69,6 +71,8 @@ export function PrescriptionList({
   }
 
   if (prescriptions.length === 0) {
+    if (hasLoadError) return null;
+
     return (
       <div className="text-center p-8 bg-white rounded-lg shadow-sm text-gray-500">
         You haven't added any prescriptions yet. Use the form above to get started.
