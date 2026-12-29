@@ -65,6 +65,18 @@ test('Add Prescription caps reminder days for Enter and Add and saves ten after 
     assert.equal(count(), 1);
 
     const field = input('Days (e.g., 10)');
+    const label = [...document.querySelectorAll('label')].find(
+      (candidate) => candidate.textContent?.trim() === 'Email Reminder Thresholds (Optional)',
+    );
+    assert.ok(label);
+    assert.equal(label.control, field);
+    assert.deepEqual(Array.from(field.labels ?? []), [label]);
+    const onFieldClick = mock.fn();
+    field.addEventListener('click', onFieldClick);
+    label.click();
+    assert.equal(onFieldClick.mock.callCount(), 1);
+    field.removeEventListener('click', onFieldClick);
+
     const add = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Add');
     assert.ok(add);
     for (let day = 1; day < 10; day++) {
