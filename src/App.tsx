@@ -594,6 +594,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
                       onManageDosage={handleManageDosage}
+                      onManageTabletIcon={handleManageTabletIcon}
                       onManageReminders={handleManageReminders}
                       onMarkDose={handleMarkDose}
                       onDelete={handleDeletePrescription}

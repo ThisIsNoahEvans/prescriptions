@@ -1,6 +1,6 @@
 import './support/dom';
 import assert from 'node:assert/strict';
-import { mock, test } from 'node:test';
+import { mock, test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
@@ -53,7 +53,8 @@ mock.module('../src/components/LoadingScreen.tsx', { namedExports: { LoadingScre
 
 const { default: App } = await import('../src/App');
 
-test('prescription read failures allow retry, preserve loaded rows and clear after recovery', async (t) => {
+function mountApp(t: TestContext) {
+  listeners.length = 0;
   window.matchMedia = (media) => ({
     media,
     matches: false,
@@ -70,7 +71,15 @@ test('prescription read failures allow retry, preserve loaded rows and clear aft
   });
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
-  t.after(() => act(() => root.unmount()));
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  return { container, root };
+}
+
+test('prescription read failures allow retry, preserve loaded rows and clear after recovery', async (t) => {
+  const { container, root } = mountApp(t);
 
   const emptyMessage = /haven't added any prescriptions yet/;
   const retry = () => {
@@ -127,4 +136,50 @@ test('prescription read failures allow retry, preserve loaded rows and clear aft
   assert.equal(listeners.length, 4);
   await fail(listeners[3]);
   assert.doesNotMatch(container.textContent ?? '', /Example medication|Showing previously loaded prescriptions/);
+});
+
+test('mobile and desktop prescription cards open the tablet icon chooser', async (t) => {
+  const { container, root } = mountApp(t);
+  await act(() => root.render(createElement(App, { firebaseReady: true })));
+
+  const day = firestore.Timestamp.now();
+  const prescription = {
+    name: 'Example medication', packSize: 28, dailyDose: 1, startDate: day,
+    startSupply: 28, supplyLog: [], photoUrls: [], createdAt: day,
+  };
+  await act(() => listeners[0].next({ docs: [
+    { id: 'rx-no-icon', data: () => prescription },
+    { id: 'rx-with-icon', data: () => ({
+      ...prescription,
+      name: 'Example with icon',
+      tabletIcon: { shape: 'oval', size: 'medium', color: '#FFFFFF' },
+    }) },
+  ] }));
+
+  // JSDOM renders both responsive layouts. Scope each click to its own layout.
+  for (const layoutSelector of ['.lg\\:hidden.pb-20', '.lg\\:grid']) {
+    const layout = container.querySelector(layoutSelector);
+    assert.ok(layout, layoutSelector);
+    for (const [label, name, canRemove] of [
+      ['Set tablet icon for Example medication', 'Example medication', false],
+      ['Edit tablet icon for Example with icon', 'Example with icon', true],
+    ] as const) {
+      const trigger: HTMLButtonElement | null = layout.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      assert.ok(trigger, `${layoutSelector} should offer ${label}`);
+      await act(() => trigger.click());
+
+      const heading = [...document.body.querySelectorAll('h2')].find((h) => h.textContent === 'Tablet Icon');
+      const chooser = heading?.closest('.max-h-\\[90vh\\]');
+      assert.ok(chooser);
+      assert.equal(heading?.nextElementSibling?.textContent, name);
+      const buttons = [...chooser.querySelectorAll('button')];
+      assert.ok(buttons.some((button) => button.textContent === 'Save Icon'));
+      assert.equal(buttons.some((button) => button.textContent === 'Remove Icon'), canRemove);
+
+      const close = chooser.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+      assert.ok(close);
+      await act(() => close.click());
+      assert.equal(chooser.isConnected, false);
+    }
+  }
 });
