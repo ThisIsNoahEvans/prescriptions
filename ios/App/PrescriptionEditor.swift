@@ -79,6 +79,7 @@ struct PrescriptionEditor: View {
                         .lineLimit(3...10)
                         .accessibilityIdentifier("prescription.notes")
                 }
+                TabletIconSection(selection: $draft.tabletIcon)
                 if draft.original == nil { NewPhotos(photos: $photos, loading: $loadingPhotos) }
                 if !draft.asNeeded {
                     Section {
@@ -153,9 +154,8 @@ struct NumberRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            TextField(hint, text: $value, prompt: .fieldHint(hint))
+            TextField("", text: $value, prompt: .fieldHint(hint))
                 .focused($focused)
-                .accessibilityLabel(title)
                 .accessibilityIdentifier(identifier)
                 .keyboardType(decimal ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.trailing)
@@ -176,5 +176,56 @@ struct DayPicker: View {
             get: { selection.localDate() },
             set: { selection = Day(local: $0) }
         ), displayedComponents: .date)
+    }
+}
+
+private struct TabletIconSection: View {
+    @Binding var selection: TabletIcon?
+
+    var body: some View {
+        Section("Tablet icon") {
+            if let icon = Binding($selection) {
+                HStack {
+                    TabletIconView(icon: icon.wrappedValue)
+                    Text(icon.wrappedValue.description).accessibilityHidden(true)
+                }
+                Picker("Shape", selection: icon.shape) {
+                    ForEach(TabletIcon.Shape.allCases, id: \.self) { shape in
+                        Text(shape.rawValue.capitalized).tag(shape)
+                    }
+                }
+                .onChange(of: icon.wrappedValue.shape) { _, shape in
+                    if !shape.supportsScore { icon.wrappedValue.scored = false }
+                }
+                Picker("Size", selection: icon.size) {
+                    ForEach(TabletIcon.Size.allCases, id: \.self) { size in
+                        Text(size.rawValue.capitalized).tag(size)
+                    }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))]) {
+                    ForEach(TabletIcon.palette, id: \.hex) { color in
+                        let selected = icon.wrappedValue.color.uppercased() == color.hex
+                        Button { icon.wrappedValue.color = color.hex } label: {
+                            Circle().fill(Color(hex: color.hex))
+                                .strokeBorder(.primary.opacity(0.35))
+                                .frame(width: 30, height: 30)
+                                .frame(width: 44, height: 44)
+                                .overlay {
+                                    if selected { Circle().strokeBorder(Color.actionBlue, lineWidth: 3) }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(color.name)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                if icon.wrappedValue.shape.supportsScore {
+                    Toggle("Score line", isOn: icon.scored)
+                }
+                Button("Remove tablet icon", role: .destructive) { selection = nil }
+            } else {
+                Button("Add tablet icon") { selection = TabletIcon() }
+            }
+        }
     }
 }

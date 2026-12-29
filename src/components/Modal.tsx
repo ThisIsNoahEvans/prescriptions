@@ -1,6 +1,6 @@
-import { useState, useEffect, ReactNode } from 'react';
+import { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
+import { useModalTransition } from '../hooks/useModalTransition';
 
 interface ModalProps {
   isOpen: boolean;
@@ -22,8 +22,12 @@ const maxWidthClasses = {
   '4xl': 'max-w-4xl',
 };
 
-export function Modal({
-  isOpen,
+export function Modal(props: ModalProps) {
+  if (!props.isOpen) return null;
+  return <OpenModal {...props} />;
+}
+
+function OpenModal({
   onClose,
   children,
   maxWidth = 'lg',
@@ -31,45 +35,13 @@ export function Modal({
   contentClassName = '',
   closeOnBackdropClick = true,
 }: ModalProps) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setIsClosing(false);
-      setIsVisible(false);
-      lockBodyScroll();
-      requestAnimationFrame(() => {
-        setIsVisible(true);
-      });
-    } else {
-      setIsVisible(false);
-      unlockBodyScroll();
-    }
-
-    return () => {
-      unlockBodyScroll();
-    };
-  }, [isOpen]);
-
-  const handleClose = () => {
-    setIsClosing(true);
-    setIsVisible(false);
-    unlockBodyScroll();
-    setTimeout(() => {
-      onClose();
-    }, 300);
-  };
+  const { isVisible, handleClose } = useModalTransition(onClose);
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (closeOnBackdropClick && e.target === e.currentTarget) {
       handleClose();
     }
   };
-
-  if (!isOpen && !isClosing) {
-    return null;
-  }
 
   return createPortal(
     <div

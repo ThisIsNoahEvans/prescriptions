@@ -87,3 +87,48 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     #expect(payload["reorderBufferDays"] == nil && payload["emailThresholds"] == nil)
     #expect(try codec.prescription(id: record.id, data: payload) == record)
 }
+
+@Test func tabletIconCloudWrites() throws {
+    var record = Prescription(name: "Example", packSize: 14, dailyDose: 1, startDate: Day(), startSupply: 14)
+    for shape in TabletIcon.Shape.allCases {
+        for size in TabletIcon.Size.allCases {
+            let icon = TabletIcon(shape: shape, size: size, color: "#12ABCD", scored: shape.supportsScore)
+            record.tabletIcon = icon
+            let data = try codec.newPrescription(record)
+            #expect(try codec.prescription(id: record.id, data: data).tabletIcon == icon)
+            let update = codec.edit(.tabletIcon(from: nil, to: icon))
+            #expect(Array(update.keys) == ["tabletIcon"])
+            let map = try #require(update["tabletIcon"] as? [String: Any])
+            #expect(map["shape"] as? String == shape.rawValue)
+            #expect(map["size"] as? String == size.rawValue)
+            #expect(map["color"] as? String == icon.color)
+            #expect(map["scored"] as? Bool == (icon.scored ? true : nil))
+        }
+    }
+    let cleared = codec.edit(.tabletIcon(from: record.tabletIcon, to: nil))
+    #expect(cleared["tabletIcon"] is FieldValue)
+    let capsule = TabletIcon(shape: .capsule, color: "#abcdef", scored: true)
+    let update = codec.edit(.tabletIcon(from: nil, to: capsule))
+    #expect(update["tabletIcon"] as? [String: String] == ["shape": "capsule", "size": "medium", "color": "#ABCDEF"])
+}
+
+@Test func invalidTabletIconsLeavePrescriptionReadable() throws {
+    let record = Prescription(name: "Example", packSize: 14, dailyDose: 1, startDate: Day(), startSupply: 14)
+    var data = try codec.newPrescription(record)
+    #expect(data["tabletIcon"] == nil)
+    #expect(try codec.prescription(id: record.id, data: data).tabletIcon == nil)
+    let valid: [String: Any] = ["shape": "round", "size": "small", "color": "#aBcDef"]
+    data["tabletIcon"] = valid
+    #expect(try codec.prescription(id: record.id, data: data).tabletIcon == TabletIcon(size: .small, color: "#ABCDEF"))
+    for (key, value) in ["shape": "future", "size": "tiny", "color": "#ABC", "scored": NSNumber(value: 1),
+                         "future": true] as [String: Any] {
+        var map = valid
+        map[key] = value
+        data["tabletIcon"] = map
+        #expect(try codec.prescription(id: record.id, data: data).tabletIcon == nil)
+    }
+    for invalid in [NSNull(), "round", ["shape": "oval"]] as [Any] {
+        data["tabletIcon"] = invalid
+        #expect(try codec.prescription(id: record.id, data: data).tabletIcon == nil)
+    }
+}

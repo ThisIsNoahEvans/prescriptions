@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, FormEvent } from 'react';
 import { Modal } from './Modal';
 import { DoseScheduleEditor } from './DoseScheduleEditor';
 import type { DoseChange, Prescription } from '../types';
@@ -23,27 +23,20 @@ interface DosageModalProps {
   onSuccess: (message: string) => void;
 }
 
-export function DosageModal({
+export function DosageModal(props: DosageModalProps) {
+  if (!props.isOpen || !props.prescription) return null;
+  return <OpenDosageModal key={props.prescription.id} {...props} prescription={props.prescription} />;
+}
+
+function OpenDosageModal({
   prescription,
-  isOpen,
   onClose,
   onSave,
   onError,
   onSuccess,
-}: DosageModalProps) {
-  const [drafts, setDrafts] = useState<DoseChangeDraft[]>([]);
+}: DosageModalProps & { prescription: Prescription }) {
+  const [drafts, setDrafts] = useState<DoseChangeDraft[]>(() => doseChangesToDrafts(prescription.doseChanges));
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (prescription && isOpen) {
-      setDrafts(doseChangesToDrafts(prescription.doseChanges));
-      setIsSubmitting(false);
-    }
-  }, [prescription, isOpen]);
-
-  if (!prescription) {
-    return null;
-  }
 
   const startDay = civilDayFromStoredDate(prescription.startDate.toDate());
   const startDateStr = formatCivilDay(startDay);
@@ -83,7 +76,7 @@ export function DosageModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
       maxWidth="xl"
       contentClassName="p-6 sm:p-8"

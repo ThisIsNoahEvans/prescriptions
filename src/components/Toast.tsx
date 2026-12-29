@@ -13,30 +13,28 @@ interface ToastProps {
   onClose: () => void;
 }
 
-export function Toast({ message, isError = false, action, onClose }: ToastProps) {
-  const [isVisible, setIsVisible] = useState(false);
+export function Toast(props: ToastProps) {
+  if (!props.message) return null;
+  return <ToastMessage key={props.message} {...props} />;
+}
+
+function ToastMessage({ message, isError = false, action, onClose }: ToastProps) {
+  const [isVisible, setIsVisible] = useState(true);
   const hasAction = action !== undefined;
 
   useEffect(() => {
-    if (message) {
-      setIsVisible(true);
-      let fade: ReturnType<typeof setTimeout> | undefined;
-      // Leave time to read the message and reach the action.
-      const timer = setTimeout(() => {
-        setIsVisible(false);
-        fade = setTimeout(onClose, 300); // Wait for fade out animation
-      }, hasAction ? 10000 : 3000);
+    let fade: ReturnType<typeof setTimeout> | undefined;
+    // Leave time to read the message and reach the action.
+    const timer = setTimeout(() => {
+      setIsVisible(false);
+      fade = setTimeout(onClose, 300); // Wait for fade out animation
+    }, hasAction ? 10000 : 3000);
 
-      return () => {
-        clearTimeout(timer);
-        clearTimeout(fade);
-      };
-    }
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(fade);
+    };
   }, [message, hasAction, onClose]);
-
-  if (!message) {
-    return null;
-  }
 
   // Rendered in the body so it stays in view: inside the app's scaled wrapper,
   // `fixed` is relative to the page. It sits above the mobile tab bar.

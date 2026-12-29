@@ -11,7 +11,7 @@ const HAS_EXTENSION = /\.[cm]?[jt]sx?$/;
 
 registerHooks({
   load(url, context, nextLoad) {
-    if (!/\.tsx?$/.test(url)) {
+    if (!url.startsWith('file:') || !/\.tsx?$/.test(new URL(url).pathname)) {
       return nextLoad(url, context);
     }
 

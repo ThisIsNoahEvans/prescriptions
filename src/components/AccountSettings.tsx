@@ -1,9 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { User, MultiFactorInfo } from 'firebase/auth';
 import { TotpSecret } from 'firebase/auth';
 import {
-  hasMFA,
   getMFAFactors,
   startTotpMFAEnrollment,
   completeTotpMFAEnrollment,
@@ -30,17 +29,22 @@ interface AccountSettingsProps {
   onAccountDeleted: () => void;
 }
 
-export function AccountSettings({
+export function AccountSettings(props: AccountSettingsProps) {
+  if (!props.isOpen) return null;
+  return <OpenAccountSettings key={props.user.uid} {...props} />;
+}
+
+function OpenAccountSettings({
   user,
-  isOpen,
   onClose,
   onError,
   onSuccess,
   onAccountDeleted,
 }: AccountSettingsProps) {
   // MFA states
-  const [mfaEnabled, setMfaEnabled] = useState(false);
-  const [factors, setFactors] = useState<MultiFactorInfo[]>([]);
+  const [factors, setFactors] = useState<MultiFactorInfo[]>(() => getMFAFactors(user));
+  const mfaEnabled = factors.length > 0;
+  const updateMFAStatus = () => setFactors(getMFAFactors(user));
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [totpSecret, setTotpSecret] = useState<TotpSecret | null>(null);
   const [verificationCode, setVerificationCode] = useState('');
@@ -79,35 +83,12 @@ export function AccountSettings({
   const hasMultipleProviders = user.providerData.length > 1;
   const isOnlyGoogleUser = isGoogleUser && !isEmailUser;
 
-  const updateMFAStatus = useCallback(() => {
-    const enabled = hasMFA(user);
-    setMfaEnabled(enabled);
-    if (enabled) {
-      setFactors(getMFAFactors(user));
-    }
-  }, [user]);
-
   useEffect(() => {
-    updateMFAStatus();
-  }, [updateMFAStatus]);
-
-  // Load user settings
-  useEffect(() => {
-    const loadSettings = async () => {
-      if (isOpen) {
-        setIsLoadingSettings(true);
-        try {
-          const settings = await getUserSettings(user.uid);
-          setDefaultThresholds(settings.defaultEmailThresholds || [10]);
-        } catch (error) {
-          logSafeError('Error loading settings', error);
-        } finally {
-          setIsLoadingSettings(false);
-        }
-      }
-    };
-    loadSettings();
-  }, [user.uid, isOpen]);
+    getUserSettings(user.uid)
+      .then(settings => setDefaultThresholds(settings.defaultEmailThresholds || [10]))
+      .catch(error => logSafeError('Error loading settings', error))
+      .finally(() => setIsLoadingSettings(false));
+  }, [user.uid]);
 
   // MFA handlers
   const handleStartEnrollment = async () => {
@@ -516,7 +497,7 @@ export function AccountSettings({
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} maxWidth="3xl" contentClassName="p-6">
+      <Modal isOpen onClose={onClose} maxWidth="3xl" contentClassName="p-6">
           <div className="flex justify-between items-start mb-6">
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">Account Settings</h2>
             <button

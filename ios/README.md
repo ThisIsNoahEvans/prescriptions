@@ -36,7 +36,7 @@ Editing the same note offline and on the website can leave two different copies.
 
 The count includes today’s use. A future delivery appears in the calendar and only changes the balance when its date arrives. When a pack runs out on Monday and the next one arrives on Friday, the app starts counting the new pack from Friday. See [worked examples](PLAN.md#calendar-examples) for fractional amounts and dates around a clock change.
 
-**Settings → Reminders** schedules up to 60 upcoming dates on this phone. It combines reminders that fall on the same day and keeps medication names off the Lock Screen. Opening the app refreshes the schedule. Local notifications and account emails run independently. The website can still [overwrite a simultaneous delivery](https://github.com/ThisIsNoahEvans/prescriptions/issues/51), and account emails can [miss simultaneous reminders](https://github.com/ThisIsNoahEvans/prescriptions/issues/52) or [use a different estimate](https://github.com/ThisIsNoahEvans/prescriptions/issues/53).
+**Settings → Reminders** schedules up to 60 upcoming dates on this phone. It combines reminders that fall on the same day and keeps medication names off the Lock Screen. Opening the app refreshes the schedule. Local notifications and account emails run independently.
 
 ## Checks
 
@@ -44,6 +44,6 @@ Run `swift test` in `ios/` to check the app’s core logic, including the stock 
 
 To test against Firebase locally on Apple silicon, install Java 21 and the Firebase CLI, then run `Scripts/test-cloud.sh` from the same directory. It starts the Auth, Firestore and Storage emulators with this repository’s rules and uses a disposable account in `demo-prescriptions`. You don’t need the account plist to run these tests.
 
-Select an iPhone simulator in the **Prescriptions** scheme and choose **Product → Test**. The UI tests use a temporary library and skip cloud sign-in and notifications. [The device checklist](https://github.com/ThisIsNoahEvans/prescriptions/issues/59) covers the checks that need a signed build or a real phone. [Login options for App Store distribution](https://github.com/ThisIsNoahEvans/prescriptions/issues/60) still need a release decision.
+For changes under `ios/`, CI runs the full UI suite after the simulator build. Run `Scripts/test-ui.sh` from `ios/` with Xcode, jq and an installed iPhone simulator to reproduce it locally. To choose a specific iPhone simulator, use **Product → Test** in the **Prescriptions** scheme. The UI tests use a temporary library and skip cloud sign-in and notifications. [The device checklist](https://github.com/ThisIsNoahEvans/prescriptions/issues/59) covers the checks that need a signed build or a real phone. [Login options for App Store distribution](https://github.com/ThisIsNoahEvans/prescriptions/issues/60) still need a release decision.
 
 The Xcode project is checked in. After changing target membership, run `xcodegen generate` from this directory using XcodeGen 2.49.1 and commit the updated project with `project.yml`.
