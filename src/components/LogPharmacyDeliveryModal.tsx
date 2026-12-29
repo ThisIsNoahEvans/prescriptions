@@ -1,4 +1,4 @@
-import { useState, FormEvent, useEffect, useRef } from 'react';
+import { useState, FormEvent } from 'react';
 import { DeliverySaveNotice } from './DeliverySaveNotice';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
@@ -64,23 +64,22 @@ export function LogPharmacyDeliveryModal({
   onError,
   onSuccess,
 }: LogPharmacyDeliveryModalProps) {
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(() => formatDateYYYYMMDD(new Date()));
   /** Quantity text of each selected prescription, by ID. */
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [isReviewing, setIsReviewing] = useState(false);
   /** Set from the first save until everything is saved or the rest is dropped. */
   const [batch, setBatch] = useState<BatchDelivery[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const hasBatch = useRef(false);
-  hasBatch.current = batch !== null;
-
-  useEffect(() => {
-    if (isOpen && !hasBatch.current) {
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen && !batch) {
       setDate(formatDateYYYYMMDD(new Date()));
       setSelected({});
       setIsReviewing(false);
     }
-  }, [isOpen]);
+  }
 
   const choices = [...prescriptions].sort((a, b) => a.name.localeCompare(b.name));
   const chosen = choices

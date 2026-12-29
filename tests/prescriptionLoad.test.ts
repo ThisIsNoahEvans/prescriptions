@@ -88,7 +88,7 @@ test('prescription read failures allow retry, preserve loaded rows and clear aft
     assert.doesNotMatch(container.textContent ?? '', /synthetic private error detail/);
   };
 
-  await act(() => root.render(createElement(App)));
+  await act(() => root.render(createElement(App, { firebaseReady: true })));
   assert.equal(listeners.length, 1);
   const otherSubscriptionCount = otherListeners.mock.callCount();
   await fail(listeners[0]);

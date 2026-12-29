@@ -1,7 +1,6 @@
 import { useCallback, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
-import { initializeFirebase } from './firebase/config';
 import { onAuthStateChange, signOutAuth } from './services/authService';
 import {
   subscribeToPrescriptions,
@@ -58,7 +57,7 @@ interface PrescriptionLoad {
 
 const EMPTY_PRESCRIPTIONS: Prescription[] = [];
 
-function App() {
+function App({ firebaseReady }: { firebaseReady: boolean }) {
   // Initialize dark mode detection
   useDarkMode();
   const [user, setUser] = useState<User | null>(null);
@@ -66,7 +65,7 @@ function App() {
   const [prescriptionAttempt, setPrescriptionAttempt] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [doseLogs, setDoseLogs] = useState<DoseLog[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(firebaseReady);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const [selectedPrescription, setSelectedPrescription] = useState<Prescription | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -87,8 +86,10 @@ function App() {
   const [showAccountSettings, setShowAccountSettings] = useState(false);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [showAddPrescriptionForm, setShowAddPrescriptionForm] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [isToastError, setIsToastError] = useState(false);
+  const [toastMessage, setToastMessage] = useState(
+    firebaseReady ? '' : 'Error initializing app. Please check your Firebase configuration.'
+  );
+  const [isToastError, setIsToastError] = useState(!firebaseReady);
   const [toastAction, setToastAction] = useState<ToastAction | undefined>();
   const [activeView, setActiveView] = useState<'prescriptions' | 'calendar'>('prescriptions');
   const [listView, setListView] = useState(DEFAULT_VIEW);
@@ -98,56 +99,39 @@ function App() {
   const prescriptionStatus = currentLoad?.status ?? 'loading';
   const isLoadingPrescriptions = prescriptionStatus === 'loading' && prescriptions.length === 0;
 
-  useEffect(() => {
-    // Initialize Firebase
-    try {
-      initializeFirebase();
-    } catch (error) {
-      logSafeError('Error initializing Firebase', error);
-      showToast('Error initializing app. Please check your Firebase configuration.', true);
-      setIsLoading(false);
-      return;
-    }
-
-    // Set up auth state listener
-    const unsubscribeAuth = onAuthStateChange((authUser) => {
-      setUser(authUser);
-      setIsLoading(false);
-    });
-
-    return () => {
-      unsubscribeAuth();
-    };
+  const handleAuthChange = useCallback((authUser: User | null) => {
+    setUser(authUser);
+    setIsLoading(false);
+    setPrescriptionLoad(null);
+    setCategories([]);
+    setDoseLogs([]);
+    setListView(DEFAULT_VIEW);
   }, []);
 
   useEffect(() => {
-    if (!userId) {
-      setPrescriptionLoad(null);
-      return;
-    }
+    if (firebaseReady) return onAuthStateChange(handleAuthChange);
+  }, [firebaseReady, handleAuthChange]);
 
-    const updateStatus = (status: 'loading' | 'error') => {
-      setPrescriptionLoad((previous) => ({
-        userId,
-        status,
-        prescriptions: previous?.userId === userId ? previous.prescriptions : EMPTY_PRESCRIPTIONS,
-      }));
-    };
-    updateStatus('loading');
+  useEffect(() => {
+    if (!userId) return;
     return subscribeToPrescriptions(
       userId,
       (prescriptions) => setPrescriptionLoad({ userId, status: 'ready', prescriptions }),
-      () => updateStatus('error')
+      () => setPrescriptionLoad((previous) => ({
+        userId,
+        status: 'error',
+        prescriptions: previous?.userId === userId ? previous.prescriptions : EMPTY_PRESCRIPTIONS,
+      }))
     );
   }, [userId, prescriptionAttempt]);
 
+  const retryPrescriptions = () => {
+    setPrescriptionLoad(previous => previous && { ...previous, status: 'loading' });
+    setPrescriptionAttempt(attempt => attempt + 1);
+  };
+
   useEffect(() => {
-    if (!userId) {
-      setCategories([]);
-      setDoseLogs([]);
-      setListView(DEFAULT_VIEW);
-      return;
-    }
+    if (!userId) return;
 
     const unsubscribeCategories = subscribeToCategories(userId, (categoriesList) => {
       setCategories(categoriesList);
@@ -420,9 +404,9 @@ function App() {
     }
   };
 
-  const handleLoadingComplete = () => {
+  const handleLoadingComplete = useCallback(() => {
     setShowLoadingScreen(false);
-  };
+  }, []);
 
   // Combined loading state: wait for both auth and prescriptions to load
   const isFullyLoading = isLoading || (user !== null && isLoadingPrescriptions);
@@ -476,7 +460,7 @@ function App() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setPrescriptionAttempt((attempt) => attempt + 1)}
+                  onClick={retryPrescriptions}
                   className="mt-2 rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800"
                 >
                   Try again
@@ -811,7 +795,7 @@ function App() {
               onError={(message) => showToast(message, true)}
               onSuccess={(message) => showToast(message)}
               onAccountDeleted={() => {
-                setUser(null);
+                handleAuthChange(null);
                 setShowAccountSettings(false);
               }}
             />

@@ -7,34 +7,9 @@ interface LoadingScreenProps {
 }
 
 export function LoadingScreen({ isLoading, onLoaded }: LoadingScreenProps) {
-  const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const svgRef = useRef<HTMLImageElement>(null);
-  const animationCountRef = useRef(0);
   const hasCalledOnLoadedRef = useRef(false);
-
-  // Track when animation has played at least one full cycle (pulse in + pulse out = 2 iterations)
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-
-    const handleIteration = () => {
-      animationCountRef.current += 1;
-      
-      // After first complete cycle (pulse in + pulse out = 2 iterations), mark as played once
-      // With 'alternate', each iteration is one direction, so 2 iterations = in + out
-      if (animationCountRef.current >= 2 && !hasPlayedOnce) {
-        setHasPlayedOnce(true);
-      }
-    };
-
-    // Listen for animation iterations
-    svg.addEventListener('animationiteration', handleIteration);
-
-    return () => {
-      svg.removeEventListener('animationiteration', handleIteration);
-    };
-  }, [hasPlayedOnce]);
 
   // When loading completes, wait for logo to be at peak (largest) then start shrink
   useEffect(() => {
@@ -65,7 +40,7 @@ export function LoadingScreen({ isLoading, onLoaded }: LoadingScreenProps) {
       }, 16); // Check every ~16ms (60fps) for faster response
 
       // Fallback: if we don't catch the peak within 1.5 seconds, just proceed
-      setTimeout(() => {
+      const fallback = setTimeout(() => {
         clearInterval(checkPeak);
         if (!hasCalledOnLoadedRef.current) {
           setIsFadingOut(true);
@@ -73,17 +48,12 @@ export function LoadingScreen({ isLoading, onLoaded }: LoadingScreenProps) {
           onLoaded();
         }
       }, 1500); // Reduced from 2000ms to 1500ms for faster fallback
+      return () => {
+        clearInterval(checkPeak);
+        clearTimeout(fallback);
+      };
     }
   }, [isLoading, onLoaded]);
-
-  // Track when animation has played at least one pulse (in or out)
-  useEffect(() => {
-    if (!isLoading && !hasPlayedOnce) {
-      // Loading finished - mark as played once immediately so we can proceed
-      // We don't need to wait for a full cycle, just need to catch the peak
-      setHasPlayedOnce(true);
-    }
-  }, [isLoading, hasPlayedOnce]);
 
   return (
     <div
