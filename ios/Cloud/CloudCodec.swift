@@ -49,7 +49,7 @@ struct CloudCodec: Sendable {
             photos: try photos(data, id: id),
             categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
             thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10,
-            order: order(data["order"]), createdAt: created.dateValue()
+            tabletIcon: tabletIcon(data["tabletIcon"]), order: order(data["order"]), createdAt: created.dateValue()
         )
         try record.validate()
         return record
@@ -68,6 +68,33 @@ struct CloudCodec: Sendable {
         guard let map = value as? [String: Any], let date = map["date"] as? Timestamp,
               let logCount = integer(map["logCount"]) else { return nil }
         return PurchaseOrder(date: Day(webDate: date.dateValue()), logCount: logCount)
+    }
+
+    // Ignore unsupported icons without losing the prescription or rewriting unrelated fields.
+    private func tabletIcon(_ raw: Any?) -> TabletIcon? {
+        guard let map = raw as? [String: Any],
+              Set(map.keys).isSubset(of: ["shape", "size", "color", "scored"]),
+              let shape = (map["shape"] as? String).flatMap(TabletIcon.Shape.init(rawValue:)),
+              let size = (map["size"] as? String).flatMap(TabletIcon.Size.init(rawValue:)),
+              let color = map["color"] as? String else { return nil }
+        var scored = false
+        if let value = map["scored"] {
+            // NSNumber(1) also casts to Bool, but isn't a Firestore boolean.
+            guard let flag = value as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return nil }
+            scored = flag.boolValue
+        }
+        var icon = TabletIcon(shape: shape, size: size, color: color, scored: scored && shape.supportsScore)
+        guard (try? icon.validate()) != nil else { return nil }
+        // Keep the conflict check consistent across retries of a normalized write.
+        icon.color = color.uppercased()
+        return icon
+    }
+
+    private func iconData(_ icon: TabletIcon) -> [String: Any] {
+        var map: [String: Any] = ["shape": icon.shape.rawValue, "size": icon.size.rawValue,
+                                  "color": icon.color.uppercased()]
+        if icon.scored && icon.shape.supportsScore { map["scored"] = true }
+        return map
     }
 
     func offsets(_ value: Any?) -> [Int]? {
@@ -100,6 +127,7 @@ struct CloudCodec: Sendable {
             data["reorderBufferDays"] = record.bufferDays
             if let thresholds = record.thresholds { data["emailThresholds"] = thresholds }
         }
+        if let icon = record.tabletIcon { data["tabletIcon"] = iconData(icon) }
         if let id = record.categoryID { data["categoryId"] = id }
         if !record.notes.isEmpty { data["notes"] = record.notes }
         return data
@@ -107,6 +135,8 @@ struct CloudCodec: Sendable {
 
     func edit(_ field: FieldEdit) -> [String: Any] {
         switch field {
+        case .tabletIcon(_, let value):
+            return ["tabletIcon": value.map { iconData($0) as Any } ?? FieldValue.delete()]
         case .notes(_, let value): return ["notes": value.isEmpty ? FieldValue.delete() as Any : value]
         case .category(_, let value): return ["categoryId": value.map { $0 as Any } ?? FieldValue.delete()]
         case .thresholds(_, let value): return ["emailThresholds": value.map { $0 as Any } ?? FieldValue.delete()]

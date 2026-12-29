@@ -153,6 +153,27 @@ struct PurchaseOrder: Codable, Equatable, Sendable {
     var logCount: Int
 }
 
+struct TabletIcon: Codable, Equatable, Sendable {
+    enum Shape: String, Codable, CaseIterable, Sendable {
+        case round, oval, capsule, oblong, square, diamond, triangle
+
+        var supportsScore: Bool { self != .capsule && self != .triangle }
+    }
+
+    enum Size: String, Codable, CaseIterable, Sendable {
+        case small, medium, large
+    }
+
+    var shape: Shape = .round
+    var size: Size = .medium
+    var color = "#FFFFFF"
+    var scored = false
+
+    func validate() throws {
+        guard color.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil else { throw TrackerError.invalidData }
+    }
+}
+
 struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var id = UUID().uuidString
     var name: String
@@ -170,6 +191,7 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var notes = ""
     var thresholds: [Int]?
     var bufferDays = 10
+    var tabletIcon: TabletIcon?
     var order: PurchaseOrder?
     var createdAt = Date.now
 
@@ -183,6 +205,7 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var received: [Delivery] { history.compactMap(\.current) }
 
     func validate() throws {
+        try tabletIcon?.validate()
         guard Input.safeID(id), !Input.tidy(name).isEmpty, name.count <= 250 else {
             throw TrackerError("Enter a medication name of up to 250 characters.")
         }

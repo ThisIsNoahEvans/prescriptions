@@ -239,3 +239,40 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     #expect(record.received.first?.quantity == 1_000_000)
     #expect(record.deliveries == [original])
 }
+
+@Test func tabletIconDraftAndOfflineEdits() throws {
+    var draft = PrescriptionDraft(today: Day(), defaults: [7])
+    draft.name = "Example"
+    draft.pack = "28"
+    draft.daily = "1"
+    draft.amount = "28"
+    let icon = TabletIcon(shape: .oval, size: .small, color: "#aBc123", scored: true)
+    draft.tabletIcon = icon
+    var journal = Journal()
+    try journal.enqueue(draft.changes(), cloud: false)
+    var record = try #require(journal.visible.prescriptions.first)
+    #expect(record.tabletIcon == icon)
+    var edit = PrescriptionDraft(original: record, today: Day(), defaults: [7])
+    #expect(try edit.changes().isEmpty)
+    edit.tabletIcon = nil
+    let changes = try edit.changes()
+    #expect(changes == [.edit(record.id, .tabletIcon(from: icon, to: nil))])
+    try journal.enqueue(changes, cloud: true)
+    let restored = try JSONDecoder().decode(Journal.self, from: JSONEncoder().encode(journal))
+    #expect(restored.confirmed.prescriptions.first?.tabletIcon == icon)
+    #expect(restored.visible.prescriptions.first?.tabletIcon == nil)
+    record.tabletIcon = TabletIcon()
+    #expect(throws: TrackerError.conflict) {
+        try FieldEdit.tabletIcon(from: icon, to: nil).apply(to: &record, checkConflict: true)
+    }
+}
+
+@Test func tabletIconValidationAndLegacyRecord() throws {
+    var record = example()
+    let legacy = try JSONEncoder().encode(record)
+    #expect(try JSONDecoder().decode(Prescription.self, from: legacy).tabletIcon == nil)
+    for color in ["#123", "FFFFFF", "#12345Z", "#12345678", "#000000\n"] {
+        record.tabletIcon = TabletIcon(color: color)
+        #expect(throws: TrackerError.invalidData) { try record.validate() }
+    }
+}
