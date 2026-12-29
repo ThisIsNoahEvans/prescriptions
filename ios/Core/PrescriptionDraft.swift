@@ -12,6 +12,7 @@ struct PrescriptionDraft: Equatable {
     var amount: String
     var category: String?
     var notes: String
+    var tabletIcon: TabletIcon?
     var buffer: String
     var inherit: Bool
     var thresholds: [Int]
@@ -26,6 +27,7 @@ struct PrescriptionDraft: Equatable {
         amount = original.map { String($0.startSupply) } ?? ""
         category = original?.categoryID
         notes = original?.notes ?? ""
+        tabletIcon = original?.tabletIcon
         buffer = String(original?.bufferDays ?? 10)
         inherit = original?.thresholds == nil
         thresholds = Thresholds.effective(original?.thresholds, defaults: defaults)
@@ -51,6 +53,7 @@ struct PrescriptionDraft: Equatable {
                                               asNeeded: asNeeded ? true : nil,
                                               startDate: start, startSupply: initial)
         record.categoryID = category
+        record.tabletIcon = tabletIcon
         record.notes = notes
         if !record.isAsNeeded {
             record.thresholds = inherit ? nil : thresholds
@@ -67,6 +70,9 @@ struct PrescriptionDraft: Equatable {
         let next = try validated()
         guard let old = original else { return [.create(next)] }
         var edits = [FieldEdit]()
+        if old.tabletIcon != next.tabletIcon {
+            edits.append(.tabletIcon(from: old.tabletIcon, to: next.tabletIcon))
+        }
         if old.notes != next.notes { edits.append(.notes(from: old.notes, to: next.notes)) }
         if old.categoryID != next.categoryID { edits.append(.category(from: old.categoryID, to: next.categoryID)) }
         if old.bufferDays != next.bufferDays { edits.append(.buffer(from: old.bufferDays, to: next.bufferDays)) }

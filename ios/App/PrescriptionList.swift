@@ -339,7 +339,8 @@ private struct PrescriptionRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(spacing: 10) {
+                if let icon = item.record.tabletIcon { TabletIconView(icon: icon) }
                 Text(item.record.name).font(.headline)
                 if !item.record.photos.isEmpty {
                     Spacer(minLength: 0)
@@ -375,5 +376,68 @@ private struct PrescriptionRow: View {
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension TabletIcon {
+    static let palette: [(hex: String, name: String)] = [
+        ("#FFFFFF", "White"), ("#F5EFE0", "Cream"), ("#FACC15", "Yellow"),
+        ("#FB923C", "Orange"), ("#F472B6", "Pink"), ("#EF4444", "Red"),
+        ("#60A5FA", "Light blue"), ("#2563EB", "Blue"), ("#34D399", "Green"),
+        ("#A78BFA", "Purple"), ("#A16207", "Brown")
+    ]
+
+    var description: String {
+        let name = Self.palette.first { $0.hex == color.uppercased() }?.name.lowercased() ?? color
+        let score = scored && shape.supportsScore ? ", scored" : ""
+        return "\(size.rawValue.capitalized) \(shape.rawValue) \(name) tablet\(score)"
+    }
+}
+
+struct TabletIconView: View {
+    let icon: TabletIcon
+
+    // Share the web view's 40-point coordinate system and relative sizes.
+    private var outline: Path {
+        switch icon.shape {
+        case .round: Path(ellipseIn: CGRect(x: 5, y: 5, width: 30, height: 30))
+        case .oval: Path(ellipseIn: CGRect(x: 3, y: 9.5, width: 34, height: 21))
+        case .capsule: Path(roundedRect: CGRect(x: 4.5, y: 12, width: 31, height: 16), cornerRadius: 8)
+        case .oblong: Path(roundedRect: CGRect(x: 4, y: 11, width: 32, height: 18), cornerRadius: 6)
+        case .square: Path(roundedRect: CGRect(x: 7.5, y: 7.5, width: 25, height: 25), cornerRadius: 6)
+        case .diamond:
+            Path(roundedRect: CGRect(x: -11, y: -11, width: 22, height: 22), cornerRadius: 4.5)
+                .applying(CGAffineTransform(translationX: 20, y: 20).rotated(by: .pi / 4))
+        case .triangle:
+            Path { path in
+                path.addLines([CGPoint(x: 20, y: 4), CGPoint(x: 37, y: 33), CGPoint(x: 3, y: 33)])
+                path.closeSubpath()
+            }
+        }
+    }
+
+    var body: some View {
+        Canvas { context, _ in
+            let path = outline
+            context.fill(path, with: .color(Color(hex: icon.color)))
+            context.stroke(path, with: .color(.primary.opacity(0.65)), lineWidth: 1.8)
+            context.clip(to: path)
+            if icon.shape == .capsule {
+                context.fill(Path(CGRect(x: 20, y: 12, width: 16, height: 16)), with: .color(.white.opacity(0.55)))
+            }
+            if icon.shape == .capsule || (icon.scored && icon.shape.supportsScore) {
+                let vertical = [.oval, .oblong, .capsule].contains(icon.shape)
+                var line = Path()
+                line.move(to: vertical ? CGPoint(x: 20, y: 0) : CGPoint(x: 0, y: 20))
+                line.addLine(to: vertical ? CGPoint(x: 20, y: 40) : CGPoint(x: 40, y: 20))
+                context.stroke(line, with: .color(.white.opacity(0.7)), lineWidth: 3)
+                context.stroke(line, with: .color(.black.opacity(0.65)), lineWidth: 1.6)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .rotationEffect(.degrees(icon.shape == .capsule ? -24 : 0))
+        .scaleEffect(icon.size == .small ? 0.68 : icon.size == .medium ? 0.86 : 1)
+        .accessibilityElement()
+        .accessibilityLabel(icon.description)
     }
 }
