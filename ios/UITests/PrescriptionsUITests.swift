@@ -26,9 +26,19 @@ final class PrescriptionsUITests: XCTestCase {
         let list = app.collectionViews.firstMatch
         let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
         let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        for _ in 0..<10 where !field.exists || !field.isHittable {
+        for _ in 0..<10 {
+            if field.exists && field.isHittable { return }
             from.press(forDuration: 0.05, thenDragTo: to)
         }
+    }
+
+    private func expectFocus(_ field: XCUIElement, _ message: String,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        // A single accessibility snapshot can take over five seconds on a hosted simulator.
+        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+        let expectation = XCTNSPredicateExpectation(predicate: hasFocus, object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed,
+                       message, file: file, line: line)
     }
 
     private func enter(_ value: String, in id: String, app: XCUIApplication) {
@@ -37,9 +47,7 @@ final class PrescriptionsUITests: XCTestCase {
         dismissKeyboard(in: app)
         if !field.exists || !field.isHittable { reveal(field, in: app) }
         tap(field)
-        let focus = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"),
-                                              object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [focus], timeout: 5), .completed, "Expected \(id) to gain focus")
+        expectFocus(field, "Expected \(id) to gain focus")
         field.typeText(value)
     }
 
@@ -276,10 +284,7 @@ final class PrescriptionsUITests: XCTestCase {
                     dismissKeyboard(in: app)
                 }
                 field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
-                let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
-                let expectation = XCTNSPredicateExpectation(predicate: hasFocus, object: field)
-                XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed,
-                               "Expected \(id) to gain focus when tapping its \(part)", file: file, line: line)
+                expectFocus(field, "Expected \(id) to gain focus when tapping its \(part)", file: file, line: line)
             }
         }
 
