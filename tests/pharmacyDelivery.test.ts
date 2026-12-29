@@ -1,10 +1,10 @@
-// Tests for #85: one pharmacy delivery for several prescriptions.
 import './support/dom';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Timestamp } from 'firebase/firestore';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { LogDeliveryModal } from '../src/components/LogDeliveryModal';
 import { LogPharmacyDeliveryModal } from '../src/components/LogPharmacyDeliveryModal';
 import type { BatchDelivery } from '../src/services/deliveryBatch';
 import type { DeliveryEvent } from '../src/services/deliveryLog';
@@ -92,4 +92,76 @@ test('reviews only the selected items, then retries only unsaved ones with the s
   isOpen = true;
   await render();
   assert.deepEqual(boxes().map((box) => box.checked), [false, false, false]);
+});
+
+function warnsBeforeLeaving() {
+  const event = new window.Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('offline delivery waits for acknowledgement without resubmitting on reconnect', async (t) => {
+  t.mock.getter(window.navigator, 'onLine', () => false);
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  t.after(async () => { await act(async () => root.unmount()); });
+  let acknowledge!: () => void;
+  const pending = new Promise<void>(resolve => { acknowledge = resolve; });
+  const save = t.mock.fn(() => pending);
+  const success = t.mock.fn();
+  await act(async () => root.render(createElement(LogDeliveryModal, {
+    prescription: prescriptions[0], isOpen: true, onSave: save,
+    onClose: () => {}, onError: assert.fail, onSuccess: success,
+  })));
+  assert.equal(warnsBeforeLeaving(), false);
+  const submit = document.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  await act(async () => submit.click());
+  assert.match(document.body.textContent!, /offline.*Reconnect/);
+  assert.equal(warnsBeforeLeaving(), true);
+  assert.equal(submit.disabled, true);
+  await act(async () => {
+    window.dispatchEvent(new window.Event('online'));
+    submit.click();
+  });
+  assert.match(document.body.textContent!, /Still saving/);
+  assert.equal(success.mock.callCount(), 0);
+  assert.equal(warnsBeforeLeaving(), true);
+  await act(async () => acknowledge());
+  assert.equal(success.mock.callCount(), 1);
+  assert.equal(save.mock.callCount(), 1);
+  assert.equal(warnsBeforeLeaving(), false);
+  assert.doesNotMatch(document.body.textContent!, /Still saving/);
+});
+
+test('slow pharmacy save warns even after closing until the last write settles', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(console, 'error', () => {});
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  t.after(async () => { await act(async () => root.unmount()); });
+  let fail!: (error: Error) => void;
+  const pending = new Promise<void>((_, reject) => { fail = reject; });
+  const error = t.mock.fn();
+  const render = (isOpen: boolean) => root.render(createElement(LogPharmacyDeliveryModal, {
+    prescriptions, isOpen, onClose: () => render(false),
+    onSave: async (id: string) => { if (id === 'b') await pending; },
+    onError: error, onSuccess: assert.fail,
+  }));
+  await act(async () => render(true));
+  const boxes = document.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+  for (const box of [boxes[0], boxes[1]]) await act(async () => box.click());
+  const click = (label: string) => act(async () =>
+    Array.from(document.querySelectorAll('button')).find(b => b.textContent === label)!.click());
+  await click('Review');
+  await click('Save 2 deliveries');
+  assert.equal(warnsBeforeLeaving(), true);
+  assert.doesNotMatch(document.body.textContent!, /Keep this page open/);
+  await act(async () => { t.mock.timers.tick(3000); });
+  assert.match(document.body.textContent!, /Keep this page open/);
+  await click('Close');
+  assert.equal(warnsBeforeLeaving(), true);
+  await act(async () => { window.dispatchEvent(new window.Event('offline')); });
+  assert.match(document.body.textContent!, /offline/);
+  await act(async () => fail(new Error('write failed')));
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(warnsBeforeLeaving(), false);
+  assert.doesNotMatch(document.body.textContent!, /Keep this page open/);
 });

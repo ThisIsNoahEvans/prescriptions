@@ -1,4 +1,5 @@
 import { useState, FormEvent, useEffect, useRef } from 'react';
+import { DeliverySaveNotice } from './DeliverySaveNotice';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
@@ -49,6 +50,7 @@ export function LogDeliveryModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     const deliveryDateObj = new Date(deliveryDate);
     const quantityNum = Number(quantity);
@@ -84,7 +86,7 @@ export function LogDeliveryModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8">
+    <Modal isOpen={isOpen} onClose={onClose} closeOnBackdropClick={!isSubmitting} maxWidth="lg" contentClassName="p-8">
         <h2 className="text-2xl font-semibold mb-2 text-gray-900 dark:text-white">Log Delivery</h2>
         <p className="text-lg mb-6 text-gray-700 dark:text-gray-300">{prescription.name}</p>
 
@@ -101,6 +103,7 @@ export function LogDeliveryModal({
               id="delivery-date"
               value={deliveryDate}
               onChange={(e) => setDeliveryDate(e.target.value)}
+              disabled={isSubmitting}
               required
               className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
             />
@@ -120,12 +123,14 @@ export function LogDeliveryModal({
               max={MAX_DELIVERY_QUANTITY}
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
+              disabled={isSubmitting}
               required
               className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
               placeholder="Defaults to pack size"
             />
           </div>
 
+          {isSubmitting && <DeliverySaveNotice />}
           <div className="flex justify-end gap-4">
             <button
               type="button"
