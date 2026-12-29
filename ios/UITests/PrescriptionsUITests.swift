@@ -200,6 +200,44 @@ final class PrescriptionsUITests: XCTestCase {
         tap(app.buttons["Done"])
     }
 
+    func testNumberRowLabelsAtDefaultTextSize() {
+        assertNumberRowLabels(launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]))
+    }
+
+    func testNumberRowLabelsAtAccessibilityLargeTextSize() {
+        assertNumberRowLabels(launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]))
+    }
+
+    private func assertNumberRowLabels(_ app: XCUIApplication) {
+        func enterAndCheck(_ value: String, in identifier: String, label: String,
+                           file: StaticString = #filePath, line: UInt = #line) {
+            enter(value, in: identifier, app: app)
+            assertLabel(label, for: identifier, app: app, file: file, line: line)
+        }
+
+        tap(app.buttons["prescription.add"])
+        enter("Example pack", in: "prescription.name", app: app)
+        enterAndCheck("28", in: "prescription.pack", label: "Tablets per pack")
+        enterAndCheck("1", in: "prescription.daily", label: "Tablets per day")
+        enterAndCheck("28", in: "prescription.amount", label: "Starting tablets")
+        let dismiss = app.toolbars.buttons["Done"]
+        if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+        assertLabel("Days to reorder", for: "prescription.buffer", app: app)
+        tap(app.buttons["prescription.save"])
+
+        tap(app.buttons["prescription.row"].firstMatch)
+        tap(app.buttons["delivery.add"])
+        assertLabel("Tablets received", for: "delivery.quantity", app: app)
+    }
+
+    private func assertLabel(_ label: String, for identifier: String, app: XCUIApplication,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        let field = app.textFields[identifier]
+        for _ in 0..<10 where !field.exists { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "Expected \(identifier)", file: file, line: line)
+        XCTAssertEqual(field.label, label, file: file, line: line)
+    }
+
     func testLargeTextNumberRowsFocusAnywhere() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         tap(app.buttons["prescription.add"])

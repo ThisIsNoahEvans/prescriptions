@@ -153,9 +153,8 @@ struct NumberRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            TextField(hint, text: $value, prompt: .fieldHint(hint))
+            TextField("", text: $value, prompt: .fieldHint(hint))
                 .focused($focused)
-                .accessibilityLabel(title)
                 .accessibilityIdentifier(identifier)
                 .keyboardType(decimal ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.trailing)
