@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, type MultiFactorResolver } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, Timestamp } from 'firebase/firestore';
+import { connectStorageEmulator, getStorage } from 'firebase/storage';
+
+const authUrl = 'http://127.0.0.1:18552';
+
+// Seed verified accounts locally so sign-in doesn't require sending a verification email.
+async function createAccount(withMfa = false) {
+  const email = `${crypto.randomUUID()}@example.test`;
+  const password = crypto.randomUUID();
+  const response = await fetch(`${authUrl}/identitytoolkit.googleapis.com/v1/accounts:signUp`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email, password, emailVerified: true,
+      ...(withMfa && { mfaInfo: [{ phoneInfo: '+16505550123' }] }),
+    }),
+  });
+  assert.equal(response.status, 200);
+  return { email, password, uid: (await response.json()).localId };
+}
+
+test('Firebase web SDK services', async (t) => {
+  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:18552');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:18551');
+  assert.equal(process.env.FIREBASE_STORAGE_EMULATOR_HOST, '127.0.0.1:18553');
+  const app = initializeApp({
+    apiKey: 'demo-key',
+    projectId: 'demo-delivery',
+    storageBucket: 'demo-delivery.appspot.com',
+  });
+  t.after(() => deleteApp(app));
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const storage = getStorage(app);
+  connectAuthEmulator(auth, authUrl);
+  connectFirestoreEmulator(db, '127.0.0.1', 18551);
+  connectStorageEmulator(storage, '127.0.0.1', 18553);
+  mock.module('../src/firebase/config.ts', {
+    namedExports: {
+      getFirebaseAuth: () => auth,
+      getFirebaseDb: () => db,
+      getFirebaseStorage: () => storage,
+    },
+  });
+  const { signInWithEmail, signOutAuth } = await import('../src/services/authService.ts');
+  const { addPrescription, logDelivery } = await import('../src/services/prescriptionService.ts');
+  const { uploadPrescriptionPhoto } = await import('../src/services/storageService.ts');
+
+  await t.test('a signed-in account can add a prescription, log a delivery and upload a photo', async (t) => {
+    t.after(signOutAuth);
+    const account = await createAccount();
+    const { uid, emailVerified } = await signInWithEmail(account.email, account.password);
+    assert.equal(uid, account.uid);
+    assert.equal(emailVerified, true);
+
+    const date = new Date('2026-01-01');
+    const id = await addPrescription(uid, {
+      name: 'Test tablets', packSize: 28, dailyDose: 1, startSupply: 0, startDate: Timestamp.fromDate(date),
+    });
+    const eventId = crypto.randomUUID();
+    await logDelivery(uid, id, { eventId, date, quantity: 28 });
+    const record = await getDocFromServer(doc(db, 'users', uid, 'prescriptions', id));
+    assert.deepEqual(record.get('supplyLog'), [{ eventId, date: Timestamp.fromDate(date), quantity: 28 }]);
+
+    const file = new File(['test image'], 'photo.png', { type: 'image/png' });
+    const url = new URL(await uploadPrescriptionPhoto(uid, id, file));
+    assert.equal(url.host, process.env.FIREBASE_STORAGE_EMULATOR_HOST);
+    const download = await fetch(url);
+    assert.equal(download.status, 200);
+    assert.equal(await download.text(), await file.text());
+  });
+
+  await t.test('an MFA challenge supplies a resolver without signing the user in', async () => {
+    // The Auth emulator supports phone factors only. The app uses TOTP in production.
+    const protectedAccount = await createAccount(true);
+    await assert.rejects(
+      signInWithEmail(protectedAccount.email, protectedAccount.password),
+      (error: { code: string; resolver: MultiFactorResolver }) => {
+        assert.equal(error.code, 'auth/multi-factor-auth-required');
+        assert.ok(error.resolver.hints[0].uid);
+        assert.equal(typeof error.resolver.resolveSignIn, 'function');
+        return true;
+      },
+    );
+    assert.equal(auth.currentUser, null);
+  });
+});

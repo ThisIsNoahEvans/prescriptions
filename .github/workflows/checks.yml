@@ -74,9 +74,9 @@ jobs:
       - run: npm install --global firebase-tools@15.32.1
       - run: npm --prefix tests/firestore-rules run test:static
       - run: npm --prefix tests/firestore-rules test
-      - name: Test web writes against local Firestore
+      - name: Test web services against local Firebase emulators
         run: >-
-          firebase emulators:exec --only firestore --project demo-delivery
+          firebase emulators:exec --only auth,firestore,storage --project demo-delivery
           --config firebase.delivery.json
           'node --experimental-test-module-mocks --import ./tests/support/resolve-ts.mjs --test tests/*.emulator.ts'
 
