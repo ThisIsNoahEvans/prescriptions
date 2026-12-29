@@ -17,9 +17,29 @@ final class PrescriptionsUITests: XCTestCase {
         item.tap()
     }
 
+    private func dismissKeyboard(in app: XCUIApplication) {
+        let dismiss = app.toolbars.buttons["Done"]
+        if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+    }
+
+    private func reveal(_ field: XCUIElement, in app: XCUIApplication) {
+        let list = app.collectionViews.firstMatch
+        let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for _ in 0..<10 where !field.exists || !field.isHittable {
+            from.press(forDuration: 0.05, thenDragTo: to)
+        }
+    }
+
     private func enter(_ value: String, in id: String, app: XCUIApplication) {
         let field = app.textFields[id]
+        // The software keyboard can cover the next row even when XCTest finds it.
+        dismissKeyboard(in: app)
+        if !field.exists || !field.isHittable { reveal(field, in: app) }
         tap(field)
+        let focus = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"),
+                                              object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [focus], timeout: 5), .completed, "Expected \(id) to gain focus")
         field.typeText(value)
     }
 
@@ -245,22 +265,15 @@ final class PrescriptionsUITests: XCTestCase {
         func assertTapsFocus(_ id: String, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
             let field = app.textFields[id]
             if !field.exists || !field.isHittable {
-                let dismiss = app.toolbars.buttons["Done"]
-                if dismiss.exists && dismiss.isHittable { dismiss.tap() }
-            }
-            let list = app.collectionViews.firstMatch
-            let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-            let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-            for _ in 0..<10 where !field.exists || !field.isHittable {
-                from.press(forDuration: 0.05, thenDragTo: to)
+                dismissKeyboard(in: app)
+                reveal(field, in: app)
             }
             XCTAssertTrue(field.waitForExistence(timeout: 8), "Expected \(id)", file: file, line: line)
             let offsets: [(String, CGFloat)] = [("label", 0.15), ("middle", 0.5), ("value", 0.85)]
             for (part, dy) in offsets {
                 // Move focus elsewhere so each tap proves the row itself acquires focus.
                 if part != "label" || id != "prescription.pack" {
-                    let dismiss = app.toolbars.buttons["Done"]
-                    if dismiss.exists && dismiss.isHittable { dismiss.tap() }
+                    dismissKeyboard(in: app)
                 }
                 field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
                 let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
