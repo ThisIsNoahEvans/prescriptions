@@ -36,7 +36,7 @@ Editing the same note offline and on the website can leave two different copies.
 
 The count includes today’s use. A future delivery appears in the calendar and only changes the balance when its date arrives. When a pack runs out on Monday and the next one arrives on Friday, the app starts counting the new pack from Friday. See [worked examples](PLAN.md#calendar-examples) for fractional amounts and dates around a clock change.
 
-**Settings → Reminders** schedules up to 60 upcoming dates on this phone. It combines reminders that fall on the same day and keeps medication names off the Lock Screen. Opening the app refreshes the schedule. Local notifications and account emails run independently. The website can still [overwrite a simultaneous delivery](https://github.com/ThisIsNoahEvans/prescriptions/issues/51), and account emails can [miss simultaneous reminders](https://github.com/ThisIsNoahEvans/prescriptions/issues/52) or [use a different estimate](https://github.com/ThisIsNoahEvans/prescriptions/issues/53).
+**Settings → Reminders** schedules up to 60 upcoming dates on this phone. It combines reminders that fall on the same day and keeps medication names off the Lock Screen. Opening the app refreshes the schedule. Local notifications and account emails run independently.
 
 ## Checks
 
