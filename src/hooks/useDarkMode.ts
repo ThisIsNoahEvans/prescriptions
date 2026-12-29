@@ -1,17 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 
 export function useDarkMode() {
-  const hasManualToggle = useRef(false);
-  
-  const [isDark, setIsDark] = useState(() => {
-    // Check localStorage first, then system preference
-    const stored = localStorage.getItem('darkMode');
-    if (stored !== null) {
-      hasManualToggle.current = true;
-      return stored === 'true';
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
+  const [stored] = useState(() => localStorage.getItem('darkMode'));
+  const hasManualToggle = useRef(stored !== null);
+  const [isDark, setIsDark] = useState(() =>
+    stored === null ? window.matchMedia('(prefers-color-scheme: dark)').matches : stored === 'true'
+  );
 
   useEffect(() => {
     // Update document class
