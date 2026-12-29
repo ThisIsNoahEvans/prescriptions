@@ -11,7 +11,7 @@ import { DoseScheduleEditor } from './DoseScheduleEditor';
 import { TabletIconPicker } from './TabletIconPicker';
 import { DEFAULT_TABLET_ICON, normalizeTabletIcon } from '../utils/tabletIcon';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
-import { getUserSettings } from '../services/userSettingsService';
+import { getUserSettings, MAX_EMAIL_THRESHOLDS } from '../services/userSettingsService';
 import {
   DEFAULT_REMINDER_TIME,
   MAX_REMINDER_TIMES,
@@ -33,6 +33,8 @@ interface AddPrescriptionFormProps {
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
 }
+
+const thresholdLimitMessage = `You can set up to ${MAX_EMAIL_THRESHOLDS} reminder thresholds. Remove one first.`;
 
 export function AddPrescriptionForm({
   userId,
@@ -103,8 +105,26 @@ export function AddPrescriptionForm({
     }, 300); // Match duration-300
   };
 
+  const addEmailThreshold = () => {
+    const value = parseInt(thresholdInput.trim());
+    if (isNaN(value) || value <= 0 || emailThresholds.includes(value)) return;
+
+    if (emailThresholds.length >= MAX_EMAIL_THRESHOLDS) {
+      onError(thresholdLimitMessage);
+      return;
+    }
+
+    setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
+    setThresholdInput('');
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    if (!asNeeded && emailThresholds.length > MAX_EMAIL_THRESHOLDS) {
+      onError(thresholdLimitMessage);
+      return;
+    }
 
     if (!name || !packSize || (!asNeeded && !dailyDose) || !startDate) {
       onError('Please fill out all required fields.');
@@ -423,14 +443,10 @@ export function AddPrescriptionForm({
                   min="1"
                   value={thresholdInput}
                   onChange={(e) => setThresholdInput(e.target.value)}
-                  onKeyPress={(e) => {
+                  onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      const value = parseInt(thresholdInput.trim());
-                      if (!isNaN(value) && value > 0 && !emailThresholds.includes(value)) {
-                        setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
-                        setThresholdInput('');
-                      }
+                      addEmailThreshold();
                     }
                   }}
                   placeholder="Days (e.g., 10)"
@@ -438,13 +454,7 @@ export function AddPrescriptionForm({
                 />
                 <button
                   type="button"
-                  onClick={() => {
-                    const value = parseInt(thresholdInput.trim());
-                    if (!isNaN(value) && value > 0 && !emailThresholds.includes(value)) {
-                      setEmailThresholds([...emailThresholds, value].sort((a, b) => b - a));
-                      setThresholdInput('');
-                    }
-                  }}
+                  onClick={addEmailThreshold}
                   disabled={!thresholdInput.trim() || isNaN(parseInt(thresholdInput.trim()))}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
