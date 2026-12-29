@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { initializeFirebase } from './firebase/config'
 import App from './App.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
 import './index.css'
@@ -18,9 +19,17 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   });
 }
 
+let firebaseReady = false;
+try {
+  initializeFirebase();
+  firebaseReady = true;
+} catch (error) {
+  logSafeError('Error initializing Firebase', error);
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <App firebaseReady={firebaseReady} />
     <UpdatePrompt />
   </React.StrictMode>,
 )

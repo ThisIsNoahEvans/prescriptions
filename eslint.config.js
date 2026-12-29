@@ -25,10 +25,6 @@ export default defineConfig([
       // Errors are logged and rethrown without their cause on purpose, so that
       // personal data in the original error cannot reach logs.
       'preserve-caught-error': 'off',
-      // New in eslint-plugin-react-hooks 7. Existing components do not pass yet.
-      'react-hooks/immutability': 'off',
-      'react-hooks/refs': 'off',
-      'react-hooks/set-state-in-effect': 'off',
     },
   },
 ]);

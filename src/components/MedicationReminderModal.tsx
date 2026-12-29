@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Modal } from './Modal';
 import type { DoseLog, MedicationReminder, Prescription } from '../types';
 import { civilDayToLocalDate, parseCivilDay } from '../utils/civilDay';
@@ -36,44 +36,33 @@ function formatLoggedTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-export function MedicationReminderModal({
+export function MedicationReminderModal(props: MedicationReminderModalProps) {
+  if (!props.isOpen || !props.prescription) return null;
+  return <OpenMedicationReminderModal key={props.prescription.id + ':' + (props.initialTab ?? 'schedule')} {...props} prescription={props.prescription} />;
+}
+
+function OpenMedicationReminderModal({
   prescription,
   doseLogs,
-  isOpen,
   initialTab = 'schedule',
   onClose,
   onSaveReminder,
   onUndoDose,
   onError,
   onSuccess,
-}: MedicationReminderModalProps) {
+}: MedicationReminderModalProps & { prescription: Prescription }) {
   const [activeTab, setActiveTab] = useState<'schedule' | 'history'>(initialTab);
-  const [enabled, setEnabled] = useState(false);
-  const [times, setTimes] = useState<string[]>([]);
+  const [enabled, setEnabled] = useState(Boolean(prescription.medicationReminder?.enabled));
+  const [times, setTimes] = useState(() => normalizeReminderTimes(prescription.medicationReminder?.times ?? []));
   const [timeInput, setTimeInput] = useState(DEFAULT_REMINDER_TIME);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!isOpen || !prescription) return;
-    setActiveTab(initialTab);
-    setEnabled(Boolean(prescription.medicationReminder?.enabled));
-    setTimes(normalizeReminderTimes(prescription.medicationReminder?.times ?? []));
-    setTimeInput(DEFAULT_REMINDER_TIME);
-    setIsSaving(false);
-    setDeletingLogId(null);
-  }, [isOpen, prescription, initialTab]);
-
   const prescriptionLogs = useMemo(() => {
-    if (!prescription) return [];
     return sortDoseLogsDesc(doseLogs.filter((log) => log.prescriptionId === prescription.id));
   }, [doseLogs, prescription]);
 
   const summary = useMemo(() => summarizeDoseHistory(prescriptionLogs), [prescriptionLogs]);
-
-  if (!prescription) {
-    return null;
-  }
 
   const handleToggleEnabled = (nextEnabled: boolean) => {
     setEnabled(nextEnabled);
@@ -144,7 +133,7 @@ export function MedicationReminderModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
       closeOnBackdropClick={!isSaving}
       maxWidth="2xl"

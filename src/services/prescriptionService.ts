@@ -10,6 +10,7 @@ import {
   Timestamp,
   QuerySnapshot,
   DocumentData,
+  type FirestoreError,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
@@ -165,7 +166,8 @@ export async function deletePrescription(userId: string, prescriptionId: string)
  */
 export function subscribeToPrescriptions(
   userId: string,
-  callback: (prescriptions: Prescription[]) => void
+  callback: (prescriptions: Prescription[]) => void,
+  onError: (error: FirestoreError) => void
 ): () => void {
   const collectionRef = getPrescriptionCollection(userId);
   const q = query(collectionRef);
@@ -183,7 +185,7 @@ export function subscribeToPrescriptions(
     },
     (error) => {
       logSafeError('Error listening to prescriptions', error);
-      callback([]);
+      onError(error);
     }
   );
 }

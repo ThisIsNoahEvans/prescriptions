@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal } from './Modal';
 import { Category } from '../types';
 import { logSafeError } from '../utils/safeLog';
@@ -19,13 +19,6 @@ export function DeleteCategoryModal({
   onError,
 }: DeleteCategoryModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
-  const [categoryName, setCategoryName] = useState<string>('');
-
-  useEffect(() => {
-    if (isOpen && category) {
-      setCategoryName(category.name);
-    }
-  }, [isOpen, category]);
 
   if (!category) {
     return null;
@@ -45,13 +38,11 @@ export function DeleteCategoryModal({
     }
   };
 
-  const displayName = category?.name || categoryName;
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg" contentClassName="p-8" closeOnBackdropClick={!isDeleting}>
         <h2 className="text-2xl font-semibold mb-2 text-red-600 dark:text-red-400">Delete Category</h2>
         <p className="text-lg mb-6 text-gray-700 dark:text-gray-300">
-          Are you sure you want to delete <strong>{displayName}</strong>?
+          Are you sure you want to delete <strong>{category.name}</strong>?
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-8">
           This action cannot be undone. The category will be removed from all prescriptions using it.

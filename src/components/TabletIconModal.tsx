@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, FormEvent } from 'react';
 import { Modal } from './Modal';
 import { TabletIconPicker } from './TabletIconPicker';
 import type { Prescription, TabletIcon } from '../types';
@@ -14,27 +14,20 @@ interface TabletIconModalProps {
   onSuccess: (message: string) => void;
 }
 
-export function TabletIconModal({
+export function TabletIconModal(props: TabletIconModalProps) {
+  if (!props.isOpen || !props.prescription) return null;
+  return <OpenTabletIconModal key={props.prescription.id} {...props} prescription={props.prescription} />;
+}
+
+function OpenTabletIconModal({
   prescription,
-  isOpen,
   onClose,
   onSave,
   onError,
   onSuccess,
-}: TabletIconModalProps) {
-  const [draft, setDraft] = useState<TabletIcon>(DEFAULT_TABLET_ICON);
+}: TabletIconModalProps & { prescription: Prescription }) {
+  const [draft, setDraft] = useState<TabletIcon>(prescription.tabletIcon ?? DEFAULT_TABLET_ICON);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (prescription && isOpen) {
-      setDraft(prescription.tabletIcon ?? DEFAULT_TABLET_ICON);
-      setIsSubmitting(false);
-    }
-  }, [prescription, isOpen]);
-
-  if (!prescription) {
-    return null;
-  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -73,7 +66,7 @@ export function TabletIconModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
       maxWidth="xl"
       contentClassName="p-6 sm:p-8"

@@ -1,4 +1,4 @@
-import { useState, FormEvent, useEffect, useRef } from 'react';
+import { useState, FormEvent, useRef } from 'react';
 import { DeliverySaveNotice } from './DeliverySaveNotice';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
@@ -29,20 +29,24 @@ export function LogDeliveryModal({
   onError,
   onSuccess,
 }: LogDeliveryModalProps) {
-  const [deliveryDate, setDeliveryDate] = useState(formatDateYYYYMMDD(new Date()));
-  const [quantity, setQuantity] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState(() => formatDateYYYYMMDD(new Date()));
+  const [quantity, setQuantity] = useState(() => prescription?.packSize.toString() ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   // The last submission that has not succeeded yet. Submitting the same values
   // again reuses its event ID, so a retry after a lost response cannot log the
   // delivery twice. Cleared on success, so the next delivery gets a new ID.
   const pendingDelivery = useRef<PendingDelivery | null>(null);
 
-  useEffect(() => {
-    if (prescription && isOpen) {
+  // Reset only the draft. A retry after reopening still needs the pending event ID.
+  const openId = isOpen ? prescription?.id : undefined;
+  const [previousId, setPreviousId] = useState(openId);
+  if (previousId !== openId) {
+    setPreviousId(openId);
+    if (openId && prescription) {
       setQuantity(prescription.packSize.toString());
       setDeliveryDate(formatDateYYYYMMDD(new Date()));
     }
-  }, [prescription, isOpen]);
+  }
 
   if (!prescription) {
     return null;

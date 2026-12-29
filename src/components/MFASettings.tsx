@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState } from 'react';
 import { User, MultiFactorInfo } from 'firebase/auth';
 import { TotpSecret } from 'firebase/auth';
 import {
-  hasMFA,
   getMFAFactors,
   startTotpMFAEnrollment,
   completeTotpMFAEnrollment,
@@ -10,7 +9,7 @@ import {
   sendVerificationEmail,
 } from '../services/authService';
 import { ReauthenticateModal } from './ReauthenticateModal';
-import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
+import { useModalTransition } from '../hooks/useModalTransition';
 import { logSafeError } from '../utils/safeLog';
 
 interface MFASettingsProps {
@@ -21,9 +20,15 @@ interface MFASettingsProps {
   onSuccess: (message: string) => void;
 }
 
-export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASettingsProps) {
-  const [mfaEnabled, setMfaEnabled] = useState(false);
-  const [factors, setFactors] = useState<MultiFactorInfo[]>([]);
+export function MFASettings(props: MFASettingsProps) {
+  if (!props.isOpen) return null;
+  return <OpenMFASettings key={props.user.uid} {...props} />;
+}
+
+function OpenMFASettings({ user, onClose, onError, onSuccess }: MFASettingsProps) {
+  const [factors, setFactors] = useState<MultiFactorInfo[]>(() => getMFAFactors(user));
+  const mfaEnabled = factors.length > 0;
+  const updateMFAStatus = () => setFactors(getMFAFactors(user));
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [totpSecret, setTotpSecret] = useState<TotpSecret | null>(null);
   const [verificationCode, setVerificationCode] = useState('');
@@ -32,76 +37,7 @@ export function MFASettings({ user, isOpen, onClose, onError, onSuccess }: MFASe
   const [showReauthModal, setShowReauthModal] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => Promise<void>) | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
-  const [isVisible, setIsVisible] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
-  const scrollLockedRef = useRef(false);
-
-  const updateMFAStatus = useCallback(() => {
-    const enabled = hasMFA(user);
-    setMfaEnabled(enabled);
-    if (enabled) {
-      setFactors(getMFAFactors(user));
-    }
-  }, [user]);
-
-  useEffect(() => {
-    updateMFAStatus();
-  }, [updateMFAStatus]);
-
-  // Modal animation and body scroll lock
-  useEffect(() => {
-    if (isOpen) {
-      setIsClosing(false);
-      setIsVisible(false);
-      // Lock body scroll with scrollbar compensation
-      if (!scrollLockedRef.current) {
-        lockBodyScroll();
-        scrollLockedRef.current = true;
-      }
-      // Trigger animation after mount
-      requestAnimationFrame(() => {
-        setIsVisible(true);
-      });
-    } else {
-      setIsVisible(false);
-      // Ensure body scroll is restored when modal closes
-      if (scrollLockedRef.current) {
-        unlockBodyScroll();
-        scrollLockedRef.current = false;
-      }
-    }
-
-    return () => {
-      // Always restore body scroll on unmount or when isOpen changes
-      if (scrollLockedRef.current) {
-        unlockBodyScroll();
-        scrollLockedRef.current = false;
-      }
-    };
-  }, [isOpen]);
-
-  const handleClose = () => {
-    setIsClosing(true);
-    setIsVisible(false);
-    // Restore body scroll immediately when closing starts
-    if (scrollLockedRef.current) {
-      unlockBodyScroll();
-      scrollLockedRef.current = false;
-    }
-    setTimeout(() => {
-      // Ensure scroll is restored before calling onClose
-      if (scrollLockedRef.current) {
-        unlockBodyScroll();
-        scrollLockedRef.current = false;
-      }
-      onClose();
-    }, 300);
-  };
-
-  // Don't render if not open and not closing (allows closing animation to complete)
-  if (!isOpen && !isClosing) {
-    return null;
-  }
+  const { isVisible, handleClose } = useModalTransition(onClose);
 
   const handleStartEnrollment = async () => {
     // Check if email is verified first
