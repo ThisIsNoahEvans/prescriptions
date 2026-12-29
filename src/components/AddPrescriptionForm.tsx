@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, useEffect, useId, FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Timestamp } from 'firebase/firestore';
 import { addPrescription } from '../services/prescriptionService';
@@ -43,6 +43,7 @@ export function AddPrescriptionForm({
   onError,
   onSuccess,
 }: AddPrescriptionFormProps) {
+  const thresholdInputId = useId();
   const [name, setName] = useState('');
   const [packSize, setPackSize] = useState('');
   const [asNeeded, setAsNeeded] = useState(false);
@@ -431,7 +432,7 @@ export function AddPrescriptionForm({
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor={thresholdInputId} className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Email Reminder Thresholds (Optional)
               </label>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
@@ -439,6 +440,7 @@ export function AddPrescriptionForm({
               </p>
               <div className="flex gap-2 mb-2">
                 <input
+                  id={thresholdInputId}
                   type="number"
                   min="1"
                   value={thresholdInput}
