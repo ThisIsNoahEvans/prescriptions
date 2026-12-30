@@ -43,6 +43,8 @@ test('CalendarView keeps events on 2026-03-29 and 2026-03-30 separate under Euro
     {
       id: 'med-mon',
       name: 'MonMed',
+      expiryDate: Timestamp.fromDate(storedDate('2026-03-29')),
+      asNeeded: true,
       packSize: 30,
       dailyDose: 1,
       startDate: Timestamp.fromDate(storedDate('2026-03-01')),
@@ -93,7 +95,7 @@ test('CalendarView keeps events on 2026-03-29 and 2026-03-30 separate under Euro
       el.getAttribute('title'),
     );
 
-    assert.deepEqual(day29Titles, ['SunMed delivery (10)']);
+    assert.deepEqual(day29Titles, ['SunMed delivery (10)', 'MonMed expires']);
     assert.deepEqual(day30Titles, ['MonMed delivery (20)']);
   } finally {
     await act(async () => {

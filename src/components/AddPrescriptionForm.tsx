@@ -1,3 +1,4 @@
+import { ExpiryInput } from './ExpiryDate';
 import { useState, useEffect, useId, FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Timestamp } from 'firebase/firestore';
@@ -52,6 +53,7 @@ export function AddPrescriptionForm({
   const [startDate, setStartDate] = useState(formatDateYYYYMMDD(new Date()));
   const [startSupply, setStartSupply] = useState('0');
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
+  const [expiryDate, setExpiryDate] = useState('');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
@@ -185,6 +187,7 @@ export function AddPrescriptionForm({
         startDate: Timestamp.fromDate(startDateObj),
         startSupply: startSupplyNum,
         ...(categoryId && { categoryId }),
+        ...(expiryDate && { expiryDate: Timestamp.fromDate(new Date(expiryDate)) }),
         ...(notes.trim() && { notes: notes.trim() }),
         ...(medicationReminder && { medicationReminder }),
         ...(normalizedTabletIcon && { tabletIcon: normalizedTabletIcon }),
@@ -214,6 +217,7 @@ export function AddPrescriptionForm({
       setStartDate(formatDateYYYYMMDD(new Date()));
       setStartSupply('0');
       setCategoryId(undefined);
+      setExpiryDate('');
       setNotes('');
       setSelectedPhotos([]);
       setPhotoUploadResetKey((prev) => prev + 1); // Force PhotoUpload to reset
@@ -326,7 +330,7 @@ export function AddPrescriptionForm({
           </label>
           {asNeeded && (
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-              You can log deliveries. Check the pack for remaining stock. There are no estimates or reminders.
+              You can log deliveries. Check the pack for remaining stock. There are no stock estimates or reorder reminders.
             </p>
           )}
         </div>
@@ -366,6 +370,8 @@ export function AddPrescriptionForm({
             style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
           />
         </div>
+
+        <ExpiryInput value={expiryDate} onChange={setExpiryDate} />
 
         <div className="min-w-0">
           <label htmlFor="start-supply" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

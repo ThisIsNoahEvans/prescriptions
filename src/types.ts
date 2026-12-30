@@ -84,6 +84,7 @@ export interface Prescription {
   order?: PurchaseOrder; // Latest order; a delivery logged afterwards completes it
   photoUrls?: string[]; // Array of Firebase Storage URLs for medication photos
   categoryId?: string; // Optional category ID
+  expiryDate?: Timestamp;
   notes?: string; // Optional notes
   emailThresholds?: number[]; // Array of days before run out date to send email reminders (e.g., [10, 5])
   reorderBufferDays?: number; // Number of days before run out date to reorder (based on delivery time, e.g., 10 for 10-day delivery, 1 for next-day)

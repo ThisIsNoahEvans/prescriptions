@@ -20,7 +20,7 @@ interface CalendarViewProps {
 }
 
 interface CalendarEvent {
-  type: 'delivery' | 'reorder' | 'runout';
+  type: 'delivery' | 'reorder' | 'runout' | 'expiry';
   prescription: Prescription;
   date: Date;
   label?: string;
@@ -35,6 +35,14 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
   const events: CalendarEvent[] = [];
 
   prescriptions.forEach((prescription) => {
+    if (prescription.expiryDate) {
+      events.push({
+        type: 'expiry',
+        prescription,
+        date: storedDateToLocal(prescription.expiryDate.toDate()),
+        label: `${prescription.name} expires`,
+      });
+    }
     const supplyInfo = calculateSupplyInfo(prescription);
 
     if (supplyInfo) {
@@ -114,6 +122,8 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
         return 'bg-green-500 dark:bg-green-600';
       case 'reorder':
         return 'bg-yellow-500 dark:bg-yellow-600';
+      case 'expiry':
+        return 'bg-purple-700';
       case 'runout':
         return 'bg-red-500 dark:bg-red-600';
       default:
@@ -201,6 +211,7 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
                     className={`${getEventTypeColor(
                       event.type
                     )} text-white text-[10px] lg:text-xs px-0.5 lg:px-1 py-0 lg:py-0.5 rounded truncate`}
+                    aria-label={event.label}
                     title={event.label}
                   >
                     {event.prescription.name.substring(0, 8)}
@@ -221,6 +232,10 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
       <div className="mt-3 lg:mt-4 pt-2 lg:pt-3 border-t border-gray-200 dark:border-gray-700">
         <h4 className="text-xs lg:text-sm font-semibold text-gray-900 dark:text-white mb-2 lg:mb-3">Legend</h4>
         <div className="flex flex-wrap gap-2 lg:gap-4">
+          <div className="flex items-center gap-1.5 lg:gap-2">
+            <div className="w-3 h-3 lg:w-4 lg:h-4 bg-purple-700 rounded"></div>
+            <span className="text-xs lg:text-sm text-gray-700 dark:text-gray-300">Expiry date</span>
+          </div>
           <div className="flex items-center gap-1.5 lg:gap-2">
             <div className="w-3 h-3 lg:w-4 lg:h-4 bg-green-500 dark:bg-green-600 rounded"></div>
             <span className="text-xs lg:text-sm text-gray-700 dark:text-gray-300">Delivery</span>

@@ -7,6 +7,7 @@ import { formatDoseLabel, getNextDoseChange } from '../utils/dosage';
 import { formatReminderTime, type ScheduledDose } from '../utils/medicationReminders';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
+import { ExpiryDate } from './ExpiryDate';
 import { OrderControls } from './OrderControls';
 import { TabletIconSvg } from './TabletIconSvg';
 import { formatTabletIconLabel } from '../utils/tabletIcon';
@@ -21,6 +22,7 @@ interface PrescriptionCardProps {
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
   onManageDosage: (prescription: Prescription) => void;
+  onSaveExpiry?: import('./ExpiryDate').SaveExpiry;
   onManageTabletIcon?: (prescription: Prescription) => void;
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
@@ -42,6 +44,7 @@ export function PrescriptionCard({
   onLogDelivery,
   onViewLogs,
   onManageDosage,
+  onSaveExpiry,
   onManageTabletIcon,
   onManageReminders,
   onMarkDose,
@@ -213,6 +216,8 @@ export function PrescriptionCard({
           </span>
         </div>
 
+        <ExpiryDate prescription={prescription} onSave={onSaveExpiry} />
+
         {/* Notes section - show above dates */}
         {hasNotes && (
           <div className="mb-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 flex-shrink-0">
@@ -317,7 +322,7 @@ export function PrescriptionCard({
           </div>
         ) : (
           <div className="mb-6 text-gray-700 dark:text-gray-300">
-            <p className="mb-2">Check the pack for remaining stock. No estimates or reminders.</p>
+            <p className="mb-2">Check the pack for remaining stock. No stock estimates or reorder reminders.</p>
             {order && <p className="font-semibold">{orderedOn(order)}</p>}
             {orderControls}
           </div>
