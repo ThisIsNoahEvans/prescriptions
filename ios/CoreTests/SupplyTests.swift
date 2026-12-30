@@ -161,3 +161,74 @@ func example(_ start: String = "2026-05-01", stock: Int = 10, use: Decimal = 1) 
     #expect(Set(events.map(\.id)).count == 2)
     #expect(events.allSatisfy { $0.date == today.adding(7) })
 }
+
+@Test func scheduledDosesMatchSharedWebAndReminderFixtures() throws {
+    struct Entry: Decodable {
+        let date: String
+        let amount: Decimal
+        init(from decoder: Decoder) throws {
+            var pair = try decoder.unkeyedContainer()
+            date = try pair.decode(String.self)
+            amount = try pair.decode(Decimal.self)
+        }
+    }
+    struct Record: Decodable {
+        let start: String
+        let startSupply: Int
+        let dailyDose: Decimal
+        let deliveries: [Entry]
+        let doseChanges: [Entry]?
+        let pauseLog: [String]?
+    }
+    struct Expected: Decodable {
+        let remaining: Decimal
+        let daysLeft: Int
+        let lastDay, reorderDay: String
+        let currentDailyDose: Decimal?
+        let hasCoverage, startsLater, gap: Bool
+    }
+    struct Fixture: Decodable {
+        let today: String
+        let record: Record
+        let expect: Expected
+    }
+    struct Fixtures: Decodable { let cases: [Fixture] }
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+    let data = try Data(contentsOf: root.appendingPathComponent("tests/fixtures/supplyCases.json"))
+    let cases = try JSONDecoder().decode(Fixtures.self, from: data).cases.filter { $0.record.doseChanges != nil }
+    #expect(cases.count >= 10)
+    for fixture in cases {
+        let input = fixture.record
+        var record = example(input.start, stock: input.startSupply, use: input.dailyDose)
+        record.pauseLog = input.pauseLog?.map(day)
+        record.doseChanges = input.doseChanges?.map { DoseChange(effectiveDate: day($0.date), dailyDose: $0.amount) }
+        record.deliveries = input.deliveries.map { Delivery(date: day($0.date), quantity: NSDecimalNumber(decimal: $0.amount).intValue) }
+        let today = day(fixture.today)
+        let result = try #require(record.supply(on: today))
+        let expected = fixture.expect
+        #expect(record.reminderForecast(from: today).first == result)
+        #expect(record.activeDose(on: today) == expected.currentDailyDose)
+        #expect(result.remaining == expected.remaining)
+        #expect(result.daysLeft == expected.daysLeft)
+        #expect(result.lastDay.iso == expected.lastDay)
+        #expect(result.orderDay.iso == expected.reorderDay)
+        #expect(result.hasCoverage == expected.hasCoverage)
+        #expect(result.startsLater == expected.startsLater)
+        #expect(result.gap == expected.gap)
+    }
+}
+
+@Test func scheduledDosesDriveFutureDeliveryAlertsAndAgenda() throws {
+    var record = example(stock: 10, use: 2)
+    let today = record.startDate
+    record.bufferDays = 2
+    record.doseChanges = [.init(effectiveDate: today.adding(3), dailyDose: 1)]
+    record.deliveries = [.init(date: today.adding(3), quantity: 5)]
+    let library = Library(prescriptions: [record], defaults: [3])
+    let plan = ReminderPlan(library: library, settings: .init(enabled: true), now: today.webDate,
+                            zone: try #require(TimeZone(secondsFromGMT: 0)))
+    #expect(record.reminderForecast(from: today).map(\.lastDay.iso) == ["2026-05-07", "2026-05-12"])
+    #expect(plan.requests.map(\.day.iso) == ["2026-05-09", "2026-05-10", "2026-05-12"])
+    #expect(library.agenda(on: today).map(\.date.iso) == ["2026-05-04", "2026-05-10", "2026-05-12"])
+}

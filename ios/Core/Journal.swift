@@ -5,6 +5,7 @@ import Foundation
 enum FieldEdit: Codable, Equatable, Sendable {
     case notes(from: String, to: String)
     case category(from: String?, to: String?)
+    case doseChanges(from: [DoseChange]?, to: [DoseChange]?)
     case thresholds(from: [Int]?, to: [Int]?)
     case expiryDate(from: Day?, to: Day?)
     case renewalDate(from: Day?, to: Day?)
@@ -21,6 +22,7 @@ enum FieldEdit: Codable, Equatable, Sendable {
         switch self {
         case .notes(let before, let after): try assign(&record.notes, before, after)
         case .category(let before, let after): try assign(&record.categoryID, before, after)
+        case .doseChanges(let before, let after): try assign(&record.doseChanges, before, after)
         case .thresholds(let before, let after): try assign(&record.thresholds, before, after)
         case .expiryDate(let before, let after): try assign(&record.expiryDate, before, after)
         case .renewalDate(let before, let after): try assign(&record.renewalDate, before, after)

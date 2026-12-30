@@ -7,6 +7,13 @@ struct PrescriptionDraft: Equatable {
     var name: String
     var pack: String
     var asNeeded: Bool
+    struct ScheduledDose: Identifiable, Equatable {
+        let id = UUID()
+        var date: Day
+        var amount: String
+    }
+
+    var schedule: [ScheduledDose]
     var daily: String
     var start: Day
     var amount: String
@@ -25,6 +32,9 @@ struct PrescriptionDraft: Equatable {
         pack = original.map { String($0.packSize) } ?? ""
         asNeeded = original?.isAsNeeded ?? false
         daily = original?.dailyDose.display ?? ""
+        schedule = (original?.doseChanges ?? []).map {
+            ScheduledDose(date: $0.effectiveDate, amount: $0.dailyDose.display)
+        }
         start = original?.startDate ?? today
         amount = original.map { String($0.startSupply) } ?? ""
         category = original?.categoryID
@@ -35,6 +45,11 @@ struct PrescriptionDraft: Equatable {
         buffer = String(original?.bufferDays ?? 10)
         inherit = original?.thresholds == nil
         thresholds = Thresholds.effective(original?.thresholds, defaults: defaults)
+    }
+
+    mutating func addDoseChange(today: Day) {
+        let latest = max(start, schedule.map(\.date).max() ?? start)
+        schedule.append(ScheduledDose(date: max(today, latest.adding(7)), amount: ""))
     }
 
     func validated() throws -> Prescription {
@@ -62,6 +77,19 @@ struct PrescriptionDraft: Equatable {
         record.tabletIcon = tabletIcon
         record.notes = notes
         if !record.isAsNeeded {
+            let changes = try schedule.map { row -> DoseChange in
+                guard let amount = Input.decimal(row.amount), amount > 0 else {
+                    throw TrackerError("Enter a positive daily amount for each dose change.")
+                }
+                return DoseChange(effectiveDate: row.date, dailyDose: amount)
+            }
+            if changes != (original?.doseChanges ?? []) {
+                guard changes.allSatisfy({ $0.effectiveDate > start }),
+                      Set(changes.map(\.effectiveDate)).count == changes.count else {
+                    throw TrackerError("Choose a different date after the start date for each dose change.")
+                }
+                record.doseChanges = changes.isEmpty ? nil : changes.sorted { $0.effectiveDate < $1.effectiveDate }
+            }
             record.thresholds = inherit ? nil : thresholds
             record.bufferDays = days
         }
@@ -81,6 +109,9 @@ struct PrescriptionDraft: Equatable {
         }
         if old.renewalDate != next.renewalDate {
             edits.append(.renewalDate(from: old.renewalDate, to: next.renewalDate))
+        }
+        if old.doseChanges != next.doseChanges {
+            edits.append(.doseChanges(from: old.doseChanges, to: next.doseChanges))
         }
         if old.tabletIcon != next.tabletIcon {
             edits.append(.tabletIcon(from: old.tabletIcon, to: next.tabletIcon))
