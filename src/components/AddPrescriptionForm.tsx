@@ -1,8 +1,7 @@
 import { useState, useEffect, useId, FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Timestamp } from 'firebase/firestore';
-import { addPrescription } from '../services/prescriptionService';
-import { uploadPrescriptionPhoto } from '../services/storageService';
+import { createPhotoSaveAttempt, savePrescriptionWithPhotos, type PhotoSaveAttempt } from '../services/prescriptionPhotoSave';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
 import { Prescription, TabletIcon } from '../types';
 import { PhotoUpload } from './PhotoUpload';
@@ -56,6 +55,7 @@ export function AddPrescriptionForm({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
+  const [photoAttempt, setPhotoAttempt] = useState<PhotoSaveAttempt | null>(null);
   const [photoSizeError, setPhotoSizeError] = useState<string | null>(null);
   const [photoUploadResetKey, setPhotoUploadResetKey] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
@@ -123,6 +123,7 @@ export function AddPrescriptionForm({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     const sizeError = photoSizeError ?? selectedPhotos.map(getPrescriptionPhotoSizeError).find(Boolean);
     if (sizeError) {
@@ -191,20 +192,17 @@ export function AddPrescriptionForm({
         ...(!asNeeded && emailThresholds.length > 0 && { emailThresholds }),
         ...(!asNeeded && Number(reorderBufferDays) > 0 && { reorderBufferDays: Number(reorderBufferDays) }),
       };
-      const prescriptionId = await addPrescription(userId, prescriptionData);
-      if (selectedPhotos.length > 0) {
-        // Upload photos
-        const uploadPromises = selectedPhotos.map((file) =>
-          uploadPrescriptionPhoto(userId, prescriptionId, file)
-        );
-        const photoUrls = await Promise.all(uploadPromises);
-
-        // Update prescription with photo URLs
-        const { updateDoc, doc } = await import('firebase/firestore');
-        const { getFirebaseDb } = await import('../firebase/config');
-        const db = getFirebaseDb();
-        const prescriptionRef = doc(db, 'users', userId, 'prescriptions', prescriptionId);
-        await updateDoc(prescriptionRef, { photoUrls });
+      const attempt = photoAttempt ?? (selectedPhotos.length ? createPhotoSaveAttempt(selectedPhotos.length) : null);
+      setPhotoAttempt(attempt);
+      const outcome = await savePrescriptionWithPhotos(userId, prescriptionData, attempt, selectedPhotos);
+      if (outcome === 'retry') {
+        onError('Prescription saved. Some photos could not be attached. Try again to finish attaching them.');
+        return;
+      }
+      setPhotoAttempt(null);
+      if (outcome === 'recovered') {
+        onSuccess('The earlier photo upload has been resolved. Review your form before adding a new prescription.');
+        return;
       }
 
       // Reset form
@@ -234,7 +232,9 @@ export function AddPrescriptionForm({
       onPrescriptionAdded();
     } catch (error) {
       logSafeError('Error adding prescription', error);
-      onError('Error adding prescription. Please try again.');
+      onError(selectedPhotos.length
+        ? 'Could not finish saving the prescription and its photos. Try again to resume the same save.'
+        : 'Error adding prescription. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -266,6 +266,7 @@ export function AddPrescriptionForm({
           <button
             type="button"
             onClick={handleClose}
+            disabled={isSubmitting}
             className="p-2 -mr-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
             aria-label="Close"
           >
@@ -623,6 +624,7 @@ export function AddPrescriptionForm({
           <PhotoUpload
             onPhotosChange={setSelectedPhotos}
             onSizeErrorChange={setPhotoSizeError}
+            disabled={isSubmitting || photoAttempt !== null}
             maxPhotos={5}
             existingPhotos={0}
             resetKey={photoUploadResetKey}
@@ -651,7 +653,7 @@ export function AddPrescriptionForm({
             disabled={isSubmitting}
             className="w-full sm:w-auto bg-blue-600 dark:bg-blue-500 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-blue-700 dark:hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isSubmitting ? 'Adding...' : 'Add Prescription'}
+            {isSubmitting ? 'Adding...' : photoAttempt ? 'Retry Save' : 'Add Prescription'}
           </button>
         </div>
       </form>

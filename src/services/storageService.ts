@@ -13,7 +13,8 @@ import { getPrescriptionPhotoSizeError } from '../utils/prescriptionPhoto';
 export async function uploadPrescriptionPhoto(
   userId: string,
   prescriptionId: string,
-  file: File
+  file: File,
+  objectName = `${Date.now()}_${file.name}`
 ): Promise<string> {
   // Validate file type
   if (!file.type.startsWith('image/')) {
@@ -26,10 +27,7 @@ export async function uploadPrescriptionPhoto(
   }
   
   const storage = getFirebaseStorage();
-  // Create a unique filename with timestamp
-  const timestamp = Date.now();
-  const fileName = `${timestamp}_${file.name}`;
-  const storageRef = ref(storage, `prescriptions/${userId}/${prescriptionId}/${fileName}`);
+  const storageRef = ref(storage, `prescriptions/${userId}/${prescriptionId}/${objectName}`);
   
   // Upload the file
   await uploadBytes(storageRef, file);

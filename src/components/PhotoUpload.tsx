@@ -4,12 +4,13 @@ import { getPrescriptionPhotoSizeError } from '../utils/prescriptionPhoto';
 interface PhotoUploadProps {
   onPhotosChange: (files: File[]) => void;
   onSizeErrorChange: (error: string | null) => void;
+  disabled?: boolean;
   maxPhotos?: number;
   existingPhotos?: number;
   resetKey?: number; // Key to force reset when form is cleared
 }
 
-export function PhotoUpload({ onPhotosChange, onSizeErrorChange, maxPhotos = 5, existingPhotos = 0, resetKey = 0 }: PhotoUploadProps) {
+export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = false, maxPhotos = 5, existingPhotos = 0, resetKey = 0 }: PhotoUploadProps) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -108,6 +109,7 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, maxPhotos = 5, 
               <button
                 type="button"
                 onClick={() => removePhoto(index)}
+                disabled={disabled}
                 className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs hover:bg-red-600"
                 aria-label="Remove photo"
               >
@@ -125,6 +127,7 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, maxPhotos = 5, 
             type="file"
             accept="image/*"
             multiple
+            disabled={disabled}
             onChange={handleFileSelect}
             className="hidden"
             id="photo-upload"
