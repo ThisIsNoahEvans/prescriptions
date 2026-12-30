@@ -1,3 +1,4 @@
+import { isPaused } from './supplyMath';
 import type { Category, Prescription, SupplyInfo } from '../types';
 import { civilDayFromLocalDate } from './civilDay';
 import { normalizeDate } from './dateUtils';
@@ -34,7 +35,7 @@ function awaitsDelivery(prescription: Prescription, now: Date): boolean {
  * is on its way. As-needed records are never due.
  */
 export function isDueToOrder({ prescription, supplyInfo: info }: ListItem, now: Date = new Date()): boolean {
-  if (!info || awaitsDelivery(prescription, now)) return false;
+  if (!info || isPaused(prescription) || awaitsDelivery(prescription, now)) return false;
   const today = normalizeDate(now);
   return info.reorderDate <= today || !info.hasCoverage || info.runOutDate < today;
 }
@@ -87,6 +88,7 @@ export function visiblePrescriptions<T extends ListItem>(
       if (view.sort === 'order') {
         // Records without a forecast (as needed) come last.
         difference =
+          Number(isPaused(a.prescription)) - Number(isPaused(b.prescription)) ||
           Number(!a.supplyInfo) - Number(!b.supplyInfo) ||
           nextDate(a) - nextDate(b);
       } else if (view.sort === 'latest') {

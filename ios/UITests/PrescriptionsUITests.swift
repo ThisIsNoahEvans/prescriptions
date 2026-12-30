@@ -88,6 +88,21 @@ final class PrescriptionsUITests: XCTestCase {
         XCTAssertEqual(relaunched.staticTexts["stock.amount"].label, "55")
     }
 
+    func testPauseSurvivesRelaunchAndResumesWithTheSameBalance() {
+        let app = launch()
+        add("Test pack", app: app)
+        tap(app.buttons["prescription.row"].firstMatch)
+        tap(app.buttons["tracking.pause"])
+        XCTAssertTrue(app.buttons["tracking.resume"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["order.add"].exists)
+        app.terminate()
+        let reopened = launch(reset: false)
+        tap(reopened.buttons["prescription.row"].firstMatch)
+        tap(reopened.buttons["tracking.resume"])
+        XCTAssertTrue(reopened.buttons["order.add"].waitForExistence(timeout: 8))
+        XCTAssertEqual(reopened.staticTexts["stock.amount"].label, "27")
+    }
+
     func testUndoCorrectAndRemoveDelivery() {
         let app = launch()
         add("Example pack", app: app)

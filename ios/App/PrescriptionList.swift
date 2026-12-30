@@ -70,7 +70,7 @@ private struct StockRow: Identifiable {
     let order: OpenOrder?
 
     var awaiting: Bool { order.map { !$0.late } ?? false }
-    var due: Bool { supply?.needsOrder == true && !awaiting }
+    var due: Bool { !record.isPaused && supply?.needsOrder == true && !awaiting }
 }
 
 struct PrescriptionList: View {
@@ -110,6 +110,7 @@ struct PrescriptionList: View {
         }.sorted { lhs, rhs in
             switch sort {
             case .order:
+                if lhs.record.isPaused != rhs.record.isPaused { return !lhs.record.isPaused }
                 if lhs.record.isAsNeeded != rhs.record.isAsNeeded { return !lhs.record.isAsNeeded }
                 // With an order on its way, the last covered day is the next date to watch.
                 func next(_ row: StockRow) -> Int {
@@ -173,20 +174,20 @@ struct PrescriptionList: View {
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
                                             .tint(.actionBlue)
-                                        if row.order == nil {
+                                        if !row.record.isPaused && row.order == nil {
                                             Button("Mark as Ordered", systemImage: "cart.badge.plus") { markOrdered(row.record) }
                                                 .tint(.indigo)
                                         }
                                     }
                                     .contextMenu {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
-                                        if row.order == nil {
+                                        if !row.record.isPaused && row.order == nil {
                                             Button("Mark as Ordered", systemImage: "cart.badge.plus") { markOrdered(row.record) }
                                         }
                                     }
                                     .accessibilityActions {
                                         Button("Log Delivery") { delivery = row.record }
-                                        if row.order == nil {
+                                        if !row.record.isPaused && row.order == nil {
                                             Button("Mark as Ordered") { markOrdered(row.record) }
                                         }
                                     }
@@ -294,7 +295,7 @@ struct PrescriptionList: View {
 
     @ViewBuilder private func orderSummary(_ all: [StockRow]) -> some View {
         let due = all.filter(\.due).count
-        let next = all.filter { !$0.awaiting }.compactMap(\.supply).filter { !$0.needsOrder }.map(\.orderDay).min()
+        let next = all.filter { !$0.record.isPaused && !$0.awaiting }.compactMap(\.supply).filter { !$0.needsOrder }.map(\.orderDay).min()
         Section {
             if due > 0 || dueOnly {
                 Button {
@@ -353,7 +354,13 @@ private struct PrescriptionRow: View {
             if let category = item.category {
                 CategoryLabel(category: category).font(.caption).foregroundStyle(Color.supportingText)
             }
-            if item.record.isAsNeeded {
+            if item.record.isPaused {
+                Label("Paused", systemImage: "pause.circle").font(.subheadline.weight(.medium))
+                if let supply = item.supply {
+                    Text("\(supply.remaining.display) tablets left · No reminders")
+                        .font(.subheadline).foregroundStyle(Color.supportingText).monospacedDigit()
+                }
+            } else if item.record.isAsNeeded {
                 Text("As needed · No reminders").font(.subheadline)
                 if let order = item.order {
                     Label(order.label, systemImage: "shippingbox").font(.subheadline.weight(.medium))

@@ -1,3 +1,4 @@
+import { isPaused } from './supplyMath';
 import type { Category, DoseLog, Prescription } from '../types';
 import {
   civilDayFromLocalDate,
@@ -96,7 +97,9 @@ export function buildPrescriptionsCsv(
   ]);
 
   const rows = sortedPrescriptions(prescriptions).map((prescription) => {
-    const supply = calculateSupplyInfo(prescription, now);
+    const paused = isPaused(prescription);
+    const stock = calculateSupplyInfo(prescription, now);
+    const supply = paused ? null : stock;
     const activeDeliveries = resolveDeliveries(
       prescription.supplyLog,
       prescription.supplyCorrections
@@ -112,7 +115,7 @@ export function buildPrescriptionsCsv(
     const isAsNeeded = Boolean(prescription.asNeeded);
     const dailyDose = isAsNeeded
       ? '0'
-      : formatDailyDose(supply ? supply.currentDailyDose : prescription.dailyDose);
+      : formatDailyDose(stock ? stock.currentDailyDose : prescription.dailyDose);
 
     const reminders = prescription.medicationReminder?.enabled
       ? prescription.medicationReminder.times.join('; ')
@@ -125,9 +128,9 @@ export function buildPrescriptionsCsv(
     return csvRow([
       prescription.name,
       category,
-      isAsNeeded ? 'As needed' : 'Daily',
+      paused ? 'Paused' : isAsNeeded ? 'As needed' : 'Daily',
       dailyDose,
-      supply ? formatDailyDose(supply.currentSupply) : '',
+      stock ? formatDailyDose(stock.currentSupply) : '',
       supply ? supply.daysRemaining : '',
       supply && supply.hasCoverage ? formatCivilDay(civilDayFromLocalDate(supply.runOutDate)) : '',
       supply ? formatCivilDay(civilDayFromLocalDate(supply.reorderDate)) : '',
@@ -227,6 +230,7 @@ export interface JsonExportPayload {
     packSize: number;
     dailyDose: number;
     asNeeded: boolean;
+    pauseLog: string[];
     doseChanges: Array<{ effectiveDate: string; dailyDose: number }>;
     startDate: string;
     startSupply: number;
@@ -281,6 +285,7 @@ export function buildJsonExport(
       packSize: p.packSize,
       dailyDose: p.dailyDose,
       asNeeded: Boolean(p.asNeeded),
+      pauseLog: (p.pauseLog ?? []).map(safeStoredDay),
       doseChanges: (p.doseChanges ?? []).map((change) => ({
         effectiveDate: safeStoredDay(change.effectiveDate),
         dailyDose: change.dailyDose,
@@ -334,7 +339,9 @@ export function buildPrintableHtml(
   let dueCount = 0;
   const prescriptionRows = items
     .map((p) => {
-      const supply = calculateSupplyInfo(p, now);
+      const paused = isPaused(p);
+      const stock = calculateSupplyInfo(p, now);
+      const supply = paused ? null : stock;
       const isAsNeeded = Boolean(p.asNeeded);
       const category = p.categoryId ? names.get(p.categoryId) ?? '' : '';
       const runOutStr =
@@ -344,10 +351,10 @@ export function buildPrintableHtml(
       const isDue = supply && (!supply.hasCoverage || civilDayFromLocalDate(supply.reorderDate) <= today);
       if (isDue) dueCount += 1;
 
-      const doseStr = isAsNeeded
+      const doseStr = paused ? 'Paused' : isAsNeeded
         ? 'As needed'
         : `${formatDailyDose(supply ? supply.currentDailyDose : p.dailyDose)} / day`;
-      const supplyStr = isAsNeeded
+      const supplyStr = paused && stock ? formatDailyDose(stock.currentSupply) : isAsNeeded
         ? '—'
         : supply
           ? `${formatDailyDose(supply.currentSupply)} (${supply.daysRemaining}d)`

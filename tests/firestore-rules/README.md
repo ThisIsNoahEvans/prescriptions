@@ -5,6 +5,7 @@ These tests run `firestore.rules` from the repository root in the local Firestor
 They check that:
 
 - each supported web and iOS update succeeds: a delivery append (with or without `eventId`), a delivery correction, photo URLs, `categoryId`, `notes`, `emailThresholds` and `reorderBufferDays`, including clearing optional fields and editing records with legacy fields;
+- pause and resume append one UTC calendar date to `pauseLog` without overwriting earlier changes, including on a same-day resume;
 - creates and settings writes with every supported field succeed, and fail with unknown fields, a non-empty `supplyLog` or malformed values;
 - name, pack size, category, notes and reorder and email settings can change together, but cannot be bundled with history or schedule changes or given invalid values;
 - other users and signed-out clients cannot read or write a user's records.

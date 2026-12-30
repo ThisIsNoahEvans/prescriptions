@@ -38,6 +38,7 @@ export function calculateSupplyInfo(prescription: Prescription, now: Date = new 
           quantity: delivery.quantity,
         })),
         doseChanges,
+        pauseLog: prescription.pauseLog?.map(date => civilDayFromStoredDate(date.toDate())),
         reorderBufferDays: prescription.reorderBufferDays,
       },
       today
