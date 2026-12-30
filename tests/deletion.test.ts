@@ -366,3 +366,25 @@ test('a changed journal stops Auth deletion and is preserved for retry', async (
   assert.equal(window.localStorage.getItem(key), null);
   assert.deepEqual(objectsFor(user.uid), []);
 });
+
+test('unavailable browser storage stops account deletion before removing any data', async t => {
+  seed();
+  const { entry, key } = interruptedUpload();
+  const read = t.mock.method(window.Storage.prototype, 'getItem', () => {
+    throw new Error('Storage disabled');
+  });
+  await assert.rejects(deleteAccountAndData(user), /Enable site storage/);
+  read.mock.restore();
+  assert.equal(window.localStorage.getItem(key), entry);
+  assert.deepEqual(fake.log, []);
+});
+
+test('a browser without Web Locks explains how to retry without racing an upload', async t => {
+  const { entry, key } = interruptedUpload();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+  t.after(() => { Object.defineProperty(globalThis, 'navigator', original); });
+  await assert.rejects(deleteAccountAndData(user), /Update this browser/);
+  assert.equal(window.localStorage.getItem(key), entry);
+  assert.deepEqual(fake.log, []);
+});

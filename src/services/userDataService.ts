@@ -24,13 +24,20 @@ export function accountDeleteErrorMessage(error: unknown): string {
 
 async function deleteAllUserData(userId: string, key: string): Promise<void> {
   let entry: string | null;
-  let pending: ReturnType<typeof parsePhotoSaveJournal> | null;
   try {
     entry = window.localStorage.getItem(key);
+  } catch (error) {
+    throw new AccountDeletionError(
+      "Couldn't check unfinished photo uploads. Enable site storage in this browser and try again.",
+      error
+    );
+  }
+  let pending: ReturnType<typeof parsePhotoSaveJournal> | null;
+  try {
     pending = entry === null ? null : parsePhotoSaveJournal(entry);
   } catch (error) {
     throw new AccountDeletionError(
-      "Couldn't check unfinished photo uploads. Enable site storage and try again. If this continues, contact support.",
+      "Couldn't verify unfinished photo uploads. Nothing was deleted. Contact support before clearing site data.",
       error
     );
   }
@@ -89,6 +96,11 @@ async function deleteAllUserData(userId: string, key: string): Promise<void> {
 
 /** Called only after reauthentication. Retain the sign-in until cleanup succeeds. */
 export async function deleteAccountAndData(user: User): Promise<void> {
+  if (!navigator.locks) {
+    throw new AccountDeletionError(
+      "This browser can't coordinate unfinished photo uploads. Update this browser and try again."
+    );
+  }
   const key = photoSaveKey(user.uid);
   // Read the journal only after any in-flight upload finishes. Hold the same
   // account lock through Auth deletion so another tab cannot race cleanup.
