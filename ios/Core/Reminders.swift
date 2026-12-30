@@ -22,6 +22,30 @@ struct ReminderSettings: Codable, Equatable, Sendable {
     var minute = 0
 }
 
+enum WorkingDays {
+    // GOV.UK England and Wales dates for first use offline.
+    static let bundled = Set("""
+    2025-01-01 2025-04-18 2025-04-21 2025-05-05 2025-05-26 2025-08-25 2025-12-25 2025-12-26
+    2026-01-01 2026-04-03 2026-04-06 2026-05-04 2026-05-25 2026-08-31 2026-12-25 2026-12-28
+    2027-01-01 2027-03-26 2027-03-29 2027-05-03 2027-05-31 2027-08-30 2027-12-27 2027-12-28
+    2028-01-03 2028-04-14 2028-04-17 2028-05-01 2028-05-29 2028-08-28 2028-12-25 2028-12-26
+    2029-01-01 2029-03-30 2029-04-02 2029-05-07 2029-05-28 2029-08-27 2029-12-25 2029-12-26
+    """.split(whereSeparator: { $0.isWhitespace }).map(String.init))
+
+    static func reminder(before lastDay: Day, offset: Int, holidays: Set<String> = bundled) -> Day {
+        guard offset == 10 else { return lastDay.adding(-offset) }
+        let calendar = Day.calendar(in: TimeZone(secondsFromGMT: 0)!)
+        var day = lastDay
+        var remaining = offset
+        while remaining > 0 {
+            day = day.adding(-1)
+            let weekday = calendar.component(.weekday, from: day.webDate)
+            if (2...6).contains(weekday) && !holidays.contains(day.iso) { remaining -= 1 }
+        }
+        return day
+    }
+}
+
 struct ReminderPlan: Equatable, Sendable {
     struct Request: Equatable, Sendable {
         let day: Day
@@ -39,7 +63,8 @@ struct ReminderPlan: Equatable, Sendable {
     let requests: [Request]
     let omitted: Int
 
-    init(library: Library, settings: ReminderSettings, now: Date, zone: TimeZone = .current, limit: Int = 60) {
+    init(library: Library, settings: ReminderSettings, now: Date, zone: TimeZone = .current, limit: Int = 60,
+         holidays: Set<String> = WorkingDays.bundled) {
         let calendar = Day.calendar(in: zone)
         let today = Day(local: now, zone: zone)
         var dates = [Day: Set<String>]()
@@ -56,7 +81,9 @@ struct ReminderPlan: Equatable, Sendable {
                 let offsets = Thresholds.effective(record.thresholds, defaults: library.defaults)
                 for (index, supply) in forecast.enumerated() {
                     var days: Set<Day> = [supply.orderDay, supply.lastDay]
-                    for offset in offsets { days.insert(supply.lastDay.adding(-offset)) }
+                    for offset in offsets {
+                        days.insert(WorkingDays.reminder(before: supply.lastDay, offset: offset, holidays: holidays))
+                    }
                     if supply.orderDay < supply.asOf && supply.lastDay >= supply.asOf { days.insert(supply.asOf) }
                     let next = forecast.indices.contains(index + 1) ? forecast[index + 1].asOf : nil
                     for day in days where day >= supply.asOf {

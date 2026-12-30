@@ -32,13 +32,18 @@ final class PrescriptionsUITests: XCTestCase {
         }
     }
 
+    // A hosted accessibility lookup can itself consume the entire waiter deadline.
+    // Read the result synchronously first, then allow a pending transition to finish.
+    private func waitForFocus(_ focused: Bool, on field: XCUIElement) -> Bool {
+        let predicate = NSPredicate(format: "hasKeyboardFocus == %@", NSNumber(value: focused))
+        if predicate.evaluate(with: field) { return true }
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: field)
+        return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
+    }
+
     private func expectFocus(_ field: XCUIElement, _ message: String,
                              file: StaticString = #filePath, line: UInt = #line) {
-        // A single accessibility snapshot can take over five seconds on a hosted simulator.
-        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
-        let expectation = XCTNSPredicateExpectation(predicate: hasFocus, object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed,
-                       message, file: file, line: line)
+        XCTAssertTrue(waitForFocus(true, on: field), message, file: file, line: line)
     }
 
     private func enter(_ value: String, in id: String, app: XCUIApplication) {
@@ -281,25 +286,79 @@ final class PrescriptionsUITests: XCTestCase {
         XCTAssertEqual(field.label, label, file: file, line: line)
     }
 
+    private func revealTap(_ field: XCUIElement, offset: CGVector, in app: XCUIApplication) -> Bool {
+        let list = app.collectionViews.firstMatch
+        let keyboard = app.keyboards.firstMatch
+        let done = app.toolbars.buttons["Done"]
+        let navigation = app.navigationBars.firstMatch
+        for attempt in 0...10 {
+            let viewport = list.frame.intersection(app.frame)
+            var top = viewport.minY
+            var bottom = viewport.maxY
+            if navigation.exists { top = max(top, navigation.frame.maxY) }
+            if keyboard.exists { bottom = min(bottom, keyboard.frame.minY) }
+            if done.exists { bottom = min(bottom, done.frame.minY) }
+            guard bottom > top else { return false }
+
+            // A partially visible field can be hittable while its value is clipped.
+            var scrollBack = false
+            if field.exists {
+                let point = field.coordinate(withNormalizedOffset: offset).screenPoint
+                if point.y > top && point.y < bottom && field.isHittable { return true }
+                scrollBack = point.y <= top
+            }
+            guard attempt < 10 else { break }
+            let middle = (top + bottom) / 2
+            let distance = (bottom - top) * (scrollBack ? -0.18 : 0.18)
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let start = origin.withOffset(CGVector(dx: viewport.midX, dy: middle + distance))
+            let end = origin.withOffset(CGVector(dx: viewport.midX, dy: middle - distance))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        return false
+    }
+
     func testLargeTextNumberRowsFocusAnywhere() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         tap(app.buttons["prescription.add"])
 
         func assertTapsFocus(_ id: String, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
             let field = app.textFields[id]
-            if !field.exists || !field.isHittable {
-                dismissKeyboard(in: app)
-                reveal(field, in: app)
-            }
-            XCTAssertTrue(field.waitForExistence(timeout: 8), "Expected \(id)", file: file, line: line)
+            let keyboard = app.keyboards.firstMatch
             let offsets: [(String, CGFloat)] = [("label", 0.15), ("middle", 0.5), ("value", 0.85)]
             for (part, dy) in offsets {
-                // Move focus elsewhere so each tap proves the row itself acquires focus.
+                let offset = CGVector(dx: 0.5, dy: dy)
+                let context = "\(id) \(part) \(offset), \(ProcessInfo.processInfo.operatingSystemVersionString)"
+                func fail(_ reason: String) {
+                    attach(context, app: app)
+                    XCTFail("\(context): \(reason), keyboard visible: \(keyboard.exists)", file: file, line: line)
+                }
+
+                // Keep the original name-to-pack transition. Every other tap starts fresh.
                 if part != "label" || id != "prescription.pack" {
                     dismissKeyboard(in: app)
+                    // On iOS 26.5 a Done tap can leave the decimal pad and its
+                    // toolbar in place. Retry only dismissal, never the field tap.
+                    if !keyboard.waitForNonExistence(timeout: 4) {
+                        dismissKeyboard(in: app)
+                        guard keyboard.waitForNonExistence(timeout: 4) else {
+                            return fail("Keyboard did not dismiss")
+                        }
+                    }
                 }
-                field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
-                expectFocus(field, "Expected \(id) to gain focus when tapping its \(part)", file: file, line: line)
+                guard revealTap(field, offset: offset, in: app) else {
+                    return fail("Tap position is outside the visible form")
+                }
+                guard waitForFocus(false, on: field) else {
+                    return fail("Field already focused before tap")
+                }
+                let target = field.coordinate(withNormalizedOffset: offset)
+                let point = target.screenPoint
+                let hadKeyboard = keyboard.exists
+                target.tap()
+                guard waitForFocus(true, on: field) else {
+                    return fail("No focus after tap at \(point), keyboard before: \(hadKeyboard)")
+                }
             }
         }
 

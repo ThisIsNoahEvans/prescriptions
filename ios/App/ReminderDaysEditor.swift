@@ -75,7 +75,7 @@ struct OffsetFields: View {
         } header: {
             Text("Reminder days")
         } footer: {
-            Text("Choose up to ten different days before the last covered day. Use a whole number from 1 to 3,650.")
+            Text("Choose up to ten reminders before the last covered day. A value of 10 skips weekends and bank holidays in England and Wales. Other values count calendar days. Use a whole number from 1 to 3,650.")
         }
         .notice($error)
     }

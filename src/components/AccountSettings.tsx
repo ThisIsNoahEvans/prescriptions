@@ -655,7 +655,7 @@ function OpenAccountSettings({
               ) : (
                 <>
                   <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                    Set default days before run out date to receive email reminders. You can override these per prescription.
+                    Set default days before run out date to receive email reminders. You can override these per prescription. A value of 10 skips weekends and bank holidays in England and Wales. Other values count calendar days.
                   </p>
                   
                   <div className="mb-4">
@@ -694,7 +694,7 @@ function OpenAccountSettings({
                             key={threshold}
                             className="flex items-center gap-2 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 rounded-lg"
                           >
-                            <span className="text-sm font-medium">{threshold} days</span>
+                            <span className="text-sm font-medium">{threshold} {threshold === 10 ? 'working days' : 'days'}</span>
                             <button
                               onClick={() => handleRemoveThreshold(threshold)}
                               className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200"
@@ -708,7 +708,7 @@ function OpenAccountSettings({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">No thresholds set. Default is 10 days.</p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">No thresholds set. Default is 10 working days.</p>
                     )}
                     
                     <button
