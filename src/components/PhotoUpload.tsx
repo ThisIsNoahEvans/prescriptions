@@ -10,17 +10,22 @@ interface PhotoUploadProps {
   resetKey?: number; // Key to force reset when form is cleared
 }
 
+interface SelectedPhoto {
+  id: number;
+  file: File;
+  preview?: string;
+}
+
 export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = false, maxPhotos = 5, existingPhotos = 0, resetKey = 0 }: PhotoUploadProps) {
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [selectedPhotos, setSelectedPhotos] = useState<SelectedPhoto[]>([]);
+  const nextPhotoId = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prevResetKeyRef = useRef(resetKey);
 
   // Reset when resetKey changes
   useEffect(() => {
     if (resetKey !== prevResetKeyRef.current && resetKey > prevResetKeyRef.current) {
-      setSelectedFiles([]);
-      setPreviews([]);
+      setSelectedPhotos([]);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -36,7 +41,7 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
       e.target.value = '';
       return;
     }
-    const totalPhotos = existingPhotos + selectedFiles.length + files.length;
+    const totalPhotos = existingPhotos + selectedPhotos.length + files.length;
 
     if (totalPhotos > maxPhotos) {
       alert(`Maximum ${maxPhotos} photos allowed. You already have ${existingPhotos} photo(s) and are trying to add ${files.length} more.`);
@@ -57,34 +62,29 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
     if (validFiles.length === 0) return;
 
     onSizeErrorChange(null);
-    const newFiles = [...selectedFiles, ...validFiles];
-    setSelectedFiles(newFiles);
-    onPhotosChange(newFiles);
+    const newPhotos = validFiles.map((file) => ({ id: nextPhotoId.current++, file }));
+    setSelectedPhotos((current) => [...current, ...newPhotos]);
+    onPhotosChange([...selectedPhotos.map(({ file }) => file), ...validFiles]);
 
-    // Create previews
-    const newPreviews: string[] = [];
-    validFiles.forEach((file) => {
+    newPhotos.forEach(({ id, file }) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result as string;
-        newPreviews.push(result);
-        if (newPreviews.length === validFiles.length) {
-          setPreviews([...previews, ...newPreviews]);
+      reader.onload = () => {
+        const preview = reader.result;
+        if (typeof preview === 'string') {
+          setSelectedPhotos((current) => current.map((photo) => photo.id === id ? { ...photo, preview } : photo));
         }
       };
       reader.readAsDataURL(file);
     });
   };
 
-  const removePhoto = (index: number) => {
-    const newFiles = selectedFiles.filter((_, i) => i !== index);
-    const newPreviews = previews.filter((_, i) => i !== index);
-    setSelectedFiles(newFiles);
-    setPreviews(newPreviews);
-    onPhotosChange(newFiles);
+  const removePhoto = (id: number) => {
+    const keepPhoto = (photo: SelectedPhoto) => photo.id !== id;
+    setSelectedPhotos((current) => current.filter(keepPhoto));
+    onPhotosChange(selectedPhotos.filter(keepPhoto).map(({ file }) => file));
   };
 
-  const remainingSlots = maxPhotos - existingPhotos - selectedFiles.length;
+  const remainingSlots = maxPhotos - existingPhotos - selectedPhotos.length;
 
   return (
     <div className="space-y-3">
@@ -97,10 +97,10 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
         )}
       </label>
 
-      {selectedFiles.length > 0 && (
+      {selectedPhotos.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-3">
-          {previews.map((preview, index) => (
-            <div key={index} className="relative group">
+          {selectedPhotos.map(({ id, preview }, index) => preview && (
+            <div key={id} className="relative group">
               <img
                 src={preview}
                 alt={`Preview ${index + 1}`}
@@ -108,9 +108,9 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
               />
               <button
                 type="button"
-                onClick={() => removePhoto(index)}
+                onClick={() => removePhoto(id)}
                 disabled={disabled}
-                className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs hover:bg-red-600"
+                className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 transition-opacity text-xs hover:bg-red-600"
                 aria-label="Remove photo"
               >
                 ×
@@ -130,13 +130,15 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
             disabled={disabled}
             onChange={handleFileSelect}
             className="hidden"
-            id="photo-upload"
           />
-          <label
-            htmlFor="photo-upload"
-            className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <svg
+              aria-hidden="true"
               className="w-5 h-5 mr-2"
               fill="none"
               stroke="currentColor"
@@ -150,7 +152,7 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
               />
             </svg>
             Add Photos ({remainingSlots} slot{remainingSlots !== 1 ? 's' : ''} remaining)
-          </label>
+          </button>
         </div>
       )}
 

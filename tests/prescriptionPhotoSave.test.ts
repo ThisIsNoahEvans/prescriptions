@@ -37,7 +37,7 @@ test('photo saves recover partial uploads, ambiguous writes and failed cleanup',
   t.mock.module('../src/services/storageService.ts', {
     exports: {
       uploadPrescriptionPhoto: async (_userId: string, _id: string, _file: File, objectName: string) => {
-        if (failUpload && objectName === 'second') throw failure;
+        if (failUpload && objectName === attempt.objectNames[1]) throw failure;
         const url = `https://example.test/${objectName}?token=synthetic`;
         objects.set(objectName, url);
         return url;
@@ -72,16 +72,16 @@ test('photo saves recover partial uploads, ambiguous writes and failed cleanup',
     },
   });
 
-  const { savePrescriptionWithPhotos } = await import('../src/services/prescriptionPhotoSave');
+  const { createPhotoSaveAttempt, savePrescriptionWithPhotos } = await import('../src/services/prescriptionPhotoSave');
   const draft = { name: 'Test tablets', packSize: 28, dailyDose: 1, startSupply: 0, startDate: Timestamp.now() };
-  const attempt = { id: 'test-prescription', objectNames: ['first', 'second'] };
+  const attempt = createPhotoSaveAttempt(2);
   const files = ['first', 'second'].map((name) => new File(['image'], name, { type: 'image/png' }));
   const save = () => savePrescriptionWithPhotos('test-user', draft, attempt, files);
   const recover = () => savePrescriptionWithPhotos('test-user', draft, null, []);
   const linked = () => records.get(attempt.id);
 
   assert.equal(await save(), 'retry');
-  assert.deepEqual(linked(), [objects.get('first')]);
+  assert.deepEqual(linked(), [objects.get(attempt.objectNames[0])]);
   assert.equal(records.size, 1);
   assert.doesNotMatch(JSON.stringify(logs.mock.calls.map((call) => call.arguments)), /token|https/);
   assert.doesNotMatch(JSON.stringify(dom.window.localStorage), /token|https/);
@@ -89,7 +89,7 @@ test('photo saves recover partial uploads, ambiguous writes and failed cleanup',
   failUpload = false;
   failWrite = 'before';
   await assert.rejects(save(), failure);
-  assert.deepEqual(linked(), [objects.get('first')]);
+  assert.deepEqual(linked(), [objects.get(attempt.objectNames[0])]);
   assert.equal(objects.size, 2);
 
   failWrite = 'after';
@@ -111,4 +111,11 @@ test('photo saves recover partial uploads, ambiguous writes and failed cleanup',
   assert.equal(objects.size, 0);
   assert.equal(dom.window.localStorage.length, 0);
   assert.equal(addPrescription.mock.callCount(), 1);
+
+  // Even recovery of an absent record must not turn untrusted paths into SDK refs.
+  const key = 'prescriptions:photo-save:test-user';
+  const tampered = JSON.stringify({ ...attempt, objectNames: ['../another-folder'] });
+  dom.window.localStorage.setItem(key, tampered);
+  await assert.rejects(recover(), /Invalid photo recovery entry/);
+  assert.equal(dom.window.localStorage.getItem(key), tampered);
 });

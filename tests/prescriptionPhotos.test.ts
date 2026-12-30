@@ -74,3 +74,127 @@ test('oversized photos stop form submission and direct upload before any writes'
   assert.equal(addPrescription.mock.callCount(), 1);
   assert.equal(getFirebaseStorage.mock.callCount(), 0);
 });
+
+test('photo picker and remove controls expose native buttons with visible keyboard focus', async (t) => {
+  const { PhotoUpload } = await import('../src/components/PhotoUpload');
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+  });
+
+  const onPhotosChange = t.mock.fn();
+  const onSizeErrorChange = t.mock.fn();
+  const render = (disabled = false) => act(() => root.render(createElement(PhotoUpload, {
+    onPhotosChange, onSizeErrorChange, disabled,
+  })));
+  await render();
+
+  const picker = host.querySelector('button')!;
+  const input = host.querySelector('input')!;
+  assert.match(picker.textContent ?? '', /Add Photos/);
+  assert.equal(picker.type, 'button');
+  assert.ok(picker.classList.contains('focus-visible:outline'));
+  picker.focus();
+  assert.equal(document.activeElement, picker);
+
+  const file = new window.File(['photo'], 'photo.png', { type: 'image/png' });
+  const previewLoaded = new Promise<void>((resolve) => {
+    globalThis.FileReader = class extends window.FileReader {
+      constructor() {
+        super();
+        this.addEventListener('loadend', () => resolve(), { once: true });
+      }
+    };
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'FileReader'));
+  const openPicker = t.mock.method(input, 'click', () => {
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  await act(async () => {
+    picker.click();
+    await previewLoaded;
+  });
+  assert.equal(openPicker.mock.callCount(), 1);
+  assert.deepEqual(onPhotosChange.mock.calls[0]?.arguments, [[file]]);
+  assert.ok(host.querySelector('img[alt="Preview 1"]'));
+
+  const remove = host.querySelector<HTMLButtonElement>('button[aria-label="Remove photo"]')!;
+  assert.ok(remove.classList.contains('focus:opacity-100'));
+  remove.focus();
+  assert.equal(document.activeElement, remove);
+  await act(() => remove.click());
+  assert.deepEqual(onPhotosChange.mock.calls[1]?.arguments, [[]]);
+  assert.equal(host.querySelector('img'), null);
+
+  await render(true);
+  assert.equal(picker.disabled, true);
+  picker.click();
+  assert.equal(openPicker.mock.callCount(), 1);
+});
+
+for (const overlappingSelections of [false, true]) {
+  test(overlappingSelections ? 'previews from overlapping selections stay associated with their files' : 'removing a preview after reverse reads removes its file', async (t) => {
+    const { PhotoUpload } = await import('../src/components/PhotoUpload');
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    t.after(async () => {
+      await act(() => root.unmount());
+      host.remove();
+      Reflect.deleteProperty(globalThis, 'FileReader');
+    });
+
+    const first = new window.File(['first'], 'photo.png', { type: 'image/png' });
+    const second = new window.File(['second'], 'photo.png', { type: 'image/png' });
+    const readers = new Map<File, FileReader>();
+    globalThis.FileReader = class extends window.FileReader {
+      override readAsDataURL(file: File) {
+        readers.set(file, this);
+      }
+    };
+    const completeRead = (file: File, preview: string) => act(() => {
+      const reader = readers.get(file);
+      assert.ok(reader);
+      Object.defineProperty(reader, 'result', { value: preview });
+      reader.dispatchEvent(new window.Event('load'));
+    });
+    let filesForSubmission: File[] = [];
+    await act(() => root.render(createElement(PhotoUpload, {
+      onPhotosChange: (files) => { filesForSubmission = files; },
+      onSizeErrorChange: () => {},
+    })));
+    const input = host.querySelector('input')!;
+    const select = (files: File[]) => act(() => {
+      Object.defineProperty(input, 'files', { configurable: true, value: files });
+      input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+
+    if (overlappingSelections) {
+      await select([first]);
+      await select([second]);
+    } else {
+      await select([first, second]);
+    }
+    assert.equal(filesForSubmission.length, 2);
+    assert.equal(filesForSubmission[0], first);
+    assert.equal(filesForSubmission[1], second);
+
+    const firstPreview = 'data:image/png;base64,Zmlyc3Q=';
+    const secondPreview = 'data:image/png;base64,c2Vjb25k';
+    await completeRead(second, secondPreview);
+    await completeRead(first, firstPreview);
+    assert.deepEqual([...host.querySelectorAll('img')].map((image) => image.src), [firstPreview, secondPreview]);
+
+    const secondImage = host.querySelector(`img[src="${secondPreview}"]`);
+    assert.ok(secondImage);
+    const remove = secondImage.parentElement?.querySelector('button');
+    assert.ok(remove);
+    await act(() => remove.click());
+
+    assert.equal(filesForSubmission.length, 1);
+    assert.equal(filesForSubmission[0], first);
+    assert.deepEqual([...host.querySelectorAll('img')].map((image) => image.src), [firstPreview]);
+  });
+}
