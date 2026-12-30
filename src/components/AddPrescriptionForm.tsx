@@ -20,6 +20,7 @@ import {
   normalizeReminderTimes,
 } from '../utils/medicationReminders';
 import { logSafeError } from '../utils/safeLog';
+import { getPrescriptionPhotoSizeError } from '../utils/prescriptionPhoto';
 import {
   type DoseChangeDraft,
   isValidDailyDose,
@@ -55,6 +56,7 @@ export function AddPrescriptionForm({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
+  const [photoSizeError, setPhotoSizeError] = useState<string | null>(null);
   const [photoUploadResetKey, setPhotoUploadResetKey] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
   const [emailThresholds, setEmailThresholds] = useState<number[]>([]);
@@ -121,6 +123,12 @@ export function AddPrescriptionForm({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    const sizeError = photoSizeError ?? selectedPhotos.map(getPrescriptionPhotoSizeError).find(Boolean);
+    if (sizeError) {
+      onError(sizeError);
+      return;
+    }
 
     if (!asNeeded && emailThresholds.length > MAX_EMAIL_THRESHOLDS) {
       onError(thresholdLimitMessage);
@@ -614,10 +622,19 @@ export function AddPrescriptionForm({
         <div className="md:col-span-2">
           <PhotoUpload
             onPhotosChange={setSelectedPhotos}
+            onSizeErrorChange={setPhotoSizeError}
             maxPhotos={5}
             existingPhotos={0}
             resetKey={photoUploadResetKey}
           />
+          {photoSizeError && (
+            <div className="mt-2 text-sm">
+              <p role="alert" className="text-red-700 dark:text-red-300">{photoSizeError}</p>
+              <button type="button" className="underline" onClick={() => setPhotoSizeError(null)}>
+                Discard rejected selection
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="md:col-span-2 flex flex-col sm:flex-row gap-3 sm:gap-4 pt-2">
