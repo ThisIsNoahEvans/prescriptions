@@ -215,7 +215,7 @@ service cloud.firestore {
     // are required: each is read below, which denies the write if it is missing.
     function isValidPrescriptionCreate(data) {
       return data.keys().hasOnly(['name', 'packSize', 'dailyDose', 'startDate', 'startSupply', 'supplyLog', 'createdAt', 'photoUrls',
-          'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder', 'order', 'tabletIcon'])
+          'categoryId', 'expiryDate', 'notes', 'emailThresholds', 'reorderBufferDays', 'asNeeded', 'doseChanges', 'medicationReminder', 'order', 'tabletIcon'])
         && data.name is string
         && data.packSize is int
         && data.dailyDose is number
@@ -226,6 +226,7 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && isPhotoList(data.photoUrls)
         && (!('categoryId' in data) || data.categoryId is string)
+        && (!('expiryDate' in data) || data.expiryDate is timestamp)
         && (!('notes' in data) || data.notes is string)
         && (!('emailThresholds' in data) || isThresholdList(data.emailThresholds))
         && (!('reorderBufferDays' in data) || (data.reorderBufferDays is int && data.reorderBufferDays > 0))
@@ -243,6 +244,7 @@ service cloud.firestore {
       return (
           changed.hasOnly(['supplyLog', 'photoUrls'])
           || changed.hasOnly(['supplyCorrections'])
+          || changed.hasOnly(['expiryDate'])
           || changed.hasOnly(['name', 'packSize', 'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays'])
           || changed.hasOnly(['doseChanges'])
           || changed.hasOnly(['medicationReminder'])
@@ -260,6 +262,7 @@ service cloud.firestore {
         && (!('photoUrls' in changed) || isPhotoList(updated.get('photoUrls', null)))
         && (!('categoryId' in changed) || !('categoryId' in updated)
           || (updated.categoryId is string && updated.categoryId.size() > 0))
+        && (!('expiryDate' in changed) || !('expiryDate' in updated) || updated.expiryDate is timestamp)
         && (!('notes' in changed) || !('notes' in updated) || updated.notes is string)
         && (!('emailThresholds' in changed) || !('emailThresholds' in updated)
           || isThresholdList(updated.emailThresholds))

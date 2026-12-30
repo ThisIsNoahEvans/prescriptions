@@ -11,6 +11,7 @@ import {
   updatePrescriptionReminder,
   togglePrescriptionPause,
   updatePrescriptionOrder,
+  updatePrescriptionExpiry,
   updatePrescriptionTabletIcon,
 } from './services/prescriptionService';
 import {
@@ -188,6 +189,11 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
   const handleManageTabletIcon = (prescription: Prescription) => {
     setSelectedPrescriptionForIcon(prescription);
     setIsTabletIconModalOpen(true);
+  };
+
+  const handleSaveExpiry = async (id: string, date: string) => {
+    if (!user) throw new Error('User not authenticated');
+    await updatePrescriptionExpiry(user.uid, id, date);
   };
 
   const handleSaveTabletIcon = async (prescriptionId: string, icon: TabletIcon | null) => {
@@ -555,6 +561,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
                     onManageDosage={handleManageDosage}
+                    onSaveExpiry={handleSaveExpiry}
                     onManageTabletIcon={handleManageTabletIcon}
                     onManageReminders={handleManageReminders}
                     onMarkDose={handleMarkDose}
@@ -604,6 +611,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
                       onManageDosage={handleManageDosage}
+                      onSaveExpiry={handleSaveExpiry}
                       onManageTabletIcon={handleManageTabletIcon}
                       onManageReminders={handleManageReminders}
                       onMarkDose={handleMarkDose}

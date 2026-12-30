@@ -23,6 +23,7 @@ interface PrescriptionListProps {
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
   onManageDosage: (prescription: Prescription) => void;
+  onSaveExpiry?: import('./ExpiryDate').SaveExpiry;
   onManageTabletIcon?: (prescription: Prescription) => void;
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
@@ -44,6 +45,7 @@ export function PrescriptionList({
   onLogDelivery,
   onViewLogs,
   onManageDosage,
+  onSaveExpiry,
   onManageTabletIcon,
   onManageReminders,
   onMarkDose,
@@ -133,6 +135,7 @@ export function PrescriptionList({
             onLogDelivery={onLogDelivery}
             onViewLogs={onViewLogs}
             onManageDosage={onManageDosage}
+            onSaveExpiry={onSaveExpiry}
             onManageTabletIcon={onManageTabletIcon}
             onManageReminders={onManageReminders}
             onMarkDose={onMarkDose}

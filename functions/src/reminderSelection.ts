@@ -41,6 +41,7 @@ export interface RunOutItem {
 }
 
 export interface ReminderSelection {
+  expiry: Array<{ prescriptionId: string; lastDay: CivilDay; name: string; date: Date }>;
   reorder: ReorderItem[];
   runOut: RunOutItem[];
 }
@@ -70,6 +71,7 @@ export interface SentRunOutReminder {
 /** The prescription field to update for a reminder just sent. */
 export type SentReminder =
   | { reorderReminder: SentReorderReminder }
+  | { expiryReminder: { lastDay: CivilDay } }
   | { runOutReminder: SentRunOutReminder };
 
 /** Stores the reminder just sent, so later runs do not repeat it. */
@@ -92,8 +94,8 @@ function alreadyReminded(stored: unknown, lastDay: CivilDay, thresholdDays: numb
     && sent.thresholdDays <= thresholdDays;
 }
 
-/** True if the run-out reminder for this run-out date was already sent. */
-function alreadyToldRunOut(stored: unknown, lastDay: CivilDay): boolean {
+/** True if a reminder for this date was already sent. */
+function alreadySentForDay(stored: unknown, lastDay: CivilDay): boolean {
   return (stored as Partial<SentRunOutReminder> | null | undefined)?.lastDay === lastDay;
 }
 
@@ -129,13 +131,22 @@ export function selectReminders(
   now: Date = new Date()
 ): ReminderSelection {
   const today = accountDay(now);
+  const expiry = new Map<string, ReminderSelection['expiry'][number]>();
   const reorder = new Map<string, ReorderItem>();
   const runOut = new Map<string, RunOutItem>();
 
   for (const snapshot of snapshots) {
     const prescriptionId = snapshot.id;
     const prescription = prescriptionFromSnapshot(snapshot);
-    if (prescription.asNeeded || isPaused(prescription)) continue;
+    if (isPaused(prescription)) continue;
+    // Expiry is independent of stock, dosing and pending orders.
+    if (prescription.expiryDate) {
+      const lastDay = storedDay(prescription.expiryDate);
+      if (lastDay >= today && lastDay <= today + 7 && !alreadySentForDay(prescription.expiryReminder, lastDay)) {
+        expiry.set(prescriptionId, { prescriptionId, lastDay, name: prescription.name, date: prescription.expiryDate.toDate() });
+      }
+    }
+    if (prescription.asNeeded) continue;
     const supplyInfo = calculateSupplyInfo(prescription, now);
 
     // No full dose in stock: nothing to warn about ahead of time.
@@ -155,7 +166,7 @@ export function selectReminders(
       if (
         daysAgo <= RUN_OUT_CATCH_UP_DAYS
         && !deliveredSince
-        && !alreadyToldRunOut(prescription.runOutReminder, lastDay)
+        && !alreadySentForDay(prescription.runOutReminder, lastDay)
       ) {
         runOut.set(prescriptionId, {
           prescriptionId,
@@ -191,15 +202,15 @@ export function selectReminders(
     });
   }
 
-  return { reorder: [...reorder.values()], runOut: [...runOut.values()] };
+  return { expiry: [...expiry.values()], reorder: [...reorder.values()], runOut: [...runOut.values()] };
 }
 
 /** Builds the reorder and run-out emails for one account, in send order. */
 export function buildReminderEmails(
   selection: ReminderSelection,
   userName: string
-): Array<{ kind: 'reorder' | 'runOut'; subject: string; html: string; count: number }> {
-  const emails: Array<{ kind: 'reorder' | 'runOut'; subject: string; html: string; count: number }> = [];
+): Array<{ kind: keyof ReminderSelection; subject: string; html: string; count: number }> {
+  const emails: Array<{ kind: keyof ReminderSelection; subject: string; html: string; count: number }> = [];
   const { reorder, runOut } = selection;
 
   if (reorder.length === 1) {
@@ -235,6 +246,20 @@ export function buildReminderEmails(
         : `${label} Reminders: ${runOut.length} Prescription(s)`,
       html: generateRunOutDayReminderHTML(userName, runOut),
       count: runOut.length,
+    });
+  }
+
+  if (selection.expiry.length) {
+    const rows = selection.expiry.map(({ name, date }) => {
+      const safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const expiry = date.toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+      return `<li>${safeName} expires on ${expiry}</li>`;
+    });
+    emails.push({
+      kind: 'expiry',
+      subject: 'Prescription expiry reminder',
+      html: `<p>These prescriptions expire within the next week or today.</p><ul>${rows.join('')}</ul>`,
+      count: rows.length,
     });
   }
 
@@ -275,6 +300,9 @@ export async function sendUserReminders(
       email.kind === 'reorder'
         ? selection.reorder.map(async ({ prescriptionId, lastDay, thresholdDays }) =>
             record(prescriptionId, { reorderReminder: { lastDay, thresholdDays } }))
+        : email.kind === 'expiry'
+        ? selection.expiry.map(async ({ prescriptionId, lastDay }) =>
+            record(prescriptionId, { expiryReminder: { lastDay } }))
         : selection.runOut.map(async ({ prescriptionId, lastDay }) =>
             record(prescriptionId, { runOutReminder: { lastDay } }))
     );

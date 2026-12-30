@@ -191,6 +191,7 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var notes = ""
     var thresholds: [Int]?
     var bufferDays = 10
+    var expiryDate: Day?
     var tabletIcon: TabletIcon?
     var order: PurchaseOrder?
     /// Alternating pause and resume dates, absent in older libraries.
