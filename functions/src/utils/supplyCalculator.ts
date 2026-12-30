@@ -11,6 +11,7 @@ export interface PrescriptionData {
   name: string;
   packSize: number;
   dailyDose: number;
+  pauseLog?: FirebaseFirestore.Timestamp[]; // Alternating pause and resume dates at UTC midnight.
   asNeeded?: boolean; // When true, dailyDose is zero and there is no forecast.
   doseChanges?: Array<{
     effectiveDate: FirebaseFirestore.Timestamp;
@@ -72,6 +73,7 @@ export function calculateSupplyInfo(prescription: PrescriptionData, now: Date = 
           quantity: delivery.quantity,
         })),
         doseChanges,
+        pauseLog: prescription.pauseLog?.map(storedDay),
         reorderBufferDays: prescription.reorderBufferDays,
       },
       today

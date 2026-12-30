@@ -61,7 +61,7 @@ test('prescription and category updates go through hasOnly() validators', () => 
   const prescriptionKeys = keys('isValidPrescriptionUpdate');
   assert.deepEqual(
     [...new Set(prescriptionKeys)].sort(),
-    ['categoryId', 'doseChanges', 'emailThresholds', 'expiryDate', 'medicationReminder', 'name', 'notes', 'order', 'packSize', 'photoUrls', 'reorderBufferDays', 'supplyCorrections', 'supplyLog', 'tabletIcon'],
+    ['categoryId', 'doseChanges', 'emailThresholds', 'expiryDate', 'medicationReminder', 'name', 'notes', 'order', 'packSize', 'pauseLog', 'photoUrls', 'reorderBufferDays', 'supplyCorrections', 'supplyLog', 'tabletIcon'],
   );
   assert.deepEqual([...new Set(keys('isValidCategoryUpdate'))].sort(), ['color', 'name']);
 });

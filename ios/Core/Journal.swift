@@ -9,6 +9,7 @@ enum FieldEdit: Codable, Equatable, Sendable {
     case expiryDate(from: Day?, to: Day?)
     case tabletIcon(from: TabletIcon?, to: TabletIcon?)
     case buffer(from: Int, to: Int)
+    case tracking(from: [Day]?, on: Day)
     case order(from: PurchaseOrder?, to: PurchaseOrder?)
 
     func apply(to record: inout Prescription, checkConflict: Bool) throws {
@@ -23,6 +24,8 @@ enum FieldEdit: Codable, Equatable, Sendable {
         case .expiryDate(let before, let after): try assign(&record.expiryDate, before, after)
         case .tabletIcon(let before, let after): try assign(&record.tabletIcon, before, after)
         case .buffer(let before, let after): try assign(&record.bufferDays, before, after)
+        case .tracking(let before, let date):
+            try assign(&record.pauseLog, before, (before ?? []) + [date])
         case .order(let before, let after): try assign(&record.order, before, after)
         }
     }
@@ -45,6 +48,7 @@ enum Change: Codable, Equatable, Sendable {
     var title: String {
         switch self {
         case .create: "Add prescription"
+        case .edit(_, .tracking(let log, _)): (log?.count ?? 0) % 2 == 0 ? "Pause tracking" : "Resume tracking"
         case .edit(_, .order(_, let order)): order == nil ? "Cancel order" : "Mark as ordered"
         case .edit: "Edit prescription"
         case .deliver: "Log delivery"
@@ -122,6 +126,11 @@ enum Change: Codable, Equatable, Sendable {
 }
 
 extension Prescription {
+    func toggleTracking(on today: Day) -> Change {
+        let date = max(today, pauseLog?.last ?? today)
+        return .edit(id, .tracking(from: pauseLog, on: date))
+    }
+
     // Compare the whole revision that the person confirmed. A locally queued
     // image can gain a download URL and Firestore truncates sub-microseconds.
     func matchesForDeletion(_ previous: Prescription) -> Bool {

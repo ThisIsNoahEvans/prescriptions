@@ -122,7 +122,7 @@ test('CalendarView discloses full labels on crowded days and keeps three-event d
     createdAt: Timestamp.fromMillis(0),
   }));
   const scheduled = [
-    { ...deliveries[0], id: 'expiry', name: 'Occasional tablets', expiryDate: Timestamp.fromDate(storedDate('2026-03-15')), supplyLog: [] },
+    { ...deliveries[0], id: 'expiry', name: 'Occasional tablets', asNeeded: false, startSupply: 100, expiryDate: Timestamp.fromDate(storedDate('2026-03-15')), supplyLog: [] },
     { ...deliveries[0], id: 'runout', name: 'Scheduled tablets', asNeeded: false, startSupply: 15, supplyLog: [] },
     { ...deliveries[0], id: 'reorder', name: 'Maintenance tablets', asNeeded: false, startSupply: 25, supplyLog: [] },
   ];
@@ -145,6 +145,14 @@ test('CalendarView discloses full labels on crowded days and keeps three-event d
   const deliveryLabels = deliveries.map(({ name }, index) => `${name} delivery (${index + 1})`);
   assert.deepEqual(Array.from(panel.querySelectorAll('li'), (item) => item.textContent), [
     ...deliveryLabels, 'Occasional tablets expires', 'Scheduled tablets runs out', 'Reorder Maintenance tablets',
+  ]);
+
+  // A pause synced from another device also updates the open list.
+  const pauseLog = [Timestamp.fromDate(storedDate('2026-03-15'))];
+  await render([...deliveries, ...scheduled.map(record => ({ ...record, pauseLog }))]);
+  assert.equal(mixed.textContent, '+2 more');
+  assert.deepEqual(Array.from(document.querySelectorAll('section li'), item => item.textContent), [
+    ...deliveryLabels, 'Occasional tablets expires',
   ]);
 
   await act(async () => four.click());

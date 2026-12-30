@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { isPaused } from '../utils/supplyMath';
 import { Prescription } from '../types';
 import { currentDeliveries } from '../utils/deliveryCorrections';
 import { calculateSupplyInfo } from '../utils/supplyCalculator';
@@ -47,7 +48,7 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
     }
     const supplyInfo = calculateSupplyInfo(prescription);
 
-    if (supplyInfo) {
+    if (supplyInfo && !isPaused(prescription)) {
       // Add reorder date, unless an order already covers it
       const order = openOrder(prescription, civilDayFromLocalDate(today));
       const ordered = order && !order.late && order.expectedDay !== null

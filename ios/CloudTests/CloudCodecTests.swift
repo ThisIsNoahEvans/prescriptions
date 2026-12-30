@@ -142,3 +142,18 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     let clear = codec.edit(.expiryDate(from: expiry, to: nil))
     #expect(clear["expiryDate"] is FieldValue)
 }
+
+@Test func trackingWritesOnlyThePauseHistoryAndReadsWebDates() throws {
+    let start = Day(webDate: Date(timeIntervalSince1970: 1_786_060_800))
+    let record = Prescription(name: "Test pack", packSize: 14, dailyDose: 1, startDate: start, startSupply: 14)
+    var data = try codec.newPrescription(record)
+    let update = codec.edit(.tracking(from: nil, on: start))
+    #expect(Array(update.keys) == ["pauseLog"])
+    data["pauseLog"] = update["pauseLog"]
+    let paused = try codec.prescription(id: record.id, data: data)
+    #expect(paused.isPaused && paused.pauseLog == [start])
+    data["pauseLog"] = [Timestamp(date: start.webDate), Timestamp(date: start.adding(3).webDate)]
+    let resumed = try codec.prescription(id: record.id, data: data)
+    #expect(!resumed.isPaused)
+    #expect(resumed.supply(on: start.adding(4))?.remaining == 12)
+}

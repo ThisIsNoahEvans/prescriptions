@@ -1,3 +1,4 @@
+import { isPaused } from './supplyMath';
 import { Timestamp } from 'firebase/firestore';
 import type { DoseLog, DoseStatus, MedicationReminder, Prescription } from '../types';
 import {
@@ -142,7 +143,7 @@ export function getScheduledDosesForDate(
 
   const scheduled: ScheduledDose[] = [];
   for (const prescription of prescriptions) {
-    if (prescription.asNeeded) continue;
+    if (prescription.asNeeded || isPaused(prescription)) continue;
     const reminder = normalizeMedicationReminder(prescription.medicationReminder);
     if (!reminder || !reminder.enabled) continue;
 

@@ -16,6 +16,7 @@ interface Fixture {
   startSupply: number;
   dailyDose: number;
   asNeeded?: boolean;
+  pauseLog?: number[];
   start?: number;
   deliveries?: Array<[number, number]>;
   corrections?: Array<[number, number, number]>; // index in deliveries, day, quantity
@@ -42,6 +43,7 @@ function snapshot(docId: string, f: Fixture): PrescriptionSnapshot {
   }
   // Web and iOS records have no embedded id; only legacy or copied data might.
   if (f.embeddedId !== undefined) data.id = f.embeddedId;
+  if (f.pauseLog) data.pauseLog = f.pauseLog.map(day => ts(daysFromToday(day)));
   if (f.asNeeded) data.asNeeded = true;
   if (f.emailThresholds) data.emailThresholds = f.emailThresholds;
   if (f.doseChanges) {
@@ -474,4 +476,27 @@ test('expiry catches up through today, even without a forecast, once per date', 
   }
   assert.equal(mailer.sent.length, 2);
   assert.match(mailer.sent[1].html, /15 June 2025/);
+});
+
+test('pause suppresses both emails and resume uses the shifted last day', async () => {
+  const mailer = stubMailer();
+  const due = { name: 'Alpha', startSupply: 11, dailyDose: 1, start: -4, pauseLog: [-4] };
+  const paused = [snapshot('reorder', due), snapshot('empty', { ...due, startSupply: 5 })];
+  await sendUserReminders(paused, [10], recipient, mailer.send, noRecord, RUN);
+  assert.deepEqual(mailer.sent, []);
+  const resumed = snapshot('reorder', { ...due, pauseLog: [-4, 0] });
+  const selection = selectReminders([resumed], [10], RUN);
+  assert.equal(selection.reorder.length, 1);
+  assert.equal(selection.reorder[0].currentSupply, 10);
+  assert.deepEqual(selection.reorder[0].runOutDate, daysFromToday(10));
+});
+
+test('pause silences expiry email until tracking resumes within the warning window', () => {
+  const selection = (pauseLog: number[]) => {
+    const doc = snapshot('paused', { name: 'Alpha', startSupply: 20, dailyDose: 1, start: -4, pauseLog });
+    const data = { ...doc.data() as object, expiryDate: ts(daysFromToday(2)) };
+    return selectReminders([{ id: doc.id, data: () => data }], [10], RUN);
+  };
+  assert.equal(selection([-4]).expiry.length, 0);
+  assert.equal(selection([-4, 0]).expiry.length, 1);
 });

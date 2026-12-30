@@ -45,7 +45,7 @@ struct ReminderPlan: Equatable, Sendable {
         var dates = [Day: Set<String>]()
         var expiryDays = Set<Day>()
         if settings.enabled {
-            for record in library.prescriptions {
+            for record in library.prescriptions where !record.isPaused {
                 if let expiry = record.expiryDate {
                     for day in [expiry.adding(-7), expiry] where day >= today {
                         expiryDays.insert(day)

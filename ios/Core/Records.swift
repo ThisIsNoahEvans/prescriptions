@@ -194,6 +194,9 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var expiryDate: Day?
     var tabletIcon: TabletIcon?
     var order: PurchaseOrder?
+    /// Alternating pause and resume dates, absent in older libraries.
+    var pauseLog: [Day]?
+    var isPaused: Bool { (pauseLog?.count ?? 0) % 2 == 1 }
     var createdAt = Date.now
 
     /// Every logged delivery with its latest correction, in log order.

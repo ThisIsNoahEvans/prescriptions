@@ -179,6 +179,16 @@ service cloud.firestore {
         && (oldLog.size() == 0 || newLog[0:oldLog.size()] == oldLog);
     }
 
+    // Alternating pause/resume dates. Allow a same-day undo, never a
+    // rewrite or a second transition based on a stale version of the log.
+    function appendsPauseDate(oldLog, newLog) {
+      let n = oldLog.size();
+      return appendsOne(oldLog, newLog)
+        && newLog[n] is timestamp
+        && newLog[n] == newLog[n].date()
+        && (n == 0 || newLog[n] >= oldLog[n - 1]);
+    }
+
     function appendsOneDelivery(oldLog, newLog) {
       return appendsOne(oldLog, newLog) && isDelivery(newLog[oldLog.size()]);
     }
@@ -239,6 +249,7 @@ service cloud.firestore {
           || changed.hasOnly(['doseChanges'])
           || changed.hasOnly(['medicationReminder'])
           || changed.hasOnly(['order'])
+          || changed.hasOnly(['pauseLog'])
           || changed.hasOnly(['tabletIcon'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
@@ -261,6 +272,8 @@ service cloud.firestore {
           || isDoseChangeList(updated.doseChanges))
         && (!('medicationReminder' in changed) || !('medicationReminder' in updated)
           || isMedicationReminder(updated.medicationReminder))
+        && (!('pauseLog' in changed)
+          || appendsPauseDate(resource.data.get('pauseLog', []), updated.get('pauseLog', null)))
         && (!('order' in changed) || !('order' in updated) || isOrder(updated.order))
         && (!('tabletIcon' in changed) || !('tabletIcon' in updated) || isTabletIcon(updated.tabletIcon));
     }

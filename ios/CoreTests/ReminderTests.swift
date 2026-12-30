@@ -96,3 +96,18 @@ import Testing
     #expect(plan(journal.visible).requests.isEmpty)
     #expect(journal.visible.agenda(on: today).isEmpty)
 }
+
+@Test func pauseKeepsExpiryVisibleButSilencesAlertsUntilResume() throws {
+    let today = day("2026-05-01")
+    let utc = try #require(TimeZone(secondsFromGMT: 0))
+    var record = Prescription(name: "Example", packSize: 30, dailyDose: 1, startDate: today, startSupply: 30)
+    record.expiryDate = today.adding(10)
+    record.pauseLog = [today]
+    func plan(_ item: Prescription) -> ReminderPlan {
+        ReminderPlan(library: Library(prescriptions: [item]), settings: .init(enabled: true), now: today.webDate, zone: utc)
+    }
+    #expect(Library(prescriptions: [record]).agenda(on: today).map(\.kind) == [.expiry])
+    #expect(plan(record).requests.isEmpty)
+    record.pauseLog = [today, today]
+    #expect(plan(record).requests.filter { $0.includesExpiry }.count == 2)
+}

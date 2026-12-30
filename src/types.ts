@@ -75,6 +75,7 @@ export interface Prescription {
   name: string;
   packSize: number;
   dailyDose: number;
+  pauseLog?: Timestamp[]; // Alternating pause and resume dates at UTC midnight.
   asNeeded?: boolean; // When true, dailyDose is zero and there is no forecast.
   doseChanges?: DoseChange[]; // Optional dated changes to dailyDose (e.g., 2/day for a week, then 1/day)
   startDate: Timestamp;

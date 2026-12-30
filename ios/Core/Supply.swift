@@ -37,10 +37,15 @@ extension Prescription {
         return tally.estimate(on: today)
     }
 
+    /// A paused balance is still visible, but has no actionable dates.
+    func activeSupply(on today: Day) -> Supply? {
+        isPaused ? nil : supply(on: today)
+    }
+
     /// A future delivery never changes today's stock. To schedule notifications
     /// while the app is closed, compute the balance as of each arrival in one pass.
     func reminderForecast(from today: Day) -> [Supply] {
-        guard !isAsNeeded else { return [] }
+        guard !isAsNeeded, !isPaused else { return [] }
         var moments = [Supply]()
         var tally = Balance(self)
         var date = today
@@ -67,9 +72,35 @@ extension Prescription {
             cursor = record.startDate
         }
 
+        // Stock includes the pause day's dose. Skip the following days
+        // through the resume date, even across deliveries and stock gaps.
+        func activeDays(until end: Day) -> Int {
+            var count = max(0, cursor.distance(to: end))
+            let log = record.pauseLog ?? []
+            for i in stride(from: 0, to: log.count, by: 2) {
+                let start = max(cursor, log[i].adding(1))
+                let stop = i + 1 < log.count ? min(end, log[i + 1].adding(1)) : end
+                count -= max(0, start.distance(to: stop))
+            }
+            return count
+        }
+
+        func lastCovered(_ doses: Int, on today: Day) -> Day {
+            guard doses > 0 else { return cursor }
+            var last = cursor.adding(doses - 1)
+            let log = record.pauseLog ?? []
+            for i in stride(from: 0, to: log.count, by: 2) {
+                let start = log[i].adding(1)
+                if last < start { break }
+                let stop = (i + 1 < log.count ? log[i + 1] : today).adding(1)
+                last = last.adding(max(0, max(start, cursor).distance(to: stop)))
+            }
+            return last
+        }
+
         mutating func receive(_ arrival: Delivery) -> Bool {
             guard arrival.quantity > 0, record.dailyDose > 0, !record.dailyDose.isNaN else { return false }
-            let elapsed = max(0, cursor.distance(to: arrival.date))
+            let elapsed = activeDays(until: arrival.date)
             let consumed = Decimal(elapsed) * record.dailyDose
             gap = gap || consumed > stock
             stock = max(0, stock - consumed) + Decimal(arrival.quantity)
@@ -86,8 +117,8 @@ extension Prescription {
             var rounded = Decimal()
             NSDecimalRound(&rounded, &quotient, 0, .down)
             let fullDays = NSDecimalNumber(decimal: rounded).intValue
-            let elapsed = max(0, cursor.distance(to: today) + 1)
-            let last = cursor.adding(max(0, fullDays - 1))
+            let elapsed = activeDays(until: today.adding(1))
+            let last = lastCovered(fullDays, on: today)
             guard let year = last.components.year, (1...9999).contains(year) else { return nil }
             return Supply(
                 remaining: max(0, stock - Decimal(elapsed) * dose),

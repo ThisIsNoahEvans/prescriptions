@@ -45,6 +45,7 @@ export interface SupplyRecord {
   dailyDose: number;
   deliveries: SupplyDelivery[];
   doseChanges?: SupplyDoseChange[];
+  pauseLog?: CivilDay[];
   reorderBufferDays?: unknown;
 }
 
@@ -70,6 +71,42 @@ export interface SupplyEstimate {
   /** False when the record cannot be estimated (no positive daily dose). */
   valid: boolean;
 }
+
+/** Alternating pause and resume dates. An unmatched pause stops reminders immediately. */
+export function isPaused(record: { pauseLog?: readonly unknown[] }): boolean {
+  return (record.pauseLog?.length ?? 0) % 2 === 1;
+}
+
+// Counts already include today's dose. A pause on P and resume on R skips
+// (P, R]. For an open pause we only calculate stock through the as-of day.
+function pauseCalendar(log: CivilDay[], asOf: CivilDay) {
+  const breaks: { start: CivilDay; end: CivilDay }[] = [];
+  for (let i = 0; i < log.length; i += 2) {
+    const start = log[i] + 1;
+    const end = (log[i + 1] ?? asOf) + 1;
+    if (start < end) breaks.push({ start, end });
+  }
+  return {
+    activeDays(from: CivilDay, until: CivilDay) {
+      let count = Math.max(0, until - from);
+      for (const { start, end } of breaks) {
+        count -= Math.max(0, Math.min(end, until) - Math.max(start, from));
+      }
+      return count;
+    },
+    lastCovered(from: CivilDay, doses: number) {
+      if (!doses) return from;
+      let last = from + doses - 1;
+      for (const { start, end } of breaks) {
+        if (last < start) break;
+        last += Math.max(0, end - Math.max(start, from));
+      }
+      return last;
+    },
+  };
+}
+
+type ActiveDays = ReturnType<typeof pauseCalendar>['activeDays'];
 
 interface DosePhase {
   day: CivilDay;
@@ -156,7 +193,8 @@ function consumeRange(
   initialStock: number,
   fromDay: CivilDay,
   toDayExclusive: CivilDay,
-  phases: DosePhase[]
+  phases: DosePhase[],
+  activeDays: ActiveDays
 ): { stock: number; gap: boolean } {
   if (toDayExclusive <= fromDay) {
     return { stock: initialStock, gap: false };
@@ -172,7 +210,7 @@ function consumeRange(
       continue;
     }
     const segEnd = nextPhaseDay !== null && nextPhaseDay < toDayExclusive ? nextPhaseDay : toDayExclusive;
-    const len = segEnd - day;
+    const len = activeDays(day, segEnd);
     const dose = phases[i].dose;
     const possible = wholeDoses(stock, dose);
     if (possible < len) {
@@ -191,7 +229,8 @@ function consumeRange(
 function projectFullDays(
   initialStock: number,
   fromDay: CivilDay,
-  phases: DosePhase[]
+  phases: DosePhase[],
+  activeDays: ActiveDays
 ): number {
   let stock = initialStock;
   let fullDays = 0;
@@ -205,7 +244,7 @@ function projectFullDays(
     const dose = phases[i].dose;
     const possible = wholeDoses(stock, dose);
     if (nextPhaseDay !== null) {
-      const len = nextPhaseDay - day;
+      const len = activeDays(day, nextPhaseDay);
       if (possible < len) {
         return fullDays + possible;
       }
@@ -243,6 +282,7 @@ export function estimateSupply(record: SupplyRecord, asOf: CivilDay): SupplyEsti
   const currentDailyDose = activeDoseOn(phases, asOf) / MICRO;
 
   let stock = Number.isFinite(record.startSupply) && record.startSupply > 0 ? toMicro(record.startSupply) : 0;
+  const { activeDays, lastCovered } = pauseCalendar(record.pauseLog ?? [], asOf);
   let cursor = record.startDay;
   let gap = false;
 
@@ -253,17 +293,17 @@ export function estimateSupply(record: SupplyRecord, asOf: CivilDay): SupplyEsti
   for (const delivery of arrived) {
     // Doses taken on cursor .. delivery.day - 1. A delivery dated before the
     // start date adds to the opening stock.
-    const consumed = consumeRange(stock, cursor, delivery.day, phases);
+    const consumed = consumeRange(stock, cursor, delivery.day, phases, activeDays);
     if (consumed.gap) gap = true;
     stock = Math.min(consumed.stock + toMicro(delivery.quantity), Number.MAX_SAFE_INTEGER);
     cursor = Math.max(cursor, delivery.day);
   }
 
-  const fullDays = projectFullDays(stock, cursor, phases);
+  const fullDays = projectFullDays(stock, cursor, phases, activeDays);
   // Doses taken on cursor .. asOf, including today's. None before the start.
-  const elapsed = Math.max(0, asOf - cursor + 1);
-  const afterToday = consumeRange(stock, cursor, asOf + 1, phases);
-  const lastDay = cursor + Math.max(0, fullDays - 1);
+  const elapsed = activeDays(cursor, asOf + 1);
+  const afterToday = consumeRange(stock, cursor, asOf + 1, phases, activeDays);
+  const lastDay = lastCovered(cursor, fullDays);
 
   return {
     asOf,

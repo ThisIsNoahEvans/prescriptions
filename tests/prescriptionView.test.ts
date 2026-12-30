@@ -65,3 +65,11 @@ test('an order on its way is not due, and sorts by its run-out date until it is 
   );
   assert.equal(isDueToOrder(ordered('2025-05-01'), now), true);
 });
+
+test('paused prescriptions remain searchable but are never due to order', () => {
+  const paused = record('held', 'Held', { startSupply: 0, pauseLog: [ts('2025-06-04')] });
+  assert.equal(isDueToOrder(paused, now), false);
+  const all = visiblePrescriptions([paused, ...items], categories, DEFAULT_VIEW, now);
+  assert.equal(all[all.length - 1], paused);
+  assert.deepEqual(visiblePrescriptions(all, categories, { ...DEFAULT_VIEW, query: 'held' }, now), [paused]);
+});

@@ -1,3 +1,4 @@
+import { isPaused } from './utils/supplyMath';
 import { logSafeError } from './utils/safeLog';
 import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
@@ -137,6 +138,7 @@ export function selectReminders(
   for (const snapshot of snapshots) {
     const prescriptionId = snapshot.id;
     const prescription = prescriptionFromSnapshot(snapshot);
+    if (isPaused(prescription)) continue;
     // Expiry is independent of stock, dosing and pending orders.
     if (prescription.expiryDate) {
       const lastDay = storedDay(prescription.expiryDate);

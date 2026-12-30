@@ -32,6 +32,8 @@ Editing the same note offline and on the website can leave two different copies.
 
 ## Stock estimates and reminders
 
+Open a daily prescription and tap **Pause Tracking** to hold the count after today’s use and stop reminders. Deliveries still count. **Resume Tracking** restores reminders and daily deductions restart tomorrow. Account changes reach other devices after sync. Open the app to refresh alerts after pausing on the web.
+
 **Mark as Ordered** records when you ordered a prescription. Until the delivery arrives, reorder prompts and reorder notifications for it stop; the last covered day still notifies you. Change the date or cancel the order on the prescription's screen. If nothing is logged within the delivery time, the prompts come back. It works offline and syncs like other edits.
 
 The count includes today’s use. A future delivery appears in the calendar and only changes the balance when its date arrives. When a pack runs out on Monday and the next one arrives on Friday, the app starts counting the new pack from Friday. See [worked examples](PLAN.md#calendar-examples) for fractional amounts and dates around a clock change.
