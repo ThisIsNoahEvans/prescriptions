@@ -10,7 +10,12 @@ test('pause and resume preserve the prescription and reject stale writes', async
   t.after(() => deleteApp(app));
   const db = getFirestore(app);
   connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: uid } });
-  mock.module('../src/firebase/config.ts', { namedExports: { getFirebaseDb: () => db } });
+  mock.module('../src/firebase/config.ts', {
+    namedExports: {
+      getFirebaseDb: () => db,
+      getFirebaseStorage: () => assert.fail('Changing tracking must leave stored photos alone'),
+    },
+  });
   const { addPrescription, logDelivery, togglePrescriptionPause } = await import('../src/services/prescriptionService.ts');
   const date = new Date(2026, 2, 29, 20);
   const day = Timestamp.fromDate(new Date('2026-03-29'));
