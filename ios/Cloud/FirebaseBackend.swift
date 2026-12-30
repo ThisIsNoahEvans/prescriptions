@@ -317,13 +317,22 @@ final class FirebaseBackend: AccountBackend {
 
     @discardableResult
     func deleteAllData() async throws -> Int {
+        try await deleteAllData(beforeVerification: {})
+    }
+
+    func deleteAllData(beforeVerification: () async throws -> Void) async throws -> Int {
         var skipped = 0
         try requireOwner()
         // List from the server, including records that an older schema cannot decode.
         // Keep the documents until every linked object has been removed for a safe retry.
         let records = try await prescriptions.getDocuments(source: .server)
-        let groups = try await categories.getDocuments(source: .server)
-        let preferences = try await user.collection("settings").getDocuments(source: .server)
+        let collections = [categories, user.collection("settings"), user.collection("doseLogs")]
+        var documents = [DocumentReference]()
+        for collection in collections {
+            try requireOwner()
+            let snapshot = try await collection.getDocuments(source: .server)
+            documents.append(contentsOf: snapshot.documents.map(\.reference))
+        }
         for document in records.documents {
             let raw = document.data()["photoUrls"]
             let entries = (raw as? [Any]) ?? (raw == nil ? [] : [raw as Any])
@@ -347,11 +356,12 @@ final class FirebaseBackend: AccountBackend {
                 tx.deleteDocument(ref)
             }
         }
-        for document in groups.documents + preferences.documents {
+        for document in documents {
             try requireOwner()
-            try await document.reference.delete()
+            try await document.delete()
         }
-        for collection in [prescriptions, categories, user.collection("settings")] {
+        try await beforeVerification()
+        for collection in [prescriptions] + collections {
             try requireOwner()
             guard try await collection.limit(to: 1).getDocuments(source: .server).isEmpty else {
                 throw TrackerError.conflict

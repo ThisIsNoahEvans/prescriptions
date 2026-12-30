@@ -42,6 +42,22 @@ func accountAndStorageRoundTrip() async throws {
     storage.maxOperationRetryTime = 3
     let email = "test-\(UUID().uuidString.lowercased())@example.invalid"
     let password = UUID().uuidString
+    func logDose(in root: DocumentReference, time: String) async throws {
+        let id = "pack_2026-04-03_" + time.replacingOccurrences(of: ":", with: "")
+        try await root.collection("doseLogs").document(id).setData([
+            "prescriptionId": "pack", "prescriptionName": "Test pack", "date": "2026-04-03",
+            "scheduledTime": time, "status": "taken", "loggedAt": Timestamp(date: Date())
+        ])
+    }
+
+    let second = Auth(app: app, keychainStorageProvider: EphemeralKeychain())
+    second.useEmulator(withHost: "127.0.0.1", port: 19699)
+    let secondUser = try await second.createUser(withEmail: "second-\(UUID().uuidString)@example.invalid",
+                                                 password: UUID().uuidString).user
+    try auth.updateCurrentUser(secondUser, byForce: false, savingToDisk: false)
+    let secondRoot = db.collection("users").document(secondUser.uid)
+    try await logDose(in: secondRoot, time: "08:00")
+
     let session = Auth(app: app, keychainStorageProvider: EphemeralKeychain())
     session.useEmulator(withHost: "127.0.0.1", port: 19699)
     let user = try await session.createUser(withEmail: email, password: password).user
@@ -153,12 +169,29 @@ func accountAndStorageRoundTrip() async throws {
     let another = Prescription(name: "Delete this", packSize: 20, dailyDose: 1, startDate: Day(), startSupply: 5)
     _ = try await backend.commit(.create(another), jpeg: nil)
     _ = try await backend.commit(.remove(another), jpeg: nil)
+    try await logDose(in: root, time: "08:00")
+    try await logDose(in: root, time: "12:00")
     let skipped = try await backend.deleteAllData()
     #expect(skipped == 1)
-    for collection in ["settings", "prescriptions", "categories"] {
+    for collection in ["settings", "prescriptions", "categories", "doseLogs"] {
         let docs = try await root.collection(collection).getDocuments(source: .server)
         #expect(docs.isEmpty)
     }
+    // Simulate a web write after the deletion pass, before the final server reads.
+    do {
+        _ = try await backend.deleteAllData {
+            try await logDose(in: root, time: "18:00")
+        }
+        Issue.record("Account cleanup succeeded with a late dose log")
+    } catch let error as TrackerError {
+        #expect(error == .conflict)
+    }
+    try await user.reload()
+    #expect(session.currentUser?.uid == uid)
+    try await backend.deleteAllData()
+    let remaining = try await root.collection("doseLogs").getDocuments(source: .server)
+    #expect(remaining.isEmpty)
+
     // A request can lose its session before the auth listener stops this
     // backend. It must not turn an unsent operation into a permanent failure.
     try auth.updateCurrentUser(nil, byForce: false, savingToDisk: false)
@@ -168,4 +201,9 @@ func accountAndStorageRoundTrip() async throws {
     } catch TransferError.offline { }
     try await user.delete()
     #expect(session.currentUser == nil)
+
+    try auth.updateCurrentUser(secondUser, byForce: false, savingToDisk: false)
+    let preserved = try await secondRoot.collection("doseLogs").getDocuments(source: .server)
+    #expect(preserved.documents.map(\.documentID) == ["pack_2026-04-03_0800"])
+    try await secondUser.delete()
 }
