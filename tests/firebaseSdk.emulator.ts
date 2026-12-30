@@ -48,7 +48,7 @@ test('Firebase web SDK services', async (t) => {
     },
   });
   const { signInWithEmail, signOutAuth } = await import('../src/services/authService.ts');
-  const { addPrescription, logDelivery } = await import('../src/services/prescriptionService.ts');
+  const { addPrescription, logDelivery, updatePrescriptionDetails, PrescriptionConflict } = await import('../src/services/prescriptionService.ts');
   const { uploadPrescriptionPhoto } = await import('../src/services/storageService.ts');
 
   await t.test('a signed-in account can add a prescription, log a delivery and upload a photo', async (t) => {
@@ -66,6 +66,16 @@ test('Firebase web SDK services', async (t) => {
     await logDelivery(uid, id, { eventId, date, quantity: 28 });
     const record = await getDocFromServer(doc(db, 'users', uid, 'prescriptions', id));
     assert.deepEqual(record.get('supplyLog'), [{ eventId, date: Timestamp.fromDate(date), quantity: 28 }]);
+
+    const original = { ...record.data(), id } as import('../src/types').Prescription;
+    await updatePrescriptionDetails(uid, original, { ...original, notes: 'New note' });
+    await updatePrescriptionDetails(uid, original, { ...original, name: 'Corrected', packSize: 56 });
+    await assert.rejects(updatePrescriptionDetails(uid, original, {
+      ...original, name: 'Stale', packSize: 14,
+    }), PrescriptionConflict);
+    assert.deepEqual((await getDocFromServer(record.ref)).data(), {
+      ...record.data(), name: 'Corrected', packSize: 56, notes: 'New note',
+    });
 
     const file = new File([new Uint8Array(5_242_879)], 'photo.png', { type: 'image/png' });
     const url = new URL(await uploadPrescriptionPhoto(uid, id, file));

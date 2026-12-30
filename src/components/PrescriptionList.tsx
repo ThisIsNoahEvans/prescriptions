@@ -3,6 +3,8 @@ import { Prescription, Category, DoseLog, DoseStatus } from '../types';
 import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import type { ScheduledDose } from '../utils/medicationReminders';
 import { subscribeToCategories } from '../services/categoryService';
+import { EditPrescriptionModal } from './EditPrescriptionModal';
+import { updatePrescriptionDetails } from '../services/prescriptionService';
 import { PrescriptionCard } from './PrescriptionCard';
 import type { CivilDay } from '../utils/civilDay';
 import { PrescriptionListControls } from './PrescriptionListControls';
@@ -50,6 +52,7 @@ export function PrescriptionList({
   onOrder,
   onRedateOrder,
 }: PrescriptionListProps) {
+  const [editing, setEditing] = useState<Prescription | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
 
   useEffect(() => {
@@ -90,6 +93,14 @@ export function PrescriptionList({
 
   return (
     <div className="space-y-6">
+      {editing && (
+        <EditPrescriptionModal
+          prescription={editing}
+          categories={categories}
+          onSave={details => updatePrescriptionDetails(userId, editing, details)}
+          onClose={() => setEditing(null)}
+        />
+      )}
       <PrescriptionListControls
         view={view}
         onChange={onViewChange}
@@ -126,6 +137,7 @@ export function PrescriptionList({
             onManageTabletIcon={onManageTabletIcon}
             onManageReminders={onManageReminders}
             onMarkDose={onMarkDose}
+            onEdit={setEditing}
             onDelete={onDelete}
             onOrder={onOrder}
             onRedateOrder={onRedateOrder}
