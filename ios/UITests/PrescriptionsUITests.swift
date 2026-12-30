@@ -322,8 +322,13 @@ final class PrescriptionsUITests: XCTestCase {
                 // Keep the original name-to-pack transition. Every other tap starts fresh.
                 if part != "label" || id != "prescription.pack" {
                     dismissKeyboard(in: app)
-                    guard keyboard.waitForNonExistence(timeout: 8) else {
-                        return fail("Keyboard did not dismiss")
+                    // On iOS 26.5 a Done tap can leave the decimal pad and its
+                    // toolbar in place. Retry only dismissal, never the field tap.
+                    if !keyboard.waitForNonExistence(timeout: 4) {
+                        dismissKeyboard(in: app)
+                        guard keyboard.waitForNonExistence(timeout: 4) else {
+                            return fail("Keyboard did not dismiss")
+                        }
                     }
                 }
                 guard revealTap(field, offset: offset, in: app) else {
