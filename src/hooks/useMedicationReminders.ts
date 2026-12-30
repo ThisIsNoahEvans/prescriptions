@@ -1,4 +1,3 @@
-import { isPaused } from '../utils/supplyMath';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { DoseLog, Prescription } from '../types';
 import { civilDayFromLocalDate, formatCivilDay } from '../utils/civilDay';
@@ -121,11 +120,13 @@ export function useMedicationReminders(
   );
   const [browserAlertsOptIn, setBrowserAlertsOptIn] = useState<boolean>(readBrowserAlertsOptIn);
 
+  // Keep the clock current during a pause so resuming never replays an old day.
+  // getScheduledDosesForDate excludes paused records before notification selection.
   const hasConfiguredReminders = useMemo(
     () =>
       prescriptions.some(
         (prescription) =>
-          !prescription.asNeeded && !isPaused(prescription) &&
+          !prescription.asNeeded &&
           Boolean(prescription.medicationReminder?.enabled) &&
           (prescription.medicationReminder?.times?.length ?? 0) > 0
       ),
