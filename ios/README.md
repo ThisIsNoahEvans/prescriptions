@@ -42,7 +42,7 @@ The count includes today’s use. A future delivery appears in the calendar and 
 
 Run `swift test` in `ios/` to check the app’s core logic, including the stock estimates and what happens when a sync fails halfway through.
 
-To test against Firebase locally on Apple silicon, install Java 21 and the Firebase CLI, then run `Scripts/test-cloud.sh` from the same directory. It starts the Auth, Firestore and Storage emulators with this repository’s rules and uses a disposable account in `demo-prescriptions`. You don’t need the account plist to run these tests.
+To test against Firebase locally on Apple silicon, install JDK 25 or newer and Firebase CLI 16, then run `Scripts/test-cloud.sh` from `ios/`. The script uses `JAVA_HOME` when set, then Homebrew’s `openjdk@25` if installed, then `java` on your PATH. It starts the Auth, Firestore and Storage emulators with this repository’s rules and uses a disposable account in `demo-prescriptions`. You don’t need the account plist to run these tests.
 
 For changes under `ios/`, CI runs the full UI suite after the simulator build. Run `Scripts/test-ui.sh` from `ios/` with Xcode, jq and an installed iPhone simulator to reproduce it locally. To choose a specific iPhone simulator, use **Product → Test** in the **Prescriptions** scheme. The UI tests use a temporary library and skip cloud sign-in and notifications. [The device checklist](https://github.com/ThisIsNoahEvans/prescriptions/issues/59) covers the checks that need a signed build or a real phone. [Login options for App Store distribution](https://github.com/ThisIsNoahEvans/prescriptions/issues/60) still need a release decision.
 
