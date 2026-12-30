@@ -86,7 +86,7 @@ function mountApp(t: TestContext) {
 
 test('edit opens with saved details, validates input and discards cancelled changes', async t => {
   const { container, root } = mountApp(t);
-  await act(() => root.render(createElement(App, { firebaseReady: true })));
+  await act(async () => root.render(createElement(App, { firebaseReady: true })));
   const day = firestore.Timestamp.now();
   const record = {
     name: 'Tablets', packSize: 28, dailyDose: 1, startDate: day, startSupply: 28,
