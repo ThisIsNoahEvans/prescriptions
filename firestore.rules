@@ -229,21 +229,19 @@ service cloud.firestore {
     function isValidPrescriptionUpdate() {
       let changed = changedKeys();
       let updated = request.resource.data;
-      // Each update changes one supported field, or supplyLog and photoUrls
-      // together. Name, dose, pack size, start values and createdAt are fixed.
+      // Details can be saved together. Keep delivery, schedule and order writes separate.
       return (
           changed.hasOnly(['supplyLog', 'photoUrls'])
           || changed.hasOnly(['supplyCorrections'])
-          || changed.hasOnly(['categoryId'])
-          || changed.hasOnly(['notes'])
-          || changed.hasOnly(['emailThresholds'])
-          || changed.hasOnly(['reorderBufferDays'])
+          || changed.hasOnly(['name', 'packSize', 'categoryId', 'notes', 'emailThresholds', 'reorderBufferDays'])
           || changed.hasOnly(['doseChanges'])
           || changed.hasOnly(['medicationReminder'])
           || changed.hasOnly(['order'])
           || changed.hasOnly(['tabletIcon'])
         )
         // Validate each field that changed. Untouched legacy values are left alone.
+        && (!('name' in changed) || (updated.name is string && updated.name.matches('(?s).*\\S.*')))
+        && (!('packSize' in changed) || (updated.packSize is int && updated.packSize > 0))
         && (!('supplyLog' in changed)
           || appendsOneDelivery(resource.data.get('supplyLog', []), updated.get('supplyLog', null)))
         && (!('supplyCorrections' in changed)
