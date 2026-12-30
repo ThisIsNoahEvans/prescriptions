@@ -61,7 +61,7 @@ test('prescription and category updates go through hasOnly() validators', () => 
   const prescriptionKeys = keys('isValidPrescriptionUpdate');
   assert.deepEqual(
     [...new Set(prescriptionKeys)].sort(),
-    ['categoryId', 'doseChanges', 'emailThresholds', 'medicationReminder', 'name', 'notes', 'order', 'packSize', 'pauseLog', 'photoUrls', 'reorderBufferDays', 'supplyCorrections', 'supplyLog', 'tabletIcon'],
+    ['categoryId', 'doseChanges', 'emailThresholds', 'expiryDate', 'medicationReminder', 'name', 'notes', 'order', 'packSize', 'pauseLog', 'photoUrls', 'renewalDate', 'reorderBufferDays', 'supplyCorrections', 'supplyLog', 'tabletIcon'],
   );
   assert.deepEqual([...new Set(keys('isValidCategoryUpdate'))].sort(), ['color', 'name']);
 });
@@ -78,7 +78,7 @@ test('prescription and category creates go through hasOnly() validators', () => 
 });
 
 test('signed-out access and the catch-all stay denied', () => {
-  assert.match(source, /function isOwner\(userId\) \{\s*return isAuthenticated\(\) && request\.auth\.uid == userId;/);
+  assert.match(source, /function isOwner\(userId\) \{\s*return isAuthenticated\(\) && request\.auth\.uid == userId\s*&& request\.auth\.token\.email_verified == true;/);
   assert.match(source, /match \/\{document=\*\*\} \{\s*allow read, write: if false;/);
   for (const m of source.matchAll(/allow [\w, ]+: if ([^;]+);/g)) {
     if (m[1].trim() === 'false') continue;

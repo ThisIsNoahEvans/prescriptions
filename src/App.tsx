@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { User } from 'firebase/auth';
-import { onAuthStateChange, signOutAuth } from './services/authService';
+import { EmailVerificationScreen } from './components/EmailVerificationScreen';
+import { onAuthStateChange, signOutAuth, type Session } from './services/authService';
 import {
   subscribeToPrescriptions,
   logDelivery,
@@ -11,6 +11,7 @@ import {
   updatePrescriptionReminder,
   togglePrescriptionPause,
   updatePrescriptionOrder,
+  updatePrescriptionExpiry,
   updatePrescriptionTabletIcon,
 } from './services/prescriptionService';
 import {
@@ -62,12 +63,34 @@ const EMPTY_PRESCRIPTIONS: Prescription[] = [];
 function App({ firebaseReady }: { firebaseReady: boolean }) {
   // Initialize dark mode detection
   useDarkMode();
-  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  useEffect(() => {
+    if (firebaseReady) return onAuthStateChange(setSession);
+  }, [firebaseReady]);
+
+  // Discard all account-specific UI (including open dialogs) when access changes.
+  // A token refresh for the same verified UID leaves listeners and edits intact.
+  return <SessionView
+    key={session?.verified ? session.user?.uid : undefined}
+    session={session}
+    firebaseReady={firebaseReady}
+    onVerified={() => setSession(current =>
+      current && current.user === session?.user ? { ...current, verified: true } : current
+    )}
+  />;
+}
+
+function SessionView({ session, firebaseReady, onVerified }: {
+  session: Session | null;
+  firebaseReady: boolean;
+  onVerified: () => void;
+}) {
+  const user = session?.verified ? session.user : null;
   const [prescriptionLoad, setPrescriptionLoad] = useState<PrescriptionLoad | null>(null);
   const [prescriptionAttempt, setPrescriptionAttempt] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [doseLogs, setDoseLogs] = useState<DoseLog[]>([]);
-  const [isLoading, setIsLoading] = useState(firebaseReady);
+  const isLoading = firebaseReady && !session;
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const [selectedPrescription, setSelectedPrescription] = useState<Prescription | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -100,19 +123,6 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
   const prescriptions = currentLoad?.prescriptions ?? EMPTY_PRESCRIPTIONS;
   const prescriptionStatus = currentLoad?.status ?? 'loading';
   const isLoadingPrescriptions = prescriptionStatus === 'loading' && prescriptions.length === 0;
-
-  const handleAuthChange = useCallback((authUser: User | null) => {
-    setUser(authUser);
-    setIsLoading(false);
-    setPrescriptionLoad(null);
-    setCategories([]);
-    setDoseLogs([]);
-    setListView(DEFAULT_VIEW);
-  }, []);
-
-  useEffect(() => {
-    if (firebaseReady) return onAuthStateChange(handleAuthChange);
-  }, [firebaseReady, handleAuthChange]);
 
   useEffect(() => {
     if (!userId) return;
@@ -188,6 +198,11 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
   const handleManageTabletIcon = (prescription: Prescription) => {
     setSelectedPrescriptionForIcon(prescription);
     setIsTabletIconModalOpen(true);
+  };
+
+  const handleSaveExpiry = async (id: string, date: string) => {
+    if (!user) throw new Error('User not authenticated');
+    await updatePrescriptionExpiry(user.uid, id, date);
   };
 
   const handleSaveTabletIcon = async (prescriptionId: string, icon: TabletIcon | null) => {
@@ -454,7 +469,15 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
           </div>
         </header>
 
-        {!user ? (
+        {session?.user && !user ? (
+          <EmailVerificationScreen
+            key={session.user.uid}
+            user={session.user}
+            onVerified={onVerified}
+            onError={(message) => showToast(message, true)}
+            onSuccess={(message) => showToast(message)}
+          />
+        ) : !user ? (
           <SignInForm
             onError={(message) => showToast(message, true)}
             onSuccess={(message) => showToast(message)}
@@ -555,6 +578,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                     onLogDelivery={handleLogDelivery}
                     onViewLogs={handleViewLogs}
                     onManageDosage={handleManageDosage}
+                    onSaveExpiry={handleSaveExpiry}
                     onManageTabletIcon={handleManageTabletIcon}
                     onManageReminders={handleManageReminders}
                     onMarkDose={handleMarkDose}
@@ -604,6 +628,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                       onLogDelivery={handleLogDelivery}
                       onViewLogs={handleViewLogs}
                       onManageDosage={handleManageDosage}
+                      onSaveExpiry={handleSaveExpiry}
                       onManageTabletIcon={handleManageTabletIcon}
                       onManageReminders={handleManageReminders}
                       onMarkDose={handleMarkDose}
@@ -807,7 +832,6 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
               onError={(message) => showToast(message, true)}
               onSuccess={(message) => showToast(message)}
               onAccountDeleted={() => {
-                handleAuthChange(null);
                 setShowAccountSettings(false);
               }}
             />

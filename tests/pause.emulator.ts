@@ -9,7 +9,7 @@ test('pause and resume preserve the prescription and reject stale writes', async
   const app = initializeApp({ projectId: 'demo-delivery' }, uid);
   t.after(() => deleteApp(app));
   const db = getFirestore(app);
-  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: uid } });
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: uid, email_verified: true } });
   mock.module('../src/firebase/config.ts', {
     namedExports: {
       getFirebaseDb: () => db,

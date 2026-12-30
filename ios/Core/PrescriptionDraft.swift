@@ -12,6 +12,8 @@ struct PrescriptionDraft: Equatable {
     var amount: String
     var category: String?
     var notes: String
+    var expiryDate: Day?
+    var renewalDate: Day?
     var tabletIcon: TabletIcon?
     var buffer: String
     var inherit: Bool
@@ -27,6 +29,8 @@ struct PrescriptionDraft: Equatable {
         amount = original.map { String($0.startSupply) } ?? ""
         category = original?.categoryID
         notes = original?.notes ?? ""
+        expiryDate = original?.expiryDate
+        renewalDate = original?.renewalDate
         tabletIcon = original?.tabletIcon
         buffer = String(original?.bufferDays ?? 10)
         inherit = original?.thresholds == nil
@@ -53,6 +57,8 @@ struct PrescriptionDraft: Equatable {
                                               asNeeded: asNeeded ? true : nil,
                                               startDate: start, startSupply: initial)
         record.categoryID = category
+        record.expiryDate = expiryDate
+        record.renewalDate = renewalDate
         record.tabletIcon = tabletIcon
         record.notes = notes
         if !record.isAsNeeded {
@@ -70,6 +76,12 @@ struct PrescriptionDraft: Equatable {
         let next = try validated()
         guard let old = original else { return [.create(next)] }
         var edits = [FieldEdit]()
+        if old.expiryDate != next.expiryDate {
+            edits.append(.expiryDate(from: old.expiryDate, to: next.expiryDate))
+        }
+        if old.renewalDate != next.renewalDate {
+            edits.append(.renewalDate(from: old.renewalDate, to: next.renewalDate))
+        }
         if old.tabletIcon != next.tabletIcon {
             edits.append(.tabletIcon(from: old.tabletIcon, to: next.tabletIcon))
         }

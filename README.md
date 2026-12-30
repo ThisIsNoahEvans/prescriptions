@@ -19,9 +19,19 @@ The web app, the reminder emails and the iPhone app work out stock the same way:
 
 "Today" is your device's date in the web app. Reminder emails are sent at 09:00 UTC and use that day's UTC date. That is the same as your local date anywhere from UTC−9 to UTC+14. The web app and the reminder job share the same code for this arithmetic (`src/utils/supplyMath.ts`, `src/utils/civilDay.ts` and `src/utils/deliveryCorrections.ts`, copied into `functions/src/utils/`).
 
+The default reminder falls 10 working days before the last covered day. A reminder value of 10 skips weekends and bank holidays in England and Wales, including substitute days. All other values and delivery times count calendar days. For example, if the last covered day is 5 January 2027, the reminder falls on 17 December 2026.
+
+The email job and iPhone alerts refresh the public [GOV.UK bank holiday calendar](https://www.gov.uk/bank-holidays.json) without sending prescription or account data. The phone keeps the last downloaded dates. If the feed is unavailable and there is no cached calendar, both use bundled dates for 2025 through 2029. Outside the available dates only weekends are excluded.
+
 Each reorder reminder is sent once, on the day its threshold falls on. If that day's run was missed, or you add a prescription that is already inside its threshold, the next run sends it. Only the most urgent reminder due is sent. A delivery that moves the run-out date starts the reminders again.
 
 A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.
+
+## Expiry dates
+
+Set an optional expiry date when adding a prescription, or change or clear it from the web card or iPhone editor. It appears in the tracker calendar even for as-needed prescriptions. Logging a delivery leaves this date unchanged. Update it when the expiry changes.
+
+The daily email job sends one warning per expiry date, starting seven days before expiry and catching up through the date itself. With local iPhone alerts enabled, the phone schedules reminders a week before and on the expiry date. The date has no effect on stock estimates or reorder reminders.
 
 ## Logging a pharmacy delivery
 
@@ -31,7 +41,7 @@ If some do not save, the window lists them and **Retry** sends only those, witho
 
 ## Pausing a prescription
 
-Choose **Pause tracking** on a daily prescription’s card or in its iPhone details. The count already includes today’s dose. Pausing holds that count and stops reminders. Deliveries and corrections still update stock, and your notes, photos, orders and history stay with the prescription.
+Choose **Pause tracking** on a daily prescription’s card or in its iPhone details. The count already includes today’s dose. Pausing holds that count and stops reminders, including expiry alerts. The recorded expiry date stays on the calendar. Deliveries and corrections still update stock, and your notes, photos, orders and history stay with the prescription.
 
 **Resume tracking** restores reminders with your saved settings. Daily deductions restart the next day using the dose scheduled for that date. Pausing and resuming on the same date leaves the estimate unchanged.
 
@@ -95,6 +105,8 @@ GitHub Actions (`.github/workflows/checks.yml`) runs on every pull request and e
 The tests need an official Node build of 23.6 or later for the web app, or 22.18 or later for the Functions. Some Linux distribution packages of Node cannot run TypeScript and fail with `ERR_UNKNOWN_FILE_EXTENSION`.
 
 ## Releasing the web app
+
+For verification changes, follow the [email verification rollout](docs/email-verification-migration.md). The default Storage bucket is shared with TravelMapper. Check its published rules before deploying Storage.
 
 The build writes `dist/sw.js` from the template in `service-worker/`. It lists the release's files and their hashes, so browsers pick up each new release without any manual version change. Page loads go to the network first. The stored copy is only used offline, and it always holds the files of a single release. `npm run dev` does not register a service worker.
 

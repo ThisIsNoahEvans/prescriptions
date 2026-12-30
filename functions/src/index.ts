@@ -1,9 +1,11 @@
+import { processReminderAccount } from './reminderAccount';
 import { runReminderCheck } from './reminderDiagnostics';
 import { logSafeError } from './utils/safeLog';
 import * as scheduler from 'firebase-functions/v2/scheduler';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { bankHolidays } from './utils/workingDays';
 import { sendUserReminders } from './reminderSelection';
 import sgMail from '@sendgrid/mail';
 
@@ -40,6 +42,7 @@ export const checkReorderDates = scheduler.onSchedule(
       console.log('Querying prescriptions collection group...');
       const prescriptionsGroupSnapshot = await db
         .collectionGroup('prescriptions')
+        .select() // Discover owner paths without loading prescription fields.
         .get();
 
       console.log(`Found ${prescriptionsGroupSnapshot.size} prescriptions total`);
@@ -69,74 +72,69 @@ export const checkReorderDates = scheduler.onSchedule(
 
       let emailsSent = 0;
       let errors = 0;
+      let skipped = 0;
+      const holidays = await bankHolidays();
 
-      // Process each user
       for (const userId of userIds) {
-        // Get user's email and display name from Auth
-        let userEmail: string | null = null;
-        let userName: string | null = null;
-
-        try {
-          const userRecord = await getAuth().getUser(userId);
-          userEmail = userRecord.email || null;
-          userName = userRecord.displayName || userRecord.email?.split('@')[0] || null;
-        } catch (error) {
-          logSafeError('Reminder account lookup', error);
-        }
-
-        if (!userEmail) {
-          continue;
-        }
-
-        // Get user settings for default thresholds
-        let defaultThresholds: number[] = [10]; // Default to 10 days
-        try {
-          const settingsDoc = await db
-            .collection('users')
-            .doc(userId)
-            .collection('settings')
-            .doc('email')
-            .get();
-          if (settingsDoc.exists) {
-            const settings = settingsDoc.data();
-            if (settings?.defaultEmailThresholds && Array.isArray(settings.defaultEmailThresholds)) {
-              defaultThresholds = settings.defaultEmailThresholds;
+        const result = await processReminderAccount(
+          () => getAuth().getUser(userId),
+          async (recipient) => {
+            // Get user settings for default thresholds
+            let defaultThresholds: number[] = [10]; // Default to 10 days
+            try {
+              const settingsDoc = await db
+                .collection('users')
+                .doc(userId)
+                .collection('settings')
+                .doc('email')
+                .get();
+              if (settingsDoc.exists) {
+                const settings = settingsDoc.data();
+                if (settings?.defaultEmailThresholds && Array.isArray(settings.defaultEmailThresholds)) {
+                  defaultThresholds = settings.defaultEmailThresholds;
+                }
+              }
+            } catch (error) {
+              logSafeError('Reminder settings lookup', error);
             }
+
+            // Get all prescriptions for this user
+            const prescriptionsRef = db
+              .collection('users')
+              .doc(userId)
+              .collection('prescriptions');
+            const prescriptionsSnapshot = await prescriptionsRef.get();
+
+            if (prescriptionsSnapshot.empty) {
+              return { emailsSent: 0, errors: 0 };
+            }
+
+            // Identity comes from each document ID, not from the stored data (#52).
+            return sendUserReminders(
+              prescriptionsSnapshot.docs,
+              defaultThresholds,
+              recipient,
+              (message) => sgMail.send({
+                to: message.to,
+                from: 'noreply@itsnoahevans.co.uk', // Change to your verified sender
+                subject: message.subject,
+                text: message.subject, // Plain text version (you can enhance this)
+                html: message.html,
+              }),
+              // Updates this one field, and fails if the record was just deleted.
+              (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ ...sent }),
+              new Date(),
+              holidays
+            );
           }
-        } catch (error) {
-          logSafeError('Reminder settings lookup', error);
-        }
-
-        // Get all prescriptions for this user
-        const prescriptionsRef = db
-          .collection('users')
-          .doc(userId)
-          .collection('prescriptions');
-        const prescriptionsSnapshot = await prescriptionsRef.get();
-
-        if (prescriptionsSnapshot.empty) {
-          continue;
-        }
-
-        // Identity comes from each document ID, not from the stored data (#52).
-        const result = await sendUserReminders(
-          prescriptionsSnapshot.docs,
-          defaultThresholds,
-          { email: userEmail, name: userName || 'there' },
-          (message) => sgMail.send({
-            to: message.to,
-            from: 'noreply@itsnoahevans.co.uk', // Change to your verified sender
-            subject: message.subject,
-            text: message.subject, // Plain text version (you can enhance this)
-            html: message.html,
-          }),
-          // Updates this one field, and fails if the record was just deleted.
-          (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ ...sent })
         );
+        skipped += result.skipped;
         emailsSent += result.emailsSent;
         errors += result.errors;
       }
 
-      console.log(`Reorder check completed. Emails sent: ${emailsSent}, Errors: ${errors}`);
+      console.log(`Reorder check completed. Emails sent: ${emailsSent}, Accounts skipped: ${skipped}, Errors: ${errors}`);
     })
 );
+
+export { clearUnverifiedPrescriptions } from './unverifiedCleanup';

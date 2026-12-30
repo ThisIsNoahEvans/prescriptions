@@ -37,7 +37,7 @@ struct CalendarScreen: View {
                     }
                     Section(visibleMonth.localDate().formatted(.dateTime.month(.wide).year())) {
                         if month.isEmpty {
-                            Text("No deliveries or orders this month").foregroundStyle(Color.supportingText)
+                            Text("No activity this month").foregroundStyle(Color.supportingText)
                         }
                         ForEach(month) { date in
                             Button {
@@ -76,6 +76,7 @@ struct CalendarScreen: View {
     @ViewBuilder private var legend: some View {
         Label { Text("Delivery") } icon: { Image(systemName: "shippingbox.fill").foregroundStyle(.blue) }
         Label { Text("Reorder") } icon: { Image(systemName: "cart.fill").foregroundStyle(.orange) }
+        Label { Text("Expiry") } icon: { Image(systemName: "hourglass").foregroundStyle(.purple) }
         Label { Text("Last day") } icon: { Image(systemName: "calendar.badge.clock").foregroundStyle(.red) }
     }
 
@@ -110,6 +111,8 @@ private extension AgendaEvent.Kind {
         switch self {
         case .delivery: .systemBlue
         case .reorder: .systemOrange
+        case .expiry: .systemPurple
+        case .renewal: .systemTeal
         case .runOut: .systemRed
         }
     }

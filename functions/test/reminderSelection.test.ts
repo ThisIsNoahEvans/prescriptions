@@ -64,6 +64,47 @@ function stubMailer() {
 const noRecord = async () => {};
 const recipient = { email: 'person@example.test', name: 'Test Person' };
 
+test('reorder, run-out and expiry emails wait for Auth to confirm the address', async () => {
+  const { processReminderAccount } = await import('../src/reminderAccount.ts');
+  const mailer = stubMailer();
+  let loads = 0;
+  const account = { email: recipient.email, disabled: false, emailVerified: false };
+  const deliver = async (to: typeof recipient) => {
+    loads++;
+    // A synthetic Monday holiday brings the 10-working-day warning forward.
+    const holidays = new Set([daysFromToday(1).getTime() / DAY_MS]);
+    const due = snapshot('due', { name: 'Example', startSupply: 15, dailyDose: 1 });
+    assert.equal(selectReminders([due], [10], RUN).reorder.length, 0);
+    const empty = snapshot('empty', { name: 'Last dose', startSupply: 1, dailyDose: 1 });
+    const expiring = { id: 'expiry', data: () => ({ asNeeded: true, name: 'Expiring', expiryDate: ts(daysFromToday(2)) }) };
+    return sendUserReminders([due, empty, expiring], [10], to, mailer.send, noRecord, RUN, holidays);
+  };
+
+  for (const record of [
+    account,
+    { ...account, emailVerified: true, disabled: true },
+    { ...account, emailVerified: true, email: ' ' },
+    { ...account, emailVerified: true, email: undefined },
+  ]) {
+    assert.deepEqual(await processReminderAccount(async () => record, deliver),
+      { emailsSent: 0, errors: 0, skipped: 1 });
+  }
+  await captureConsole(async () => {
+    assert.deepEqual(await processReminderAccount(async () => { throw new Error('lookup failed'); }, deliver),
+      { emailsSent: 0, errors: 1, skipped: 1 });
+  });
+  assert.equal(loads, 0);
+  assert.equal(mailer.sent.length, 0);
+
+  account.emailVerified = true;
+  assert.deepEqual(await processReminderAccount(async () => account, deliver),
+    { emailsSent: 3, errors: 0, skipped: 0 });
+  assert.equal(loads, 1);
+  assert.equal(mailer.sent.length, 3);
+  for (const message of mailer.sent) assert.equal(message.to, account.email);
+  assert.ok(mailer.sent.some(message => message.subject === 'Prescription expiry reminder'));
+});
+
 test('two prescriptions without embedded IDs meeting a threshold appear together', async () => {
   // 11 in stock from today at 1/day: after today 10 left, last day in 10 days.
   const docs = [
@@ -81,6 +122,7 @@ test('two prescriptions without embedded IDs meeting a threshold appear together
   assert.equal(mailer.sent[0].subject, 'Reorder Reminders: 2 Prescription(s)');
   assert.match(mailer.sent[0].html, /Alpha/);
   assert.match(mailer.sent[0].html, /Bravo/);
+  assert.match(mailer.sent[0].html, /10 working days/);
 });
 
 test('a stale embedded id never merges two documents', () => {
@@ -231,8 +273,8 @@ async function logged<T>(work: () => Promise<T>): Promise<{ value: T; output: st
   return { value, output };
 }
 
-test('a threshold that fell yesterday is caught up once', async () => {
-  // Last day is in 9 days, so the 10-day threshold was yesterday.
+test('a missed threshold is caught up once', async () => {
+  // Last day is in 9 days, so the working-day threshold has passed.
   const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 10, dailyDose: 1 } });
   assert.deepEqual((await run(0)).subjects, ['Reorder Reminder: Alpha']);
   assert.deepEqual(stored('doc-a').reorderReminder, { lastDay: daysFromToday(9).getTime() / DAY_MS, thresholdDays: 10 });
@@ -246,7 +288,7 @@ test('daily runs send each threshold once, on its day', async () => {
   const { run } = account({ 'doc-a': { name: 'Alpha', startSupply: 15, dailyDose: 1, emailThresholds: [10, 5] } });
   const days: number[] = [];
   for (let day = 0; day < 14; day++) if ((await run(day)).subjects.length > 0) days.push(day);
-  assert.deepEqual(days, [4, 9]);
+  assert.deepEqual(days, [1, 9]);
 });
 
 test('several missed thresholds give one reminder, for the most urgent', async () => {
@@ -273,10 +315,10 @@ test('a delivery that moves the run-out date starts the reminders again', async 
   const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 9, dailyDose: 1 } });
   assert.equal((await run(0)).emailsSent, 1);
   stored('doc-a').supplyLog = [{ date: ts(daysFromToday(1)), quantity: 28 }];
-  // Last day is now day 36, so the 10-day threshold is day 26.
+  // Last day is now day 36, so the 10-day threshold is day 22.
   assert.equal((await run(1)).emailsSent, 0);
-  assert.equal((await run(25)).emailsSent, 0);
-  assert.equal((await run(27)).emailsSent, 1); // day 26 was missed
+  assert.equal((await run(21)).emailsSent, 0);
+  assert.equal((await run(27)).emailsSent, 1); // day 22 was missed
   assert.equal((await run(28)).emailsSent, 0);
 });
 
@@ -379,7 +421,7 @@ test('prescriptions that ran out more than seven days ago get nothing', () => {
     selectReminders([snapshot('doc-a', { name: 'Alpha', startSupply: 1, dailyDose: 1, start: -daysAgo })], [10], RUN);
   assert.deepEqual(ranOut(7).runOut.map((item) => item.daysAgo), [7]);
   for (const daysAgo of [8, 30, 400]) {
-    assert.deepEqual(ranOut(daysAgo), { reorder: [], runOut: [] });
+    assert.deepEqual(ranOut(daysAgo), { expiry: [], reorder: [], runOut: [] });
   }
 });
 
@@ -409,13 +451,13 @@ test('as-needed records never trigger reorder or run-out mail, even with stale d
     snapshot('due', { name: 'B', asNeeded: true, dailyDose: 1, startSupply: 6, emailThresholds: [5] }),
     snapshot('last', { name: 'C', asNeeded: true, dailyDose: 1, startSupply: 1 }),
   ];
-  assert.deepEqual(selectReminders(docs, [10], RUN), { reorder: [], runOut: [] });
+  assert.deepEqual(selectReminders(docs, [10], RUN), { expiry: [], reorder: [], runOut: [] });
 });
 
 test('scheduled dose changes drive reorder reminder dates', async () => {
   // 2/day for 7 days (days 0..6 = 14 tablets), then 1/day (16 more days = days 7..22).
-  // Without taper, 30 tablets at 2/day would last 15 days (last day 14, 10-day threshold due on day 4).
-  // With taper, last day is day 22, so 10-day threshold is NOT due on day 4, and IS due on day 12.
+  // Without taper, 30 tablets at 2/day would last 15 days (last day 14, working-day threshold due on day 1).
+  // With taper, last day is day 22, so 10-day threshold is NOT due on day 4, and IS due on day 8.
   const { run, stored } = account({
     'doc-a': {
       name: 'Tapered',
@@ -426,8 +468,8 @@ test('scheduled dose changes drive reorder reminder dates', async () => {
     },
   });
   assert.equal((await run(4)).emailsSent, 0);
-  assert.equal((await run(11)).emailsSent, 0);
-  assert.deepEqual((await run(12)).subjects, ['Reorder Reminder: Tapered']);
+  assert.equal((await run(7)).emailsSent, 0);
+  assert.deepEqual((await run(8)).subjects, ['Reorder Reminder: Tapered']);
   assert.equal((await run(13)).emailsSent, 0);
 
   // Increasing dose from day 14 to 2/day moves lastDay earlier, triggering a fresh reminder.
@@ -460,6 +502,24 @@ test('a delivery logged after the order ends the hold', () => {
   assert.equal(reorder.length, 1);
 });
 
+test('expiry catches up through today, even without a forecast, once per date', async () => {
+  const data = { asNeeded: true, name: '<Alpha>', expiryDate: ts(daysFromToday(7)) };
+  const doc = { id: 'a', data: () => data };
+  const mailer = stubMailer();
+  const run = () => sendUserReminders([doc], [10], recipient, mailer.send,
+    async (_, sent) => { Object.assign(data, sent); }, RUN);
+  await run();
+  await run();
+  assert.equal(mailer.sent.length, 1);
+  assert.match(mailer.sent[0].html, /&lt;Alpha&gt; expires on 22 June 2025/);
+  for (const offset of [8, -1, 0]) {
+    data.expiryDate = ts(daysFromToday(offset));
+    await run();
+  }
+  assert.equal(mailer.sent.length, 2);
+  assert.match(mailer.sent[1].html, /15 June 2025/);
+});
+
 test('pause suppresses both emails and resume uses the shifted last day', async () => {
   const mailer = stubMailer();
   const due = { name: 'Alpha', startSupply: 11, dailyDose: 1, start: -4, pauseLog: [-4] };
@@ -471,4 +531,22 @@ test('pause suppresses both emails and resume uses the shifted last day', async 
   assert.equal(selection.reorder.length, 1);
   assert.equal(selection.reorder[0].currentSupply, 10);
   assert.deepEqual(selection.reorder[0].runOutDate, daysFromToday(10));
+});
+
+test('pause silences expiry email until tracking resumes within the warning window', () => {
+  const selection = (pauseLog: number[]) => {
+    const doc = snapshot('paused', { name: 'Alpha', startSupply: 20, dailyDose: 1, start: -4, pauseLog });
+    const data = { ...doc.data() as object, expiryDate: ts(daysFromToday(2)) };
+    return selectReminders([{ id: doc.id, data: () => data }], [10], RUN);
+  };
+  assert.equal(selection([-4]).expiry.length, 0);
+  assert.equal(selection([-4, 0]).expiry.length, 1);
+});
+
+test('a custom calendar reminder can follow the earlier working-day reminder', async () => {
+  const { run } = account({ rx: { name: 'Test', startSupply: 15, dailyDose: 1, emailThresholds: [10, 12] } });
+  assert.equal((await run(0)).emailsSent, 0);
+  assert.equal((await run(1)).emailsSent, 1);
+  assert.equal((await run(2)).emailsSent, 1);
+  assert.equal((await run(3)).emailsSent, 0);
 });

@@ -77,7 +77,7 @@ const legacyCategory = () => ({ name: 'Old group', createdAt: CREATED });
 
 let env;
 
-const db = (uid) => env.authenticatedContext(uid).firestore();
+const db = (uid) => env.authenticatedContext(uid, { email_verified: true }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 const rxRef = (store, id = RX, owner = ALICE) => doc(store, 'users', owner, 'prescriptions', id);
 const catRef = (store, id = CATEGORY, owner = ALICE) => doc(store, 'users', owner, 'categories', id);
@@ -230,6 +230,15 @@ describe('prescriptions: supported owner updates succeed', () => {
     await assertSucceeds(updateDoc(rxRef(store), { categoryId: 'cat-2' }));
     await assertSucceeds(updateDoc(rxRef(store), { categoryId: deleteField() }));
     await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { categoryId: CATEGORY }));
+  });
+
+  test('expiry dates can be set and cleared independently, but send receipts are private', async () => {
+    const ref = rxRef(db(ALICE), LEGACY_RX);
+    await assertSucceeds(updateDoc(ref, { expiryDate: day('2027-03-01') }));
+    await assertFails(updateDoc(ref, { expiryDate: 'tomorrow' }));
+    await assertFails(updateDoc(ref, { expiryDate: CREATED, notes: 'changed' }));
+    await assertFails(updateDoc(ref, { expiryReminder: { lastDay: 1 } }));
+    await assertSucceeds(updateDoc(ref, { expiryDate: deleteField() }));
   });
 
   test('notes can be changed, added and cleared', async () => {
@@ -684,6 +693,7 @@ describe('prescriptions: creates accept only known, valid fields', () => {
   const payloads = {
     'web and iOS, no optional fields': {},
     'web, every optional field at its largest': {
+      expiryDate: day('2027-03-01'),
       order: { date: day('2026-02-10'), logCount: 0 },
       photoUrls: [1, 2, 3, 4, 5].map(photo),
       categoryId: CATEGORY,
@@ -914,6 +924,19 @@ describe('settings', () => {
   }
 });
 
+test('renewal dates are optional timestamps editable independently of stock', async () => {
+  const store = db(ALICE);
+  const ref = rxRef(store, 'renewal');
+  const data = { ...prescription(), supplyLog: [] };
+  await assertFails(setDoc(ref, { ...data, renewalDate: '2026-03-01' }));
+  await assertSucceeds(setDoc(ref, { ...data, renewalDate: day('2026-03-01') }));
+  await assertFails(updateDoc(ref, { renewalDate: 42 }));
+  await assertFails(updateDoc(ref, { renewalDate: day('2026-04-01'), notes: 'extra' }));
+  await assertSucceeds(updateDoc(ref, { renewalDate: day('2026-04-01') }));
+  await assertSucceeds(updateDoc(ref, { renewalDate: deleteField() }));
+  await assertSucceeds(updateDoc(rxRef(store), { renewalDate: day('2026-05-01') }));
+});
+
 describe('tablet icon updates and creates', () => {
   const VALID_ICON = { shape: 'oval', size: 'large', color: '#2563EB', scored: true };
 
@@ -1015,4 +1038,22 @@ describe('signed-out clients are denied', () => {
     await assertFails(setDoc(doc(store, 'other', 'doc'), { a: 1 }));
     await assertFails(getDoc(doc(db(ALICE), 'users', ALICE)));
   });
+});
+
+describe('a verified email claim is required even for existing owners', () => {
+  for (const claims of [{}, { email_verified: false }]) {
+    test(`deny access when email_verified is ${claims.email_verified}`, async () => {
+      const store = env.authenticatedContext(ALICE, claims).firestore();
+      for (const ref of [rxRef(store), rxRef(store, LEGACY_RX), catRef(store), settingsRef(store), doseLogRef(store)]) {
+        await assertFails(getDoc(ref));
+        await assertFails(deleteDoc(ref));
+      }
+      await assertFails(setDoc(rxRef(store, 'new'), { ...prescription(), supplyLog: [] }));
+      await assertFails(updateDoc(rxRef(store), { notes: 'changed' }));
+      await assertFails(updateDoc(rxRef(store), { pauseLog: [day('2026-03-05')] }));
+      await assertFails(updateDoc(catRef(store), { name: 'changed' }));
+      await assertFails(setDoc(settingsRef(store), { defaultEmailThresholds: [5] }));
+      await assertFails(setDoc(doseLogRef(store), doseLog()));
+    });
+  }
 });

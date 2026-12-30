@@ -1,9 +1,11 @@
+import { ExpiryInput } from './ExpiryDate';
 import { useState, useEffect, useId, FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Timestamp } from 'firebase/firestore';
 import { createPhotoSaveAttempt, savePrescriptionWithPhotos, type PhotoSaveAttempt } from '../services/prescriptionPhotoSave';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
 import { Prescription, TabletIcon } from '../types';
+import { RenewalFields } from './RenewalFields';
 import { PhotoUpload } from './PhotoUpload';
 import { CategorySelector } from './CategorySelector';
 import { DoseScheduleEditor } from './DoseScheduleEditor';
@@ -52,6 +54,8 @@ export function AddPrescriptionForm({
   const [startDate, setStartDate] = useState(formatDateYYYYMMDD(new Date()));
   const [startSupply, setStartSupply] = useState('0');
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
+  const [expiryDate, setExpiryDate] = useState('');
+  const [renewal, setRenewal] = useState('');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
@@ -185,6 +189,8 @@ export function AddPrescriptionForm({
         startDate: Timestamp.fromDate(startDateObj),
         startSupply: startSupplyNum,
         ...(categoryId && { categoryId }),
+        ...(expiryDate && { expiryDate: Timestamp.fromDate(new Date(expiryDate)) }),
+        ...(renewal && { renewalDate: Timestamp.fromDate(new Date(renewal)) }),
         ...(notes.trim() && { notes: notes.trim() }),
         ...(medicationReminder && { medicationReminder }),
         ...(normalizedTabletIcon && { tabletIcon: normalizedTabletIcon }),
@@ -214,6 +220,8 @@ export function AddPrescriptionForm({
       setStartDate(formatDateYYYYMMDD(new Date()));
       setStartSupply('0');
       setCategoryId(undefined);
+      setExpiryDate('');
+      setRenewal('');
       setNotes('');
       setSelectedPhotos([]);
       setPhotoUploadResetKey((prev) => prev + 1); // Force PhotoUpload to reset
@@ -326,7 +334,7 @@ export function AddPrescriptionForm({
           </label>
           {asNeeded && (
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-              You can log deliveries. Check the pack for remaining stock. There are no estimates or reminders.
+              You can log deliveries. Check the pack for remaining stock. There are no stock estimates or reorder reminders.
             </p>
           )}
         </div>
@@ -366,6 +374,8 @@ export function AddPrescriptionForm({
             style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
           />
         </div>
+
+        <ExpiryInput value={expiryDate} onChange={setExpiryDate} />
 
         <div className="min-w-0">
           <label htmlFor="start-supply" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -407,6 +417,10 @@ export function AddPrescriptionForm({
         </div>
 
         <div className="md:col-span-2">
+          <RenewalFields value={renewal} onChange={setRenewal} initialStart={startDate} />
+        </div>
+
+        <div className="md:col-span-2">
           <label htmlFor="notes" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Notes (Optional)
           </label>
@@ -445,7 +459,7 @@ export function AddPrescriptionForm({
                 Email Reminder Thresholds (Optional)
               </label>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-                Days before run out date to receive email reminders. Leave empty to use default settings. Separate from reorder date.
+                Days before run out date to receive email reminders. Leave empty to use default settings. Separate from reorder date. A value of 10 skips weekends and bank holidays in England and Wales. Other values count calendar days.
               </p>
               <div className="flex gap-2 mb-2">
                 <input
@@ -479,7 +493,7 @@ export function AddPrescriptionForm({
                       key={threshold}
                       className="flex items-center gap-2 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 rounded-lg"
                     >
-                      <span className="text-sm font-medium">{threshold} days</span>
+                      <span className="text-sm font-medium">{threshold} {threshold === 10 ? 'working days' : 'days'}</span>
                       <button
                         type="button"
                         onClick={() => setEmailThresholds(emailThresholds.filter(t => t !== threshold))}

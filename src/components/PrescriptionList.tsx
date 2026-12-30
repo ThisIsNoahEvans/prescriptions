@@ -4,7 +4,7 @@ import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import type { ScheduledDose } from '../utils/medicationReminders';
 import { subscribeToCategories } from '../services/categoryService';
 import { EditPrescriptionModal } from './EditPrescriptionModal';
-import { updatePrescriptionDetails } from '../services/prescriptionService';
+import { updatePrescriptionDetails, updateRenewalDate } from '../services/prescriptionService';
 import { PrescriptionCard } from './PrescriptionCard';
 import type { CivilDay } from '../utils/civilDay';
 import { PrescriptionListControls } from './PrescriptionListControls';
@@ -23,6 +23,7 @@ interface PrescriptionListProps {
   onLogDelivery: (prescription: Prescription) => void;
   onViewLogs: (prescription: Prescription) => void;
   onManageDosage: (prescription: Prescription) => void;
+  onSaveExpiry?: import('./ExpiryDate').SaveExpiry;
   onManageTabletIcon?: (prescription: Prescription) => void;
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
@@ -44,6 +45,7 @@ export function PrescriptionList({
   onLogDelivery,
   onViewLogs,
   onManageDosage,
+  onSaveExpiry,
   onManageTabletIcon,
   onManageReminders,
   onMarkDose,
@@ -133,12 +135,14 @@ export function PrescriptionList({
             onLogDelivery={onLogDelivery}
             onViewLogs={onViewLogs}
             onManageDosage={onManageDosage}
+            onSaveExpiry={onSaveExpiry}
             onManageTabletIcon={onManageTabletIcon}
             onManageReminders={onManageReminders}
             onMarkDose={onMarkDose}
             onEdit={setEditing}
             onDelete={onDelete}
             onPause={onPause}
+            onRenewal={date => updateRenewalDate(userId, prescription.id, date)}
             onOrder={onOrder}
             onRedateOrder={onRedateOrder}
           />

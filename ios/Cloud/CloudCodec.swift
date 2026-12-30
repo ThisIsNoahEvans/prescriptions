@@ -49,6 +49,8 @@ struct CloudCodec: Sendable {
             photos: try photos(data, id: id),
             categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
             thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10,
+            expiryDate: (data["expiryDate"] as? Timestamp).map { Day(webDate: $0.dateValue()) },
+            renewalDate: (data["renewalDate"] as? Timestamp).map { Day(webDate: $0.dateValue()) },
             tabletIcon: tabletIcon(data["tabletIcon"]), order: order(data["order"]),
             pauseLog: (data["pauseLog"] as? [Timestamp])?.map { Day(webDate: $0.dateValue()) },
             createdAt: created.dateValue()
@@ -129,6 +131,8 @@ struct CloudCodec: Sendable {
             data["reorderBufferDays"] = record.bufferDays
             if let thresholds = record.thresholds { data["emailThresholds"] = thresholds }
         }
+        if let date = record.expiryDate { data["expiryDate"] = Timestamp(date: date.webDate) }
+        if let date = record.renewalDate { data["renewalDate"] = Timestamp(date: date.webDate) }
         if let icon = record.tabletIcon { data["tabletIcon"] = iconData(icon) }
         if let id = record.categoryID { data["categoryId"] = id }
         if !record.notes.isEmpty { data["notes"] = record.notes }
@@ -137,6 +141,10 @@ struct CloudCodec: Sendable {
 
     func edit(_ field: FieldEdit) -> [String: Any] {
         switch field {
+        case .expiryDate(_, let value):
+            return ["expiryDate": value.map { Timestamp(date: $0.webDate) as Any } ?? FieldValue.delete()]
+        case .renewalDate(_, let value):
+            return ["renewalDate": value.map { Timestamp(date: $0.webDate) as Any } ?? FieldValue.delete()]
         case .tabletIcon(_, let value):
             return ["tabletIcon": value.map { iconData($0) as Any } ?? FieldValue.delete()]
         case .notes(_, let value): return ["notes": value.isEmpty ? FieldValue.delete() as Any : value]

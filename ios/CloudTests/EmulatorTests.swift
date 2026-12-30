@@ -84,6 +84,7 @@ func accountAndStorageRoundTrip() async throws {
     try await user.reload()
     let nowVerified = user.isEmailVerified
     #expect(nowVerified)
+    _ = try await user.getIDToken(forcingRefresh: true)
     let backend = try FirebaseBackend(auth: auth, db: db, storage: storage, uid: uid, bucket: bucket)
     let codec = CloudCodec(owner: user.uid, bucket: bucket)
     let root = db.collection("users").document(user.uid)

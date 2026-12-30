@@ -6,6 +6,18 @@ import FirebaseAuth
 
 private let codec = CloudCodec(owner: "demo", bucket: "example.test")
 
+@Test func renewalTimestampRoundTrip() throws {
+    let start = Day()
+    let due = start.adding(60)
+    let record = Prescription(name: "Example", packSize: 14, dailyDose: 1, startDate: start, startSupply: 14,
+                              renewalDate: due, createdAt: start.webDate)
+    let data = try codec.newPrescription(record)
+    #expect((data["renewalDate"] as? Timestamp)?.dateValue() == due.webDate)
+    #expect(try codec.prescription(id: record.id, data: data) == record)
+    let remove = codec.edit(.renewalDate(from: due, to: nil))
+    #expect(remove["renewalDate"] is FieldValue)
+}
+
 @Test func webDataRoundTripAndLegacyDeliveries() throws {
     let start = Day(webDate: Date(timeIntervalSince1970: 1_786_060_800))
     let record = Prescription(name: "Example", packSize: 14, dailyDose: 0.1, startDate: start, startSupply: 14,
@@ -131,6 +143,16 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
         data["tabletIcon"] = invalid
         #expect(try codec.prescription(id: record.id, data: data).tabletIcon == nil)
     }
+}
+
+@Test func expiryDateRoundTripsAsAStoredDay() throws {
+    let expiry = Day().adding(10)
+    var record = Prescription(name: "Example", packSize: 14, dailyDose: 1, startDate: Day(), startSupply: 14)
+    record.expiryDate = expiry
+    let data = try codec.newPrescription(record)
+    #expect(try codec.prescription(id: record.id, data: data).expiryDate == expiry)
+    let clear = codec.edit(.expiryDate(from: expiry, to: nil))
+    #expect(clear["expiryDate"] is FieldValue)
 }
 
 @Test func trackingWritesOnlyThePauseHistoryAndReadsWebDates() throws {

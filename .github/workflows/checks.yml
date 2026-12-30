@@ -64,12 +64,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
+            functions/package-lock.json
             tests/firestore-rules/package-lock.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - run: npm ci
+      - run: npm ci --prefix functions
       - run: npm ci --prefix tests/firestore-rules
       - run: npm install --global firebase-tools@15.32.1
       - run: npm --prefix tests/firestore-rules run test:static
@@ -78,7 +80,8 @@ jobs:
         run: >-
           firebase emulators:exec --only auth,firestore,storage --project demo-delivery
           --config firebase.delivery.json
-          'node --experimental-test-module-mocks --import ./tests/support/resolve-ts.mjs --test tests/*.emulator.ts'
+          'node --experimental-test-module-mocks --import ./tests/support/resolve-ts.mjs --test tests/*.emulator.ts &&
+          node --import ./functions/test/resolve-ts.mjs --test functions/test/unverifiedCleanup.emulator.ts'
 
   changes:
     name: Check for iPhone changes
@@ -124,4 +127,12 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO build
       - name: Run PrescriptionsUITests on an available iPhone
-        run: Scripts/test-ui.sh
+        id: ui
+        run: Scripts/test-ui.sh -resultBundlePath "$RUNNER_TEMP/PrescriptionsUITests.xcresult"
+      - name: Preserve failed UI assertions and screenshots
+        if: failure() && steps.ui.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: PrescriptionsUITests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/PrescriptionsUITests.xcresult
+          retention-days: 7

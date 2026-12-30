@@ -46,7 +46,7 @@ struct PrescriptionEditor: View {
                         NumberRow(title: "Tablets per pack", hint: "e.g. 28", value: $draft.pack, identifier: "prescription.pack")
                         Toggle("Taken as needed", isOn: $draft.asNeeded)
                         if draft.asNeeded {
-                            Text("You can log deliveries. Check the pack for remaining stock. There are no estimates or reminders.")
+                            Text("You can log deliveries. Check the pack for remaining stock. There are no stock estimates or reorder reminders.")
                                 .font(.footnote).foregroundStyle(Color.supportingText)
                         } else {
                             NumberRow(title: "Tablets per day", hint: "e.g. 0.5", value: $draft.daily,
@@ -78,6 +78,26 @@ struct PrescriptionEditor: View {
                     TextField("Notes (optional)", text: $draft.notes, prompt: .fieldHint("Notes (optional)"), axis: .vertical)
                         .lineLimit(3...10)
                         .accessibilityIdentifier("prescription.notes")
+                }
+                Section {
+                    Toggle("Track expiry date", isOn: Binding(
+                        get: { draft.expiryDate != nil },
+                        set: { draft.expiryDate = $0 ? session.today : nil }
+                    ))
+                    if let expiry = Binding($draft.expiryDate) {
+                        DayPicker(title: "Expiry date", selection: expiry)
+                    }
+                } footer: {
+                    Text("Adds the date to your calendar. Local alerts, when enabled, remind you a week before and on the day.")
+                }
+                Section {
+                    Toggle("Renew with doctor", isOn: Binding(
+                        get: { draft.renewalDate != nil },
+                        set: { draft.renewalDate = $0 ? (initial.renewalDate ?? session.today) : nil }
+                    ))
+                    if let date = Binding($draft.renewalDate) {
+                        DayPicker(title: "Renew by", selection: date)
+                    }
                 }
                 TabletIconSection(selection: $draft.tabletIcon)
                 if draft.original == nil { NewPhotos(photos: $photos, loading: $loadingPhotos) }
