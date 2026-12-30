@@ -924,6 +924,19 @@ describe('settings', () => {
   }
 });
 
+test('renewal dates are optional timestamps editable independently of stock', async () => {
+  const store = db(ALICE);
+  const ref = rxRef(store, 'renewal');
+  const data = { ...prescription(), supplyLog: [] };
+  await assertFails(setDoc(ref, { ...data, renewalDate: '2026-03-01' }));
+  await assertSucceeds(setDoc(ref, { ...data, renewalDate: day('2026-03-01') }));
+  await assertFails(updateDoc(ref, { renewalDate: 42 }));
+  await assertFails(updateDoc(ref, { renewalDate: day('2026-04-01'), notes: 'extra' }));
+  await assertSucceeds(updateDoc(ref, { renewalDate: day('2026-04-01') }));
+  await assertSucceeds(updateDoc(ref, { renewalDate: deleteField() }));
+  await assertSucceeds(updateDoc(rxRef(store), { renewalDate: day('2026-05-01') }));
+});
+
 describe('tablet icon updates and creates', () => {
   const VALID_ICON = { shape: 'oval', size: 'large', color: '#2563EB', scored: true };
 

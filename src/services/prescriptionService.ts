@@ -216,6 +216,11 @@ export async function updatePrescriptionTabletIcon(
   });
 }
 
+export async function updateRenewalDate(userId: string, prescriptionId: string, date: Timestamp | null) {
+  const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
+  await updateDoc(ref, { renewalDate: date ?? deleteField() });
+}
+
 function samePhotoReferences(a: unknown, b: unknown): boolean {
   const left = Array.isArray(a) ? a : a == null ? [] : [a];
   const right = Array.isArray(b) ? b : b == null ? [] : [b];
