@@ -110,7 +110,7 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
                 type="button"
                 onClick={() => removePhoto(index)}
                 disabled={disabled}
-                className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs hover:bg-red-600"
+                className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 transition-opacity text-xs hover:bg-red-600"
                 aria-label="Remove photo"
               >
                 ×
@@ -130,13 +130,15 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
             disabled={disabled}
             onChange={handleFileSelect}
             className="hidden"
-            id="photo-upload"
           />
-          <label
-            htmlFor="photo-upload"
-            className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <svg
+              aria-hidden="true"
               className="w-5 h-5 mr-2"
               fill="none"
               stroke="currentColor"
@@ -150,7 +152,7 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
               />
             </svg>
             Add Photos ({remainingSlots} slot{remainingSlots !== 1 ? 's' : ''} remaining)
-          </label>
+          </button>
         </div>
       )}
 
