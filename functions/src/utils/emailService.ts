@@ -229,7 +229,7 @@ export function generateReorderEmailHTML(
           
           <div class="info-row">
             <span class="info-label">Reminder:</span>
-            <span class="info-value">${thresholdDays} day${thresholdDays !== 1 ? 's' : ''} before run out date</span>
+            <span class="info-value">${thresholdDays}${thresholdDays === 10 ? ' working' : ''} day${thresholdDays !== 1 ? 's' : ''} before run out date</span>
           </div>
         </div>
         
@@ -316,7 +316,7 @@ export function generateCombinedReorderEmailHTML(
           
           <div class="info-row">
             <span class="info-label">Reminder:</span>
-            <span class="info-value">${item.thresholdDays} day${item.thresholdDays !== 1 ? 's' : ''} before run out date</span>
+            <span class="info-value">${item.thresholdDays}${item.thresholdDays === 10 ? ' working' : ''} day${item.thresholdDays !== 1 ? 's' : ''} before run out date</span>
           </div>
         </div>
       `;
