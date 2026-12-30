@@ -9,7 +9,7 @@ struct OrderListEditor: View {
 
     init(library: Library, today: Day) {
         _selected = State(initialValue: Set(library.prescriptions.filter {
-            $0.supply(on: today)?.needsOrder == true && !$0.awaitsDelivery(on: today)
+            $0.activeSupply(on: today)?.needsOrder == true && !$0.awaitsDelivery(on: today)
         }.map(\.id)))
     }
 
@@ -29,7 +29,9 @@ struct OrderListEditor: View {
                                     .font(.title2)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.name).font(.headline)
-                                    if let supply = item.supply(on: session.today) {
+                                    if item.isPaused {
+                                        Text("Paused").font(.subheadline).foregroundStyle(Color.supportingText)
+                                    } else if let supply = item.supply(on: session.today) {
                                         Text(supply.label(with: item.openOrder(on: session.today)))
                                             .font(.subheadline).foregroundStyle(Color.supportingText)
                                     }

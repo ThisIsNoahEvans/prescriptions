@@ -114,3 +114,15 @@ struct DataExportTests {
         #expect(report.deliveries[1].status == "Corrected")
     }
 }
+
+@Test func pausedExportsKeepStockAndOmitDates() throws {
+    var record = example()
+    record.pauseLog = [record.startDate]
+    let library = Library(prescriptions: [record])
+    let today = record.startDate.adding(25)
+    #expect(DataExport.prescriptionsCSV(from: library, on: today).contains(",Paused,1,9,,,,10,"))
+    #expect(DataExport.report(from: library, on: today).dueCount == 0)
+    let json = try DataExport.json(from: library)
+    let payload = try JSONDecoder().decode(DataExport.JSONPayload.self, from: json)
+    #expect(payload.prescriptions.first?.pauseLog == [record.startDate.iso])
+}

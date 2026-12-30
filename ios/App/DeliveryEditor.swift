@@ -52,7 +52,9 @@ struct DeliveryEditor: View {
                         } header: {
                             Text("Delivery")
                         } footer: {
-                            if date > session.today && !record.isAsNeeded {
+                            if record.isPaused {
+                                Text("Deliveries still count while tracking is paused.")
+                            } else if date > session.today && !record.isAsNeeded {
                                 Text("The calendar and reminders will plan ahead for this delivery. Your current stock changes on its delivery date.")
                             } else {
                                 Text("One pack contains \(record.packSize) tablets. Enter a different number for a partial delivery.")
@@ -123,15 +125,17 @@ struct DeliveryEditor: View {
         Section {
             if let after {
                 LabeledContent("Tablets remaining", value: after.remaining.display)
-                if after.hasCoverage {
+                if record.isPaused {
+                    Text("Tracking paused")
+                } else if after.hasCoverage {
                     LabeledContent("Last covered day", value: after.lastDay.full)
                     LabeledContent("Reorder by", value: after.orderDay.full)
                 } else { Text("This amount covers less than a full day.") }
             } else { Text("Check the delivery quantity and date.") }
         } header: {
-            Text(date > session.today ? "Estimated on \(date.full)" : "After today’s use")
+            Text(date > session.today ? "Estimated on \(date.full)" : record.isPaused ? "Estimated stock" : "After today’s use")
         } footer: {
-            if let before, before.hasCoverage, let after, after.orderDay != before.orderDay {
+            if !record.isPaused, let before, before.hasCoverage, let after, after.orderDay != before.orderDay {
                 Text("Your previous reorder date was \(before.orderDay.full).")
             }
         }
