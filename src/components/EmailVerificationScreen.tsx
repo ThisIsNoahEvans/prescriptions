@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
-import { deleteUnverifiedAccount, refreshAccountSession, sendVerificationEmail, signOutAuth } from '../services/authService';
+import { DeleteAccountModal } from './DeleteAccountModal';
+import { refreshAccountSession, sendVerificationEmail, signOutAuth } from '../services/authService';
 import { logSafeError, safeErrorCode } from '../utils/safeLog';
 
 interface EmailVerificationScreenProps {
@@ -20,7 +21,6 @@ export function EmailVerificationScreen({ user, onVerified, onError, onSuccess }
   const [isResending, setIsResending] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const checking = useRef(false);
 
   const check = useCallback(
@@ -92,41 +92,6 @@ export function EmailVerificationScreen({ user, onVerified, onError, onSuccess }
   const buttonBase =
     'w-full font-bold py-3 px-6 rounded-lg shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed';
 
-  if (confirmDelete) {
-    return (
-      <form className="mx-auto max-w-md space-y-4 rounded-xl bg-white p-6 dark:bg-gray-800 dark:text-white"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const password = new FormData(event.currentTarget).get('password');
-          if (deleting || typeof password !== 'string' || !password) return;
-          setDeleting(true);
-          try {
-            await deleteUnverifiedAccount(user, password);
-            onSuccess('Account deleted.');
-          } catch (error) {
-            logSafeError('Delete unverified account', error);
-            onError('Couldn’t finish deleting this account. Check your password and connection, then try again.');
-            setDeleting(false);
-          }
-        }}>
-        <h2 className="text-xl font-semibold">Delete this account?</h2>
-        <p className="break-words">This permanently deletes your sign-in for {user.email} and all your
-          Prescription Tracker records and photos. You can’t undo this.</p>
-        <label className="block">
-          Enter your password to confirm
-          <input type="password" autoComplete="current-password" required name="password" disabled={deleting}
-            className="mt-1 w-full rounded-lg border p-3 dark:bg-gray-700" />
-        </label>
-        <button type="button" disabled={deleting} className={buttonBase} onClick={() => setConfirmDelete(false)}>
-          Cancel
-        </button>
-        <button type="submit" disabled={deleting} className={`${buttonBase} bg-red-700 text-white`}>
-          {deleting ? 'Deleting…' : 'Permanently Delete Account'}
-        </button>
-      </form>
-    );
-  }
-
   return (
     <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 max-w-xl mx-auto">
       <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4 text-center">Verify Your Email</h2>
@@ -172,6 +137,13 @@ export function EmailVerificationScreen({ user, onVerified, onError, onSuccess }
           </button>
         )}
       </div>
+      <DeleteAccountModal
+        user={user}
+        isOpen={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={async () => onSuccess('Account deleted.')}
+        onError={onError}
+      />
     </div>
   );
 }

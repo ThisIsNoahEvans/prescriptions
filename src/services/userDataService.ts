@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
 import { collection, deleteDoc, getDocsFromServer, limit, query } from 'firebase/firestore';
-import { getFirebaseDb } from '../firebase/config';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getFirebaseAuth, getFirebaseDb } from '../firebase/config';
 import { safeErrorCode } from '../utils/safeLog';
 import { deleteAccount } from './authService';
 import { deletePrescriptionRecord } from './prescriptionService';
@@ -94,6 +95,22 @@ async function deleteAllUserData(userId: string, key: string): Promise<void> {
   }
 }
 
+// Unverified owners cannot list their records. The callable clears the
+// entire UID prefix, including uploads that never reached a document.
+async function clearUnverifiedData(user: User, key: string): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (auth.currentUser !== user || user.emailVerified) throw new AccountDeletionError('Account changed. Please try again.');
+  const entry = window.localStorage.getItem(key);
+  const clear = httpsCallable<{ confirmUid: string }, { cleared: boolean }>(
+    getFunctions(auth.app), 'clearUnverifiedPrescriptions'
+  );
+  const result = await clear({ confirmUid: user.uid });
+  if (result.data.cleared !== true || auth.currentUser !== user || window.localStorage.getItem(key) !== entry) {
+    throw new AccountDeletionError("Couldn't finish cleanup. Your sign-in was kept. Please try again.");
+  }
+  if (entry !== null) window.localStorage.removeItem(key);
+}
+
 /** Called only after reauthentication. Retain the sign-in until cleanup succeeds. */
 export async function deleteAccountAndData(user: User): Promise<void> {
   if (!navigator.locks) {
@@ -105,7 +122,8 @@ export async function deleteAccountAndData(user: User): Promise<void> {
   // Read the journal only after any in-flight upload finishes. Hold the same
   // account lock through Auth deletion so another tab cannot race cleanup.
   await navigator.locks.request(key, async () => {
-    await deleteAllUserData(user.uid, key);
+    if (user.emailVerified) await deleteAllUserData(user.uid, key);
+    else await clearUnverifiedData(user, key);
     try {
       await deleteAccount(user);
     } catch (error) {
