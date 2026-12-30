@@ -99,6 +99,13 @@ func accountAndStorageRoundTrip() async throws {
     let decoded = try codec.prescription(id: stored.documentID, data: #require(stored.data()))
     #expect(decoded.categoryID == nil)
     #expect(decoded.notes == "A note")
+    let pause = decoded.toggleTracking(on: record.startDate)
+    _ = try await backend.commit(pause, jpeg: nil)
+    _ = try await backend.commit(pause, jpeg: nil)
+    let snapshot = try await ref.getDocument(source: .server)
+    let paused = try codec.prescription(id: record.id, data: #require(snapshot.data()))
+    #expect(paused.isPaused && paused.deliveries == decoded.deliveries && paused.notes == decoded.notes)
+    _ = try await backend.commit(paused.toggleTracking(on: record.startDate), jpeg: nil)
     #expect(decoded.bufferDays == 2 && decoded.thresholds == [8, 4])
     #expect(Set(decoded.deliveries.map(\.id)) == [delivery.id, other.id])
     do {
@@ -126,6 +133,7 @@ func accountAndStorageRoundTrip() async throws {
     }
     let amended = try await ref.getDocument(source: .server)
     let result = try codec.prescription(id: record.id, data: #require(amended.data()))
+    #expect(result.pauseLog == [record.startDate, record.startDate])
     #expect(result.deliveries == decoded.deliveries)
     #expect(result.corrections.count == 2)
     #expect(result.received == [Delivery(id: other.id, date: fix.date, quantity: 7)])

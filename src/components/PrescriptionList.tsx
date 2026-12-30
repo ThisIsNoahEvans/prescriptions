@@ -27,6 +27,7 @@ interface PrescriptionListProps {
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onDelete: (prescription: Prescription) => void;
+  onPause: (prescription: Prescription) => Promise<void>;
   onOrder: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
   onRedateOrder: (prescription: Prescription, day: CivilDay) => Promise<void>;
 }
@@ -47,6 +48,7 @@ export function PrescriptionList({
   onManageReminders,
   onMarkDose,
   onDelete,
+  onPause,
   onOrder,
   onRedateOrder,
 }: PrescriptionListProps) {
@@ -136,6 +138,7 @@ export function PrescriptionList({
             onMarkDose={onMarkDose}
             onEdit={setEditing}
             onDelete={onDelete}
+            onPause={onPause}
             onOrder={onOrder}
             onRedateOrder={onRedateOrder}
           />

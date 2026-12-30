@@ -204,6 +204,25 @@
       "expect": { "remaining": 15, "daysLeft": 10, "lastDay": "2025-03-24", "reorderDay": "2025-03-14", "currentDailyDose": 2, "hasCoverage": true, "startsLater": true, "gap": false }
     },
     {
+      "name": "multiple pauses with a corrected delivery during a break and a same-day resume",
+      "today": "2025-03-12",
+      "record": {
+        "start": "2025-03-01", "startSupply": 10, "dailyDose": 1,
+        "deliveries": [["2025-03-05", 7]], "corrections": [[0, "2025-03-05", 4]],
+        "pauseLog": ["2025-03-02", "2025-03-06", "2025-03-07", "2025-03-07", "2025-03-08", "2025-03-10"]
+      },
+      "expect": { "remaining": 8, "daysLeft": 8, "lastDay": "2025-03-20", "reorderDay": "2025-03-10", "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
+      "name": "dose change during a pause takes effect when deductions restart",
+      "today": "2025-03-08",
+      "record": {
+        "start": "2025-03-01", "startSupply": 10, "dailyDose": 1, "deliveries": [],
+        "doseChanges": [["2025-03-04", 2]], "pauseLog": ["2025-03-02", "2025-03-06"]
+      },
+      "expect": { "remaining": 4, "daysLeft": 2, "lastDay": "2025-03-10", "reorderDay": "2025-02-28", "currentDailyDose": 2, "hasCoverage": true, "startsLater": false, "gap": false }
+    },
+    {
       "name": "decimal dose taper without floating-point drift",
       "today": "2025-03-05",
       "record": { "start": "2025-03-01", "startSupply": 3, "dailyDose": 0.5, "deliveries": [], "doseChanges": [["2025-03-05", 0.25]] },

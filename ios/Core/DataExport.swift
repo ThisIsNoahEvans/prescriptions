@@ -56,7 +56,8 @@ enum DataExport {
         ].map(textCell))
 
         let rows = sortedPrescriptions(library.prescriptions).map { prescription -> String in
-            let supply = prescription.supply(on: today)
+            let stock = prescription.supply(on: today)
+            let supply = prescription.isPaused ? nil : stock
             let active = prescription.received
             let lastDelivery = active.map(\.date).max()?.iso ?? ""
             let category = library.category(prescription.categoryID)?.name ?? ""
@@ -66,9 +67,9 @@ enum DataExport {
             return csvRow([
                 textCell(prescription.name),
                 textCell(category),
-                textCell(prescription.isAsNeeded ? "As needed" : "Daily"),
+                textCell(prescription.isPaused ? "Paused" : prescription.isAsNeeded ? "As needed" : "Daily"),
                 numCell(dailyDose),
-                numCell(supply.map { $0.remaining.display } ?? ""),
+                numCell(stock.map { $0.remaining.display } ?? ""),
                 numCell(supply.map { String($0.daysLeft) } ?? ""),
                 textCell(supply.flatMap { $0.hasCoverage ? $0.lastDay.iso : nil } ?? ""),
                 textCell(supply?.orderDay.iso ?? ""),
@@ -181,6 +182,7 @@ enum DataExport {
             let packSize: Int
             let dailyDose: Double
             let asNeeded: Bool
+            let pauseLog: [String]
             let startDate: String
             let startSupply: Int
             let reorderBufferDays: Int
@@ -224,6 +226,7 @@ enum DataExport {
                     packSize: p.packSize,
                     dailyDose: NSDecimalNumber(decimal: p.dailyDose).doubleValue,
                     asNeeded: p.isAsNeeded,
+                    pauseLog: (p.pauseLog ?? []).map(\.iso),
                     startDate: p.startDate.iso,
                     startSupply: p.startSupply,
                     reorderBufferDays: p.bufferDays,
@@ -287,12 +290,13 @@ enum DataExport {
         var dueCount = 0
 
         let prescriptionRows = items.map { p -> Report.PrescriptionRow in
-            let supply = p.supply(on: today)
+            let stock = p.supply(on: today)
+            let supply = p.isPaused ? nil : stock
             let isDue = supply?.needsOrder ?? false
             if isDue { dueCount += 1 }
             let category = library.category(p.categoryID)?.name ?? ""
-            let dose = p.isAsNeeded ? "As needed" : "\(p.dailyDose.display) / day"
-            let supplyText = p.isAsNeeded
+            let dose = p.isPaused ? "Paused" : p.isAsNeeded ? "As needed" : "\(p.dailyDose.display) / day"
+            let supplyText = p.isPaused ? (stock?.remaining.display ?? "—") : p.isAsNeeded
                 ? "—"
                 : supply.map { "\($0.remaining.display) (\($0.daysLeft)d)" } ?? "—"
             let lastCovered = supply.flatMap { $0.hasCoverage ? $0.lastDay.iso : nil } ?? "—"

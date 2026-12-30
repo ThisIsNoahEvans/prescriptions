@@ -49,7 +49,9 @@ struct CloudCodec: Sendable {
             photos: try photos(data, id: id),
             categoryID: data["categoryId"] as? String, notes: data["notes"] as? String ?? "",
             thresholds: offsets(data["emailThresholds"]), bufferDays: buffer ?? 10,
-            tabletIcon: tabletIcon(data["tabletIcon"]), order: order(data["order"]), createdAt: created.dateValue()
+            tabletIcon: tabletIcon(data["tabletIcon"]), order: order(data["order"]),
+            pauseLog: (data["pauseLog"] as? [Timestamp])?.map { Day(webDate: $0.dateValue()) },
+            createdAt: created.dateValue()
         )
         try record.validate()
         return record
@@ -141,6 +143,8 @@ struct CloudCodec: Sendable {
         case .category(_, let value): return ["categoryId": value.map { $0 as Any } ?? FieldValue.delete()]
         case .thresholds(_, let value): return ["emailThresholds": value.map { $0 as Any } ?? FieldValue.delete()]
         case .buffer(_, let value): return ["reorderBufferDays": value]
+        case .tracking(let previous, let date):
+            return ["pauseLog": ((previous ?? []) + [date]).map { Timestamp(date: $0.webDate) }]
         case .order(_, let value):
             return ["order": value.map {
                 ["date": Timestamp(date: $0.date.webDate), "logCount": $0.logCount] as [String: Any] as Any

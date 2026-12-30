@@ -12,6 +12,7 @@ export interface SupplyCase {
     startSupply: number;
     dailyDose: number;
     deliveries: Array<[string, number]>;
+    pauseLog?: string[];
     corrections?: Array<[number, string, number]>;
     doseChanges?: Array<[string, number]>;
     reorderBufferDays?: number;
