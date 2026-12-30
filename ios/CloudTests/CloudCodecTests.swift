@@ -132,3 +132,13 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
         #expect(try codec.prescription(id: record.id, data: data).tabletIcon == nil)
     }
 }
+
+@Test func expiryDateRoundTripsAsAStoredDay() throws {
+    let expiry = Day().adding(10)
+    var record = Prescription(name: "Example", packSize: 14, dailyDose: 1, startDate: Day(), startSupply: 14)
+    record.expiryDate = expiry
+    let data = try codec.newPrescription(record)
+    #expect(try codec.prescription(id: record.id, data: data).expiryDate == expiry)
+    let clear = codec.edit(.expiryDate(from: expiry, to: nil))
+    #expect(clear["expiryDate"] is FieldValue)
+}

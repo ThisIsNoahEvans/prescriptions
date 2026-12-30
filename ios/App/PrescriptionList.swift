@@ -354,7 +354,7 @@ private struct PrescriptionRow: View {
                 CategoryLabel(category: category).font(.caption).foregroundStyle(Color.supportingText)
             }
             if item.record.isAsNeeded {
-                Text("As needed · No reminders").font(.subheadline)
+                Text("As needed · No stock reminders").font(.subheadline)
                 if let order = item.order {
                     Label(order.label, systemImage: "shippingbox").font(.subheadline.weight(.medium))
                 }

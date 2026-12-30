@@ -123,7 +123,7 @@ struct AlertSettings: View {
                     }
                 }
             } footer: {
-                Text("Alerts cover your reminder days, reorder date and last covered day. Dates are combined into one notification. Medication names stay private.")
+                Text("Alerts cover your reminder days, reorder date, last covered day and expiry dates. Dates are combined into one notification. Medication names stay private.")
             }
             Section {
                 LabeledContent("Days before last covered day",

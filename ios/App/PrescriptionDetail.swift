@@ -39,7 +39,7 @@ struct PrescriptionDetail: View {
                         .accessibilityIdentifier("delivery.add")
                         orderRows(record)
                     } footer: {
-                        Text(record.isAsNeeded ? "Check the pack for remaining stock. No estimates or reminders." :
+                        Text(record.isAsNeeded ? "Check the pack for remaining stock. No stock estimates or reorder reminders." :
                              "Estimated from your daily amount. Check the pack for the actual number left.")
                     }
 
@@ -50,6 +50,9 @@ struct PrescriptionDetail: View {
                         }
                         if !record.isAsNeeded { LabeledContent("Tablets per day", value: record.dailyDose.display) }
                         LabeledContent("Pack size", value: "\(record.packSize)")
+                        if let expiry = record.expiryDate {
+                            LabeledContent(expiry < session.today ? "Expired" : "Expiry date", value: expiry.full)
+                        }
                         LabeledContent("Start date", value: record.startDate.full)
                         LabeledContent("Starting supply", value: "\(record.startSupply)")
                         LabeledContent("Category") {

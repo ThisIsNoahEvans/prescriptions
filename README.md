@@ -23,6 +23,12 @@ Each reorder reminder is sent once, on the day its threshold falls on. If that d
 
 A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.
 
+## Expiry dates
+
+Set an optional expiry date when adding a prescription, or change or clear it from the web card or iPhone editor. It appears in the tracker calendar even for as-needed prescriptions. Logging a delivery leaves this date unchanged. Update it when the expiry changes.
+
+The daily email job sends one warning per expiry date, starting seven days before expiry and catching up through the date itself. With local iPhone alerts enabled, the phone schedules reminders a week before and on the expiry date. The date has no effect on stock estimates or reorder reminders.
+
 ## Logging a pharmacy delivery
 
 On the web, **Log pharmacy delivery** (shown once you have two or more prescriptions) records one collection for several of them. Pick the date, tick what you collected, change any quantities, then check the list before saving. Each prescription gets its own delivery.

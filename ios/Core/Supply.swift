@@ -143,11 +143,12 @@ extension Prescription {
 
 struct AgendaEvent: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
-        case delivery(Delivery), reorder, runOut
+        case delivery(Delivery), reorder, runOut, expiry
         var title: String {
             switch self {
             case .delivery(let entry): return "Delivery · \(entry.quantity) tablets"
             case .reorder: return "Reorder"
+            case .expiry: return "Expiry date"
             case .runOut: return "Last covered day"
             }
         }
@@ -156,6 +157,7 @@ struct AgendaEvent: Identifiable, Equatable, Sendable {
             switch self {
             case .delivery: return "shippingbox.fill"
             case .reorder: return "cart.fill"
+            case .expiry: return "hourglass"
             case .runOut: return "calendar.badge.clock"
             }
         }
@@ -169,6 +171,7 @@ struct AgendaEvent: Identifiable, Equatable, Sendable {
         switch kind {
         case .delivery(let entry): return "\(prescriptionID):delivery:\(entry.id)"
         case .reorder: return "\(prescriptionID):reorder:\(date.iso)"
+        case .expiry: return "\(prescriptionID):expiry:\(date.iso)"
         case .runOut: return "\(prescriptionID):last:\(date.iso)"
         }
     }
@@ -180,6 +183,9 @@ extension Library {
             let id = prescription.id
             var events = prescription.received.map {
                 AgendaEvent(date: $0.date, prescriptionID: id, kind: .delivery($0))
+            }
+            if let expiry = prescription.expiryDate {
+                events.append(.init(date: expiry, prescriptionID: id, kind: .expiry))
             }
             let forecast = prescription.reminderForecast(from: today)
             for (index, supply) in forecast.enumerated() {
