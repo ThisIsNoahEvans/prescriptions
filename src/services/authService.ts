@@ -23,6 +23,7 @@ import {
   unlink,
   deleteUser,
 } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getFirebaseAuth } from '../firebase/config';
 
 /**
@@ -296,3 +297,17 @@ export async function deleteAccount(user: User): Promise<void> {
   await deleteUser(user);
 }
 
+
+// An unverified user cannot list records. Let the server clear only this
+// account's tracker data, then let Firebase Auth enforce recent login again.
+export async function deleteUnverifiedAccount(user: User, password: string): Promise<void> {
+  const auth = getFirebaseAuth();
+  await reauthenticateWithPassword(user, password);
+  if (auth.currentUser !== user || user.emailVerified) throw new Error('Account changed');
+  const clear = httpsCallable<{ confirmUid: string }, { cleared: boolean }>(
+    getFunctions(auth.app), 'clearUnverifiedPrescriptions'
+  );
+  const result = await clear({ confirmUid: user.uid });
+  if (result.data.cleared !== true || auth.currentUser !== user) throw new Error('Cleanup incomplete');
+  await deleteUser(user);
+}

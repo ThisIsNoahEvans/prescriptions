@@ -136,3 +136,5 @@ export const checkReorderDates = scheduler.onSchedule(
       console.log(`Reorder check completed. Emails sent: ${emailsSent}, Accounts skipped: ${skipped}, Errors: ${errors}`);
     })
 );
+
+export { clearUnverifiedPrescriptions } from './unverifiedCleanup';
