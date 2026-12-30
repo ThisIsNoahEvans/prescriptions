@@ -15,6 +15,34 @@ final class StockAlerts {
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
 
+    @ObservationIgnored private weak var currentTracker: Tracker?
+    @ObservationIgnored private var lastAttempt: Day?
+    @ObservationIgnored private var holidays = Set(
+        UserDefaults.standard.stringArray(forKey: "bankHolidayDates") ?? Array(WorkingDays.bundled)
+    )
+
+    // Schedule immediately from local dates. Refresh only the public calendar,
+    // then replan for the active library if the dates have changed.
+    private func refreshHolidays() {
+        let today = Day()
+        guard lastAttempt != today else { return }
+        lastAttempt = today
+        Task {
+            struct Event: Decodable { let date: String }
+            struct Division: Decodable { let events: [Event] }
+            let request = URLRequest(url: URL(string: "https://www.gov.uk/bank-holidays.json")!, timeoutInterval: 5)
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let feed = try? JSONDecoder().decode([String: Division].self, from: data),
+                  let events = feed["england-and-wales"]?.events, !events.isEmpty else { return }
+            let dates = Set(events.map(\.date))
+            guard dates != holidays else { return }
+            holidays = dates
+            UserDefaults.standard.set(Array(dates), forKey: "bankHolidayDates")
+            if let currentTracker { reconcile(currentTracker) }
+        }
+    }
+
     func requestPermission() async throws -> Bool {
         let granted = try await center.requestAuthorization(options: [.alert, .sound])
         denied = !granted
@@ -22,10 +50,13 @@ final class StockAlerts {
     }
 
     func reconcile(_ tracker: Tracker?, clearDelivered: Bool = false) {
+        currentTracker = tracker
         revision += 1
         failure = nil
         if let tracker, tracker.active, tracker.journal.reminders.enabled {
-            nextPlan = ReminderPlan(library: tracker.library, settings: tracker.journal.reminders, now: .now)
+            refreshHolidays()
+            nextPlan = ReminderPlan(library: tracker.library, settings: tracker.journal.reminders,
+                                    now: .now, holidays: holidays)
         } else {
             nextPlan = nil
         }

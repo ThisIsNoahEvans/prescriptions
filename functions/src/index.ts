@@ -4,6 +4,7 @@ import * as scheduler from 'firebase-functions/v2/scheduler';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { bankHolidays } from './utils/workingDays';
 import { sendUserReminders } from './reminderSelection';
 import sgMail from '@sendgrid/mail';
 
@@ -70,6 +71,8 @@ export const checkReorderDates = scheduler.onSchedule(
       let emailsSent = 0;
       let errors = 0;
 
+      const holidays = await bankHolidays();
+
       // Process each user
       for (const userId of userIds) {
         // Get user's email and display name from Auth
@@ -131,7 +134,9 @@ export const checkReorderDates = scheduler.onSchedule(
             html: message.html,
           }),
           // Updates this one field, and fails if the record was just deleted.
-          (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ ...sent })
+          (prescriptionId, sent) => prescriptionsRef.doc(prescriptionId).update({ ...sent }),
+          new Date(),
+          holidays
         );
         emailsSent += result.emailsSent;
         errors += result.errors;

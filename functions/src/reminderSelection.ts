@@ -1,4 +1,5 @@
 import { isPaused } from './utils/supplyMath';
+import { reminderDay } from './utils/workingDays';
 import { logSafeError } from './utils/safeLog';
 import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
@@ -87,11 +88,11 @@ export const RUN_OUT_CATCH_UP_DAYS = 7;
  * True if a reminder at least as urgent as `thresholdDays` was already sent
  * for this run-out date. A delivery that moves the run-out date starts afresh.
  */
-function alreadyReminded(stored: unknown, lastDay: CivilDay, thresholdDays: number): boolean {
+function alreadyReminded(stored: unknown, lastDay: CivilDay, thresholdDays: number, holidays?: ReadonlySet<CivilDay>): boolean {
   const sent = stored as Partial<SentReorderReminder> | null | undefined;
   return sent?.lastDay === lastDay
     && typeof sent.thresholdDays === 'number'
-    && sent.thresholdDays <= thresholdDays;
+    && reminderDay(lastDay, sent.thresholdDays, holidays) >= reminderDay(lastDay, thresholdDays, holidays);
 }
 
 /** True if a reminder for this date was already sent. */
@@ -128,7 +129,8 @@ export function prescriptionFromSnapshot(snapshot: PrescriptionSnapshot): Prescr
 export function selectReminders(
   snapshots: Iterable<PrescriptionSnapshot>,
   defaultThresholds: number[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  holidays?: ReadonlySet<CivilDay>
 ): ReminderSelection {
   const today = accountDay(now);
   const expiry = new Map<string, ReminderSelection['expiry'][number]>();
@@ -187,10 +189,12 @@ export function selectReminders(
       ? prescription.emailThresholds
       : defaultThresholds;
 
-    const due = thresholds.map(Number).filter((days) => supplyInfo.lastDay - days <= today);
+    const due = thresholds.map(Number).filter((days) => reminderDay(lastDay, days, holidays) <= today);
     if (due.length === 0) continue;
-    const thresholdDays = Math.min(...due);
-    if (alreadyReminded(prescription.reorderReminder, supplyInfo.lastDay, thresholdDays)) continue;
+    // A 12-calendar-day reminder can follow the 10-working-day reminder.
+    const thresholdDays = due.reduce((latest, days) =>
+      reminderDay(lastDay, days, holidays) > reminderDay(lastDay, latest, holidays) ? days : latest);
+    if (alreadyReminded(prescription.reorderReminder, lastDay, thresholdDays, holidays)) continue;
 
     reorder.set(prescriptionId, {
       prescriptionId,
@@ -280,9 +284,10 @@ export async function sendUserReminders(
   recipient: { email: string; name: string },
   send: ReminderSender,
   record: ReminderRecorder,
-  now: Date = new Date()
+  now: Date = new Date(),
+  holidays?: ReadonlySet<CivilDay>
 ): Promise<{ emailsSent: number; errors: number }> {
-  const selection = selectReminders(snapshots, defaultThresholds, now);
+  const selection = selectReminders(snapshots, defaultThresholds, now, holidays);
   let emailsSent = 0;
   let errors = 0;
 

@@ -81,6 +81,7 @@ test('two prescriptions without embedded IDs meeting a threshold appear together
   assert.equal(mailer.sent[0].subject, 'Reorder Reminders: 2 Prescription(s)');
   assert.match(mailer.sent[0].html, /Alpha/);
   assert.match(mailer.sent[0].html, /Bravo/);
+  assert.match(mailer.sent[0].html, /10 working days/);
 });
 
 test('a stale embedded id never merges two documents', () => {
@@ -231,8 +232,8 @@ async function logged<T>(work: () => Promise<T>): Promise<{ value: T; output: st
   return { value, output };
 }
 
-test('a threshold that fell yesterday is caught up once', async () => {
-  // Last day is in 9 days, so the 10-day threshold was yesterday.
+test('a missed threshold is caught up once', async () => {
+  // Last day is in 9 days, so the working-day threshold has passed.
   const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 10, dailyDose: 1 } });
   assert.deepEqual((await run(0)).subjects, ['Reorder Reminder: Alpha']);
   assert.deepEqual(stored('doc-a').reorderReminder, { lastDay: daysFromToday(9).getTime() / DAY_MS, thresholdDays: 10 });
@@ -246,7 +247,7 @@ test('daily runs send each threshold once, on its day', async () => {
   const { run } = account({ 'doc-a': { name: 'Alpha', startSupply: 15, dailyDose: 1, emailThresholds: [10, 5] } });
   const days: number[] = [];
   for (let day = 0; day < 14; day++) if ((await run(day)).subjects.length > 0) days.push(day);
-  assert.deepEqual(days, [4, 9]);
+  assert.deepEqual(days, [1, 9]);
 });
 
 test('several missed thresholds give one reminder, for the most urgent', async () => {
@@ -273,10 +274,10 @@ test('a delivery that moves the run-out date starts the reminders again', async 
   const { run, stored } = account({ 'doc-a': { name: 'Alpha', startSupply: 9, dailyDose: 1 } });
   assert.equal((await run(0)).emailsSent, 1);
   stored('doc-a').supplyLog = [{ date: ts(daysFromToday(1)), quantity: 28 }];
-  // Last day is now day 36, so the 10-day threshold is day 26.
+  // Last day is now day 36, so the 10-day threshold is day 22.
   assert.equal((await run(1)).emailsSent, 0);
-  assert.equal((await run(25)).emailsSent, 0);
-  assert.equal((await run(27)).emailsSent, 1); // day 26 was missed
+  assert.equal((await run(21)).emailsSent, 0);
+  assert.equal((await run(27)).emailsSent, 1); // day 22 was missed
   assert.equal((await run(28)).emailsSent, 0);
 });
 
@@ -414,8 +415,8 @@ test('as-needed records never trigger reorder or run-out mail, even with stale d
 
 test('scheduled dose changes drive reorder reminder dates', async () => {
   // 2/day for 7 days (days 0..6 = 14 tablets), then 1/day (16 more days = days 7..22).
-  // Without taper, 30 tablets at 2/day would last 15 days (last day 14, 10-day threshold due on day 4).
-  // With taper, last day is day 22, so 10-day threshold is NOT due on day 4, and IS due on day 12.
+  // Without taper, 30 tablets at 2/day would last 15 days (last day 14, working-day threshold due on day 1).
+  // With taper, last day is day 22, so 10-day threshold is NOT due on day 4, and IS due on day 8.
   const { run, stored } = account({
     'doc-a': {
       name: 'Tapered',
@@ -426,8 +427,8 @@ test('scheduled dose changes drive reorder reminder dates', async () => {
     },
   });
   assert.equal((await run(4)).emailsSent, 0);
-  assert.equal((await run(11)).emailsSent, 0);
-  assert.deepEqual((await run(12)).subjects, ['Reorder Reminder: Tapered']);
+  assert.equal((await run(7)).emailsSent, 0);
+  assert.deepEqual((await run(8)).subjects, ['Reorder Reminder: Tapered']);
   assert.equal((await run(13)).emailsSent, 0);
 
   // Increasing dose from day 14 to 2/day moves lastDay earlier, triggering a fresh reminder.
@@ -499,4 +500,12 @@ test('pause silences expiry email until tracking resumes within the warning wind
   };
   assert.equal(selection([-4]).expiry.length, 0);
   assert.equal(selection([-4, 0]).expiry.length, 1);
+});
+
+test('a custom calendar reminder can follow the earlier working-day reminder', async () => {
+  const { run } = account({ rx: { name: 'Test', startSupply: 15, dailyDose: 1, emailThresholds: [10, 12] } });
+  assert.equal((await run(0)).emailsSent, 0);
+  assert.equal((await run(1)).emailsSent, 1);
+  assert.equal((await run(2)).emailsSent, 1);
+  assert.equal((await run(3)).emailsSent, 0);
 });

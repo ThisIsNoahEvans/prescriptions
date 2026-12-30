@@ -133,6 +133,7 @@ struct AlertSettings: View {
             } header: {
                 Text(tracker.cloud ? "Email and local reminders" : "Default reminders")
             } footer: {
+                Text("10 means working days in England and Wales. Other values count calendar days.")
                 Text(tracker.cloud ?
                      "Account defaults also control email reminders. Email uses the website estimate and may arrive on different dates. Switching off local notifications doesn’t disable email." :
                      "You can choose different days for each prescription.")

@@ -19,6 +19,10 @@ The web app, the reminder emails and the iPhone app work out stock the same way:
 
 "Today" is your device's date in the web app. Reminder emails are sent at 09:00 UTC and use that day's UTC date. That is the same as your local date anywhere from UTC−9 to UTC+14. The web app and the reminder job share the same code for this arithmetic (`src/utils/supplyMath.ts`, `src/utils/civilDay.ts` and `src/utils/deliveryCorrections.ts`, copied into `functions/src/utils/`).
 
+The default reminder falls 10 working days before the last covered day. A reminder value of 10 skips weekends and bank holidays in England and Wales, including substitute days. All other values and delivery times count calendar days. For example, if the last covered day is 5 January 2027, the reminder falls on 17 December 2026.
+
+The email job and iPhone alerts refresh the public [GOV.UK bank holiday calendar](https://www.gov.uk/bank-holidays.json) without sending prescription or account data. The phone keeps the last downloaded dates. If the feed is unavailable and there is no cached calendar, both use bundled dates for 2025 through 2029. Outside the available dates only weekends are excluded.
+
 Each reorder reminder is sent once, on the day its threshold falls on. If that day's run was missed, or you add a prescription that is already inside its threshold, the next run sends it. Only the most urgent reminder due is sent. A delivery that moves the run-out date starts the reminders again.
 
 A separate email is sent once on the run-out day if no delivery is logged that day. If that day's run was missed, the next run within seven days sends it, unless a delivery has been logged since.

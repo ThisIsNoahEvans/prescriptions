@@ -451,7 +451,7 @@ export function AddPrescriptionForm({
                 Email Reminder Thresholds (Optional)
               </label>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-                Days before run out date to receive email reminders. Leave empty to use default settings. Separate from reorder date.
+                Days before run out date to receive email reminders. Leave empty to use default settings. Separate from reorder date. A value of 10 skips weekends and bank holidays in England and Wales. Other values count calendar days.
               </p>
               <div className="flex gap-2 mb-2">
                 <input
@@ -485,7 +485,7 @@ export function AddPrescriptionForm({
                       key={threshold}
                       className="flex items-center gap-2 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 rounded-lg"
                     >
-                      <span className="text-sm font-medium">{threshold} days</span>
+                      <span className="text-sm font-medium">{threshold} {threshold === 10 ? 'working days' : 'days'}</span>
                       <button
                         type="button"
                         onClick={() => setEmailThresholds(emailThresholds.filter(t => t !== threshold))}
