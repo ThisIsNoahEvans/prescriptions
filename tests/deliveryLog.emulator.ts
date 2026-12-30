@@ -20,7 +20,7 @@ test('concurrent deliveries and retries preserve existing prescription data', as
     t.after(() => deleteApp(app));
     const db = getFirestore(app);
     connectFirestoreEmulator(db, '127.0.0.1', 18551, {
-      mockUserToken: { sub: 'synthetic-owner' },
+      mockUserToken: { sub: 'synthetic-owner', email_verified: true },
     });
     return doc(db, 'users', 'synthetic-owner', 'prescriptions', id);
   }
@@ -74,7 +74,7 @@ test('corrections keep the log, reject stale edits and tolerate retries', async 
   const app = initializeApp({ projectId: 'demo-delivery' }, 'corrections');
   t.after(() => deleteApp(app));
   const db = getFirestore(app);
-  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: 'synthetic-owner' } });
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: 'synthetic-owner', email_verified: true } });
   const ref = doc(db, 'users', 'synthetic-owner', 'prescriptions', crypto.randomUUID());
   const day = (iso: string) => Timestamp.fromDate(new Date(iso));
   const legacy = { date: day('2026-12-01'), quantity: 280 };
@@ -120,7 +120,7 @@ test('a pharmacy collection appends one delivery per prescription under the owne
   const app = initializeApp({ projectId: 'demo-delivery' }, 'pharmacy');
   t.after(() => deleteApp(app));
   const db = getFirestore(app);
-  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: 'synthetic-owner' } });
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: 'synthetic-owner', email_verified: true } });
   const ref = (id: string) => doc(db, 'users', 'synthetic-owner', 'prescriptions', id);
   const day = new Date('2026-12-01');
   const date = Timestamp.fromDate(day);
