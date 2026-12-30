@@ -95,18 +95,16 @@ function OpenDeleteAccountModal({
           </button>
         </div>
 
-      {showReauthModal && (
-        <ReauthenticateModal
-          user={user}
-          isOpen
-          onClose={() => setShowReauthModal(false)}
-          onSuccess={handleReauthSuccess}
-          onError={(message) => {
-            setShowReauthModal(false);
-            onError(message);
-          }}
-        />
-      )}
+      <ReauthenticateModal
+        user={user}
+        isOpen={showReauthModal}
+        onClose={() => setShowReauthModal(false)}
+        onSuccess={handleReauthSuccess}
+        onError={(message) => {
+          setShowReauthModal(false);
+          onError(message);
+        }}
+      />
     </Modal>
   );
 }

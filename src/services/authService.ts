@@ -148,23 +148,37 @@ export async function completeTotpMFAEnrollment(
   await multiFactor(user).enroll(multiFactorAssertion, 'TOTP Authenticator');
 }
 
+// A successful first factor can still require an authenticator code.
+// Only a null result means reauthentication has finished.
+async function reauthenticate(request: Promise<unknown>): Promise<MultiFactorResolver | null> {
+  try {
+    await request;
+    return null;
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'auth/multi-factor-auth-required') {
+      return getMultiFactorResolver(getFirebaseAuth(), error as MultiFactorError);
+    }
+    throw error;
+  }
+}
+
 /**
  * Re-authenticate user with password (for email/password users)
  */
-export async function reauthenticateWithPassword(user: User, password: string): Promise<void> {
+export async function reauthenticateWithPassword(user: User, password: string): Promise<MultiFactorResolver | null> {
   if (!user.email) {
     throw new Error('User email is required for re-authentication');
   }
   const credential = EmailAuthProvider.credential(user.email, password);
-  await reauthenticateWithCredential(user, credential);
+  return reauthenticate(reauthenticateWithCredential(user, credential));
 }
 
 /**
  * Re-authenticate user with Google (for Google sign-in users)
  */
-export async function reauthenticateWithGoogle(user: User): Promise<void> {
+export async function reauthenticateWithGoogle(user: User): Promise<MultiFactorResolver | null> {
   const provider = new GoogleAuthProvider();
-  await reauthenticateWithPopup(user, provider);
+  return reauthenticate(reauthenticateWithPopup(user, provider));
 }
 
 /**

@@ -7,7 +7,7 @@ import type { User } from 'firebase/auth';
 import { captureConsole } from './support/captureConsole';
 import {
   ALICE, BOB, BUCKET, addDoc, addPhoto, addPrescription, deleteAccount,
-  docsFor, downloadUrl, fake, firestore, objectsFor, reauthenticateWithPassword, resetFake, storage,
+  docsFor, downloadUrl, fake, firestore, objectsFor, reauthenticateWithPassword, resolveMfaSignIn, resetFake, storage,
 } from './support/deletionFixtures';
 import { PrescriptionChangedError } from '../src/services/deletionErrors';
 
@@ -232,4 +232,37 @@ test('an interrupted Auth delete explains what remains and requires fresh verifi
   assert.equal(reauthenticateWithPassword.mock.callCount(), 2);
   assert.equal(deleteAccount.mock.callCount(), 2);
   assert.equal(props.onConfirm.mock.callCount(), 1);
+});
+
+test('cancelling while verification is pending ignores a late success', async t => {
+  const { props } = await startDeletion(t);
+  let finish!: () => void;
+  reauthenticateWithPassword.mock.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(null);
+  }));
+  await verify();
+  await click('Cancel');
+  await act(async () => finish());
+  assert.deepEqual(fake.log, []);
+  assert.equal(props.onConfirm.mock.callCount(), 0);
+  assert.equal(button('Delete Account').disabled, false);
+});
+
+test('an MFA challenge must be completed before deleting anything', async t => {
+  const { props } = await startDeletion(t);
+  const challenge = { hints: [{ uid: 'test-factor' }] };
+  reauthenticateWithPassword.mock.mockImplementationOnce(async () => challenge);
+  await verify();
+  assert.deepEqual(fake.log, []);
+  await click('Cancel');
+  assert.deepEqual(fake.log, []);
+  await click('Delete Account');
+  reauthenticateWithPassword.mock.mockImplementationOnce(async () => challenge);
+  await verify();
+  assert.deepEqual(fake.log, []);
+  await type('reauth-code', '123456');
+  await click('Continue');
+  assert.deepEqual(resolveMfaSignIn.mock.calls[0].arguments, [challenge, '123456']);
+  assert.equal(props.onConfirm.mock.callCount(), 1);
+  assert.equal(deleteAccount.mock.callCount(), 1);
 });

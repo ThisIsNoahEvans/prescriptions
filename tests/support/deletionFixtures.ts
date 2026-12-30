@@ -181,11 +181,12 @@ export const deleteAccount = mock.fn(async () => {
   fake.log.push('auth:delete');
 });
 
-export const reauthenticateWithPassword = mock.fn(async () => {});
+export const reauthenticateWithPassword = mock.fn(async (): Promise<object | null> => null);
+export const resolveMfaSignIn = mock.fn(async () => ({ uid: ALICE }));
 
 mock.module('firebase/firestore', { namedExports: { ...await import('firebase/firestore'), ...firestore } });
 mock.module('firebase/storage', { namedExports: { ...await import('firebase/storage'), ...storage } });
 mock.module('../../src/firebase/config.ts', { namedExports: config });
 mock.module('../../src/services/authService.ts', {
-  namedExports: { deleteAccount, reauthenticateWithPassword, reauthenticateWithGoogle: mock.fn() },
+  namedExports: { deleteAccount, reauthenticateWithPassword, resolveMfaSignIn, reauthenticateWithGoogle: mock.fn() },
 });
