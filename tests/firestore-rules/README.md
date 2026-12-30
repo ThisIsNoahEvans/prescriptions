@@ -12,7 +12,7 @@ They check that:
 
 ## Run
 
-You need the Firebase CLI (`firebase`), Node.js 22 or newer and a JDK the CLI accepts. firebase-tools 16 and its Firestore emulator 1.23 need JDK 25 or newer; older CLI releases accepted JDK 21.
+You need the Firebase CLI (`firebase`), Node.js 22 or newer and a JDK the CLI accepts. Firebase CLI 16 and its Firestore emulator 1.23 require JDK 25 or newer, as used by the [iOS cloud tests](../../ios/README.md#checks). CI pins Firebase CLI 15.32.1 and uses JDK 21 for the rules tests.
 
 ```sh
 cd tests/firestore-rules
