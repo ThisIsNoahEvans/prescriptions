@@ -14,4 +14,4 @@ udid=$(xcrun simctl list devices available --json | jq -er '
 exec xcodebuild -project Prescriptions.xcodeproj -scheme Prescriptions \
   -destination "platform=iOS Simulator,id=$udid" \
   -parallel-testing-enabled NO -only-testing:PrescriptionsUITests \
-  CODE_SIGNING_ALLOWED=NO test
+  "$@" CODE_SIGNING_ALLOWED=NO test
