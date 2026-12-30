@@ -169,3 +169,26 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     #expect(!resumed.isPaused)
     #expect(resumed.supply(on: start.adding(4))?.remaining == 12)
 }
+
+@Test func scheduledDoseRoundTripAndSingleFieldEdits() throws {
+    let start = Day(webDate: Date(timeIntervalSince1970: 1_786_060_800))
+    let change = DoseChange(effectiveDate: start.adding(7), dailyDose: 0.25)
+    let record = Prescription(name: "Pack", packSize: 14, dailyDose: 2, doseChanges: [change],
+                              startDate: start, startSupply: 14, createdAt: start.webDate)
+    var payload = try codec.newPrescription(record)
+    #expect(try codec.prescription(id: record.id, data: payload) == record)
+    let edit = codec.edit(.doseChanges(from: nil, to: [change]))
+    let entries = try #require(edit["doseChanges"] as? [[String: Any]])
+    #expect(edit.count == 1 && entries.count == 1)
+    #expect((entries[0]["effectiveDate"] as? Timestamp)?.dateValue() == change.effectiveDate.webDate)
+    #expect(entries[0]["dailyDose"] as? Double == 0.25)
+    #expect(codec.edit(.doseChanges(from: [change], to: nil))["doseChanges"] is FieldValue)
+    for invalid: Any in [Array(repeating: entries[0], count: 11),
+                         [["effectiveDate": "tomorrow", "dailyDose": 1]],
+                         [entries[0].merging(["extra": 1]) { _, new in new }],
+                         [entries[0].merging(["dailyDose": true]) { _, new in new }],
+                         [entries[0].merging(["dailyDose": 0]) { _, new in new }]] {
+        payload["doseChanges"] = invalid
+        #expect(throws: TrackerError.self) { try codec.prescription(id: record.id, data: payload) }
+    }
+}

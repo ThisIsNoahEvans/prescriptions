@@ -42,8 +42,18 @@ struct CloudCodec: Sendable {
                                       quantity: quantity, correctedAt: correctedAt.dateValue())
         }
         let buffer = integer(data["reorderBufferDays"]).flatMap { Thresholds.range.contains($0) ? $0 : nil }
+        guard let schedule = (data["doseChanges"] ?? [[String: Any]]()) as? [[String: Any]],
+              schedule.count <= DoseChange.limit else { throw TrackerError.invalidData }
+        let changes = try schedule.map { entry -> DoseChange in
+            guard entry.count == 2, let date = entry["effectiveDate"] as? Timestamp,
+                  let raw = number(entry["dailyDose"]),
+                  let amount = Decimal(string: raw.stringValue, locale: Locale(identifier: "en_US_POSIX"))
+            else { throw TrackerError.invalidData }
+            return DoseChange(effectiveDate: Day(webDate: date.dateValue()), dailyDose: amount)
+        }
         let record = Prescription(
             id: id, name: name, packSize: packSize, dailyDose: dose,
+            doseChanges: changes.isEmpty ? nil : changes,
             asNeeded: data["asNeeded"] as? Bool, startDate: Day(webDate: start.dateValue()),
             startSupply: amount, deliveries: entries, corrections: corrections,
             photos: try photos(data, id: id),
@@ -115,6 +125,11 @@ struct CloudCodec: Sendable {
          "correctedAt": Timestamp(date: correction.correctedAt)]
     }
 
+    private func scheduleData(_ changes: [DoseChange]) -> [[String: Any]] {
+        changes.map { ["effectiveDate": Timestamp(date: $0.effectiveDate.webDate),
+                       "dailyDose": NSDecimalNumber(decimal: $0.dailyDose).doubleValue] }
+    }
+
     func newPrescription(_ record: Prescription) throws -> [String: Any] {
         try record.validate()
         guard record.photos.isEmpty, record.deliveries.isEmpty, record.corrections.isEmpty else { throw TrackerError.invalidData }
@@ -128,6 +143,7 @@ struct CloudCodec: Sendable {
         if record.isAsNeeded {
             data["asNeeded"] = true
         } else {
+            if let changes = record.doseChanges { data["doseChanges"] = scheduleData(changes) }
             data["reorderBufferDays"] = record.bufferDays
             if let thresholds = record.thresholds { data["emailThresholds"] = thresholds }
         }
@@ -149,6 +165,8 @@ struct CloudCodec: Sendable {
             return ["tabletIcon": value.map { iconData($0) as Any } ?? FieldValue.delete()]
         case .notes(_, let value): return ["notes": value.isEmpty ? FieldValue.delete() as Any : value]
         case .category(_, let value): return ["categoryId": value.map { $0 as Any } ?? FieldValue.delete()]
+        case .doseChanges(_, let value):
+            return ["doseChanges": value.map { scheduleData($0) as Any } ?? FieldValue.delete()]
         case .thresholds(_, let value): return ["emailThresholds": value.map { $0 as Any } ?? FieldValue.delete()]
         case .buffer(_, let value): return ["reorderBufferDays": value]
         case .tracking(let previous, let date):

@@ -174,11 +174,18 @@ struct TabletIcon: Codable, Equatable, Sendable {
     }
 }
 
+struct DoseChange: Codable, Equatable, Sendable {
+    static let limit = 10
+    let effectiveDate: Day
+    let dailyDose: Decimal
+}
+
 struct Prescription: Identifiable, Codable, Equatable, Sendable {
     var id = UUID().uuidString
     var name: String
     var packSize: Int
     var dailyDose: Decimal
+    var doseChanges: [DoseChange]?
     var asNeeded: Bool? // Absent on daily prescriptions, including older saved libraries.
     var isAsNeeded: Bool { asNeeded == true }
     var startDate: Day
@@ -219,6 +226,15 @@ struct Prescription: Identifiable, Codable, Equatable, Sendable {
         }
         guard !dailyDose.isNaN, (isAsNeeded ? dailyDose == 0 : dailyDose > 0), dailyDose <= 1_000_000, dailyDose.exponent >= -6 else {
             throw TrackerError("Enter the daily amount as a positive number with up to six decimal places.")
+        }
+        if let changes = doseChanges {
+            guard !isAsNeeded, changes.count <= DoseChange.limit else {
+                throw TrackerError("Only daily prescriptions can have dose changes, up to ten per prescription.")
+            }
+            guard changes.allSatisfy({ !$0.dailyDose.isNaN && $0.dailyDose > 0 &&
+                $0.dailyDose <= 1_000_000 && $0.dailyDose.exponent >= -6 }) else {
+                throw TrackerError("Enter positive daily amounts up to 1,000,000 with up to six decimal places.")
+            }
         }
         guard Thresholds.range.contains(bufferDays) else {
             throw TrackerError("Enter a reorder lead time between 1 and 3,650 days.")
