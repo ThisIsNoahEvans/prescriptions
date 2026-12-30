@@ -28,10 +28,10 @@ struct PrescriptionEditor: View {
                     Section {
                         Text(original.name).font(.headline)
                         if original.isAsNeeded { Text("As needed") }
-                        else { LabeledContent("Tablets per day", value: original.dailyDose.display) }
+                        else { LabeledContent("Starting tablets per day", value: original.dailyDose.display) }
                         LabeledContent("Pack size", value: "\(original.packSize)")
                     } footer: {
-                        Text("The name, pack, daily amount and starting supply are fixed to preserve the delivery history.")
+                        Text("The name, pack, starting daily amount and starting supply are fixed to preserve the delivery history.")
                     }
                 } else {
                     Section {
@@ -73,6 +73,7 @@ struct PrescriptionEditor: View {
                         }
                     }
                 }
+                if !draft.asNeeded { scheduleSection }
                 Section {
                     CategoryChooser(category: $draft.category)
                     TextField("Notes (optional)", text: $draft.notes, prompt: .fieldHint("Notes (optional)"), axis: .vertical)
@@ -143,6 +144,34 @@ struct PrescriptionEditor: View {
             .notice($error, title: "Check the prescription")
         }
         .interactiveDismissDisabled(changed)
+    }
+
+    private var scheduleSection: some View {
+        Section {
+            if let preview = try? draft.validated(), draft.original != nil || !draft.schedule.isEmpty {
+                LabeledContent("Current tablets per day", value: preview.activeDose(on: session.today).display)
+            }
+            ForEach($draft.schedule) { $row in
+                VStack(alignment: .leading) {
+                    DayPicker(title: "From", selection: $row.date)
+                    NumberRow(title: "Tablets per day", hint: "e.g. 0.5", value: $row.amount,
+                              identifier: "prescription.change.amount", decimal: true)
+                    Button("Remove change", role: .destructive) {
+                        let id = row.id
+                        draft.schedule.removeAll { $0.id == id }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove change from \(row.date.full)")
+                }
+            }
+            if draft.schedule.count < DoseChange.limit {
+                Button("Add dose change") { draft.addDoseChange(today: session.today) }
+            }
+        } header: {
+            Text("Dose changes")
+        } footer: {
+            Text("Each amount applies from its date until the next change. Editing past dates recalculates stock and reminders.")
+        }
     }
 
     private func save() {

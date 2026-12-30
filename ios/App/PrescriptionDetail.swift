@@ -68,7 +68,12 @@ struct PrescriptionDetail: View {
                             if let icon = record.tabletIcon { TabletIconView(icon: icon) }
                             Text(record.name).font(.headline).textSelection(.enabled)
                         }
-                        if !record.isAsNeeded { LabeledContent("Tablets per day", value: record.dailyDose.display) }
+                        if !record.isAsNeeded {
+                            LabeledContent("Tablets per day", value: record.activeDose(on: session.today).display)
+                            if let next = record.dosePhases.dropFirst().first(where: { $0.effectiveDate > session.today }) {
+                                LabeledContent("Next change", value: "\(next.dailyDose.display) per day from \(next.effectiveDate.full)")
+                            }
+                        }
                         LabeledContent("Pack size", value: "\(record.packSize)")
                         if let expiry = record.expiryDate {
                             LabeledContent(expiry < session.today ? "Expired" : "Expiry date", value: expiry.full)

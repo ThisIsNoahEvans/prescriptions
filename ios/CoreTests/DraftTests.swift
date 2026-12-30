@@ -78,3 +78,37 @@ import Testing
     edit.notes = "Updated"
     #expect(try edit.changes() == [.edit(record.id, .notes(from: "", to: "Updated"))])
 }
+
+@Test func scheduleDraftSortsValidatesAndClearsWithConflictProtection() throws {
+    let start = day("2026-05-01")
+    var draft = PrescriptionDraft(today: start, defaults: [10])
+    draft.name = "Pack"
+    draft.pack = "28"
+    draft.amount = "28"
+    draft.daily = "2"
+    draft.addDoseChange(today: start)
+    #expect(draft.schedule.first?.date == start.adding(7))
+    #expect(throws: TrackerError.self) { try draft.validated() }
+    draft.schedule[0].amount = "0.5"
+    draft.schedule.append(.init(date: start.adding(3), amount: "1"))
+    let record = try draft.validated()
+    #expect(record.doseChanges?.map(\.dailyDose) == [1, 0.5])
+    var edit = PrescriptionDraft(original: record, today: start.adding(4), defaults: [10])
+    #expect(try edit.changes().isEmpty)
+    edit.schedule[0].amount = "1.25"
+    #expect(try edit.validated().activeDose(on: start.adding(4)) == 1.25)
+    edit.schedule.removeAll()
+    let clear = FieldEdit.doseChanges(from: record.doseChanges, to: nil)
+    #expect(try edit.changes() == [.edit(record.id, clear)])
+    var concurrent = record
+    concurrent.doseChanges?.removeLast()
+    #expect(throws: TrackerError.self) { try clear.apply(to: &concurrent, checkConflict: true) }
+    for invalid in [start, start.adding(-1), start.adding(7)] {
+        draft.schedule[1].date = invalid
+        #expect(throws: TrackerError.self) { try draft.validated() }
+    }
+    draft.schedule = (1...11).map { .init(date: start.adding($0), amount: "1") }
+    #expect(throws: TrackerError.self) { try draft.validated() }
+    draft.asNeeded = true
+    #expect(try draft.validated().doseChanges == nil)
+}
