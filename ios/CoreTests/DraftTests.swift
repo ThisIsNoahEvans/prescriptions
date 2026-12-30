@@ -112,3 +112,19 @@ import Testing
     draft.asNeeded = true
     #expect(try draft.validated().doseChanges == nil)
 }
+
+@Test func changingDoseExpiryAndRenewalTogetherProducesSeparateWrites() throws {
+    let record = example()
+    let expiry = record.startDate.adding(30)
+    let change = DoseChange(effectiveDate: record.startDate.adding(7), dailyDose: 0.5)
+    var draft = PrescriptionDraft(original: record, today: record.startDate, defaults: [10])
+    let renewal = record.startDate.adding(21)
+    draft.renewalDate = renewal
+    draft.expiryDate = expiry
+    draft.schedule = [.init(date: change.effectiveDate, amount: "0.5")]
+    let edits = try draft.changes()
+    #expect(edits.count == 3)
+    #expect(edits.contains(.edit(record.id, .renewalDate(from: nil, to: renewal))))
+    #expect(edits.contains(.edit(record.id, .expiryDate(from: nil, to: expiry))))
+    #expect(edits.contains(.edit(record.id, .doseChanges(from: nil, to: [change]))))
+}
