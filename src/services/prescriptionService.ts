@@ -3,11 +3,11 @@ import {
   addDoc,
   updateDoc,
   getDocFromServer,
-  runTransaction,
   deleteField,
   doc,
   onSnapshot,
   query,
+  runTransaction,
   Timestamp,
   QuerySnapshot,
   DocumentData,
@@ -39,15 +39,25 @@ function getPrescriptionCollection(userId: string) {
  */
 export async function addPrescription(
   userId: string,
-  prescription: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'>
+  prescription: Omit<Prescription, 'id' | 'createdAt' | 'supplyLog'>,
+  retryId?: string
 ): Promise<string> {
   const collectionRef = getPrescriptionCollection(userId);
-  const docRef = await addDoc(collectionRef, {
+  const data = {
     ...prescription,
     supplyLog: [],
     photoUrls: prescription.photoUrls || [], // Ensure photoUrls is always present
     createdAt: Timestamp.now(),
-  });
+  };
+  if (retryId) {
+    const docRef = doc(collectionRef, retryId);
+    await runTransaction(getFirebaseDb(), async (transaction) => {
+      const existing = await transaction.get(docRef);
+      if (!existing.exists()) transaction.set(docRef, data);
+    });
+    return retryId;
+  }
+  const docRef = await addDoc(collectionRef, data);
   return docRef.id;
 }
 

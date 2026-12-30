@@ -4,7 +4,8 @@ import { emulatorAdmin } from './support/emulatorAdmin';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, type MultiFactorResolver } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, Timestamp } from 'firebase/firestore';
-import { connectStorageEmulator, getStorage } from 'firebase/storage';
+import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/storage';
+import { JSDOM } from 'jsdom';
 
 const authUrl = 'http://127.0.0.1:18552';
 
@@ -67,12 +68,18 @@ test('Firebase web SDK services', async (t) => {
     const record = await getDocFromServer(doc(db, 'users', uid, 'prescriptions', id));
     assert.deepEqual(record.get('supplyLog'), [{ eventId, date: Timestamp.fromDate(date), quantity: 28 }]);
 
-    const file = new File(['test image'], 'photo.png', { type: 'image/png' });
+    const file = new File([new Uint8Array(5_242_879)], 'photo.png', { type: 'image/png' });
     const url = new URL(await uploadPrescriptionPhoto(uid, id, file));
     assert.equal(url.host, process.env.FIREBASE_STORAGE_EMULATOR_HOST);
     const download = await fetch(url);
     assert.equal(download.status, 200);
-    assert.equal(await download.text(), await file.text());
+    assert.equal((await download.arrayBuffer()).byteLength, file.size);
+
+    for (const size of [5_242_880, 5_242_881]) {
+      const oversized = new File([new Uint8Array(size)], 'oversized.png', { type: 'image/png' });
+      const path = ref(storage, `prescriptions/${uid}/${id}/oversized.png`);
+      await assert.rejects(uploadBytes(path, oversized), { code: 'storage/unauthorized' });
+    }
   });
 
   await t.test('verified deletion clears the stored image, prescription, settings and sign-in', async t => {
@@ -127,5 +134,38 @@ test('Firebase web SDK services', async (t) => {
       },
     );
     assert.equal(auth.currentUser, null);
+  });
+
+  await t.test('a journaled photo save creates one record and links the Storage objects', async (t) => {
+    t.after(signOutAuth);
+    const browser = new JSDOM('', { url: 'https://example.test' });
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: browser.window });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { locks: { request: async (_key: string, action: () => Promise<unknown>) => action() } },
+    });
+    t.after(() => {
+      Reflect.deleteProperty(globalThis, 'window');
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      browser.window.close();
+    });
+
+    const account = await createAccount();
+    const { uid } = await signInWithEmail(account.email, account.password);
+    const { createPhotoSaveAttempt, savePrescriptionWithPhotos } = await import('../src/services/prescriptionPhotoSave');
+    const attempt = createPhotoSaveAttempt(2);
+    const draft = { name: 'Test tablets', packSize: 28, dailyDose: 1, startSupply: 0, startDate: Timestamp.now() };
+    const files = ['one.png', 'two.png'].map((name) => new File(['image'], name, { type: 'image/png' }));
+    assert.equal(await savePrescriptionWithPhotos(uid, draft, attempt, files), 'saved');
+    assert.equal(await savePrescriptionWithPhotos(uid, draft, attempt, files), 'saved');
+    const saved = await getDocFromServer(doc(db, 'users', uid, 'prescriptions', attempt.id));
+    const urls: string[] = saved.get('photoUrls');
+    assert.equal(urls.length, 2);
+    for (const url of urls) {
+      assert.equal(new URL(url).host, process.env.FIREBASE_STORAGE_EMULATOR_HOST);
+      assert.equal(await (await fetch(url)).text(), 'image');
+    }
+    assert.equal(browser.window.localStorage.length, 0);
   });
 });
