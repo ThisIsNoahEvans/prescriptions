@@ -122,3 +122,30 @@ func example(_ start: String = "2026-05-01", stock: Int = 10, use: Decimal = 1) 
     #expect(throws: TrackerError.self) { try example(stock: -1).validate() }
     #expect(throws: TrackerError.self) { try example(use: 0).validate() }
 }
+
+@Test func pausesHoldStockAcrossDeliveriesAndMoveOnlyFutureCoverage() throws {
+    var record = example()
+    record.deliveries = [Delivery(date: day("2026-05-05"), quantity: 4)]
+    record.pauseLog = [day("2026-05-02")]
+    #expect(record.supply(on: day("2026-05-04"))?.remaining == 8)
+    #expect(record.supply(on: day("2026-05-24"))?.remaining == 12)
+    #expect(record.activeSupply(on: day("2026-05-24")) == nil)
+    let library = Library(prescriptions: [record])
+    let today = day("2026-05-02")
+    #expect(library.agenda(on: today).map(\.date) == [day("2026-05-05")])
+    let plan = ReminderPlan(library: library, settings: .init(enabled: true), now: today.webDate)
+    #expect(plan.requests.isEmpty)
+    record.pauseLog = [2, 6, 7, 7, 8, 10].map { record.startDate.adding($0 - 1) }
+    let supply = try #require(record.activeSupply(on: day("2026-05-12")))
+    #expect(supply.remaining == 8)
+    #expect(supply.daysLeft == 8)
+    #expect(supply.lastDay == day("2026-05-20"))
+    #expect(supply.orderDay == day("2026-05-10"))
+    #expect(record.reminderForecast(from: day("2026-05-12")) == [supply])
+
+    record.pauseLog = [day("2026-04-25"), day("2026-05-02")]
+    #expect(record.supply(on: day("2026-05-02"))?.remaining == 10)
+    record.pauseLog = [day("2026-05-03")]
+    record.startSupply = 2
+    #expect(record.supply(on: day("2026-05-04"))?.lastDay == day("2026-05-02"))
+}
