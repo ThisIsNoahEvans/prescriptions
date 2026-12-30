@@ -233,8 +233,7 @@ export async function unlinkProvider(user: User, providerId: string): Promise<Us
 }
 
 /**
- * Delete the current user account
- * Note: This will also delete all user data from Firestore
+ * Delete the Auth identity only, after the caller has removed linked data.
  */
 export async function deleteAccount(user: User): Promise<void> {
   await deleteUser(user);
