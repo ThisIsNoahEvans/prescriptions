@@ -78,7 +78,7 @@ test('prescription and category creates go through hasOnly() validators', () => 
 });
 
 test('signed-out access and the catch-all stay denied', () => {
-  assert.match(source, /function isOwner\(userId\) \{\s*return isAuthenticated\(\) && request\.auth\.uid == userId;/);
+  assert.match(source, /function isOwner\(userId\) \{\s*return isAuthenticated\(\) && request\.auth\.uid == userId\s*&& request\.auth\.token\.email_verified == true;/);
   assert.match(source, /match \/\{document=\*\*\} \{\s*allow read, write: if false;/);
   for (const m of source.matchAll(/allow [\w, ]+: if ([^;]+);/g)) {
     if (m[1].trim() === 'false') continue;

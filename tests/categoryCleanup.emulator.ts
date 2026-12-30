@@ -40,7 +40,7 @@ function client(t: TestContext, owner: string): Firestore {
   const app = initializeApp({ projectId: 'demo-delivery' }, crypto.randomUUID());
   t.after(() => deleteApp(app));
   const db = getFirestore(app);
-  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: owner } });
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: owner, email_verified: true } });
   return db;
 }
 

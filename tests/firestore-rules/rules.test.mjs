@@ -77,7 +77,7 @@ const legacyCategory = () => ({ name: 'Old group', createdAt: CREATED });
 
 let env;
 
-const db = (uid) => env.authenticatedContext(uid).firestore();
+const db = (uid) => env.authenticatedContext(uid, { email_verified: true }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 const rxRef = (store, id = RX, owner = ALICE) => doc(store, 'users', owner, 'prescriptions', id);
 const catRef = (store, id = CATEGORY, owner = ALICE) => doc(store, 'users', owner, 'categories', id);
@@ -1038,4 +1038,22 @@ describe('signed-out clients are denied', () => {
     await assertFails(setDoc(doc(store, 'other', 'doc'), { a: 1 }));
     await assertFails(getDoc(doc(db(ALICE), 'users', ALICE)));
   });
+});
+
+describe('a verified email claim is required even for existing owners', () => {
+  for (const claims of [{}, { email_verified: false }]) {
+    test(`deny access when email_verified is ${claims.email_verified}`, async () => {
+      const store = env.authenticatedContext(ALICE, claims).firestore();
+      for (const ref of [rxRef(store), rxRef(store, LEGACY_RX), catRef(store), settingsRef(store), doseLogRef(store)]) {
+        await assertFails(getDoc(ref));
+        await assertFails(deleteDoc(ref));
+      }
+      await assertFails(setDoc(rxRef(store, 'new'), { ...prescription(), supplyLog: [] }));
+      await assertFails(updateDoc(rxRef(store), { notes: 'changed' }));
+      await assertFails(updateDoc(rxRef(store), { pauseLog: [day('2026-03-05')] }));
+      await assertFails(updateDoc(catRef(store), { name: 'changed' }));
+      await assertFails(setDoc(settingsRef(store), { defaultEmailThresholds: [5] }));
+      await assertFails(setDoc(doseLogRef(store), doseLog()));
+    });
+  }
 });

@@ -106,6 +106,11 @@ final class AccountService {
     func refresh() async throws {
         let user = try current()
         try await user.reload()
+        // Refresh the claim before starting listeners or draining this UID’s
+        // offline journal. A failed refresh leaves verification retryable.
+        if access == .verifyEmail && user.isEmailVerified {
+            _ = try await user.getIDToken(forcingRefresh: true)
+        }
         guard auth.currentUser?.uid == user.uid else { throw TrackerError.noAccount }
         let previous = access
         details = AccountDetails(user)
