@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal } from './Modal';
 import { Prescription } from '../types';
+import { prescriptionDeleteErrorMessage } from '../services/deletionErrors';
 import { logSafeError } from '../utils/safeLog';
 
 interface DeleteConfirmationModalProps {
@@ -32,7 +33,7 @@ export function DeleteConfirmationModal({
       onClose();
     } catch (error) {
       logSafeError('Error deleting prescription', error);
-      onError('Error deleting prescription. Please try again.');
+      onError(prescriptionDeleteErrorMessage(error));
     } finally {
       setIsDeleting(false);
     }
@@ -45,7 +46,7 @@ export function DeleteConfirmationModal({
           Are you sure you want to delete <strong>{prescription.name}</strong>?
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-8">
-          This action cannot be undone. All prescription data will be permanently deleted.
+          This action cannot be undone. All prescription data and its photos will be permanently deleted.
         </p>
 
         <div className="flex justify-end gap-4">

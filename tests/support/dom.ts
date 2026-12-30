@@ -3,7 +3,7 @@
 import { after } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-const dom = new JSDOM('', { pretendToBeVisual: true });
+const dom = new JSDOM('', { pretendToBeVisual: true, url: 'https://example.test/' });
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
