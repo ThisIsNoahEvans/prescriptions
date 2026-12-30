@@ -59,6 +59,36 @@ export async function addPrescription(
   return docRef.id;
 }
 
+const detailKeys = ['name', 'packSize', 'categoryId', 'notes', 'reorderBufferDays', 'emailThresholds'] as const;
+export type PrescriptionDetails = Pick<Prescription, typeof detailKeys[number]>;
+
+export class PrescriptionConflict extends Error {}
+
+export async function updatePrescriptionDetails(
+  userId: string,
+  original: Prescription,
+  details: PrescriptionDetails
+): Promise<void> {
+  const db = getFirebaseDb();
+  const ref = doc(db, 'users', userId, COLLECTION_NAME, original.id);
+  const changed = detailKeys.filter(key =>
+    JSON.stringify(details[key]) !== JSON.stringify(original[key])
+  );
+  if (!changed.length) return;
+
+  await runTransaction(db, async transaction => {
+    const current = await transaction.get(ref);
+    if (!current.exists() || changed.some(key =>
+      JSON.stringify(current.get(key)) !== JSON.stringify(original[key])
+    )) {
+      throw new PrescriptionConflict();
+    }
+    transaction.update(ref, Object.fromEntries(
+      changed.map(key => [key, details[key] ?? deleteField()])
+    ));
+  });
+}
+
 /**
  * Log a delivery for a prescription.
  *

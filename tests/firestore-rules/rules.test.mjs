@@ -386,18 +386,9 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), { photoUrls: [photo(1)], createdAt: day('2020-01-01') }));
   });
 
-  for (const field of ['categoryId', 'notes', 'emailThresholds', 'reorderBufferDays', 'doseChanges']) {
-    test(`${field} plus name fails`, async () => {
-      const values = {
-        categoryId: 'cat-2',
-        notes: 'x',
-        emailThresholds: [3],
-        reorderBufferDays: 2,
-        doseChanges: [DOSE_CHANGE],
-      };
-      await assertFails(updateDoc(rxRef(db(ALICE)), { [field]: values[field], name: 'Renamed' }));
-    });
-  }
+  test('dose changes stay separate from prescription details', async () => {
+    await assertFails(updateDoc(rxRef(db(ALICE)), { doseChanges: [DOSE_CHANGE], name: 'Renamed' }));
+  });
 
   for (const [field, value] of Object.entries({
     name: 'Renamed',
@@ -413,13 +404,23 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
     });
   }
 
-  test('two single-field edits bundled together fail (categoryId + notes)', async () => {
-    await assertFails(updateDoc(rxRef(db(ALICE)), { categoryId: 'cat-2', notes: 'changed' }));
+  test('owners can edit details together and clear optional values', async () => {
+    await assertSucceeds(updateDoc(rxRef(db(ALICE)), {
+      name: 'Renamed', packSize: 56, notes: deleteField(), categoryId: deleteField(),
+      emailThresholds: [7], reorderBufferDays: 3,
+    }));
   });
 
-  test('two single-field edits bundled together fail (emailThresholds + reorderBufferDays)', async () => {
-    await assertFails(updateDoc(rxRef(db(ALICE)), { emailThresholds: [3], reorderBufferDays: 2 }));
-  });
+  for (const [key, values] of Object.entries({
+    name: ['', '   ', 42, deleteField()],
+    packSize: [0, -1, 1.5, '28', deleteField()],
+  })) {
+    test(`invalid ${key} rejects the entire edit`, async () => {
+      for (const value of values) {
+        await assertFails(updateDoc(rxRef(db(ALICE)), { [key]: value, notes: 'changed' }));
+      }
+    });
+  }
 
   test('medicationReminder bundled with notes or name fails', async () => {
     await assertFails(updateDoc(rxRef(db(ALICE)), {
@@ -433,8 +434,6 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
   });
 
   for (const [field, value] of Object.entries({
-    name: 'Renamed',
-    packSize: 56,
     dailyDose: 2,
     startDate: day('2026-01-02'),
     startSupply: 0,
@@ -453,8 +452,8 @@ describe('prescriptions: unrelated changes bundled into an update fail', () => {
     await assertFails(updateDoc(rxRef(db(ALICE), LEGACY_RX), { legacyReminderEmail: deleteField() }));
   });
 
-  test('a full overwrite that renames the record fails', async () => {
-    await assertFails(setDoc(rxRef(db(ALICE)), { ...prescription(), name: 'Overwritten' }));
+  test('renaming cannot reset delivery history', async () => {
+    await assertFails(setDoc(rxRef(db(ALICE)), { ...prescription(), name: 'Overwritten', supplyLog: [] }));
   });
 });
 
