@@ -1,3 +1,4 @@
+import { isPaused } from '../utils/supplyMath';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { DoseLog, Prescription } from '../types';
 import { civilDayFromLocalDate, formatCivilDay } from '../utils/civilDay';
@@ -124,7 +125,7 @@ export function useMedicationReminders(
     () =>
       prescriptions.some(
         (prescription) =>
-          !prescription.asNeeded &&
+          !prescription.asNeeded && !isPaused(prescription) &&
           Boolean(prescription.medicationReminder?.enabled) &&
           (prescription.medicationReminder?.times?.length ?? 0) > 0
       ),
