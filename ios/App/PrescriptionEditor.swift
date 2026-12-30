@@ -90,6 +90,15 @@ struct PrescriptionEditor: View {
                 } footer: {
                     Text("Adds the date to your calendar. Local alerts, when enabled, remind you a week before and on the day.")
                 }
+                Section {
+                    Toggle("Renew with doctor", isOn: Binding(
+                        get: { draft.renewalDate != nil },
+                        set: { draft.renewalDate = $0 ? (initial.renewalDate ?? session.today) : nil }
+                    ))
+                    if let date = Binding($draft.renewalDate) {
+                        DayPicker(title: "Renew by", selection: date)
+                    }
+                }
                 TabletIconSection(selection: $draft.tabletIcon)
                 if draft.original == nil { NewPhotos(photos: $photos, loading: $loadingPhotos) }
                 if !draft.asNeeded {

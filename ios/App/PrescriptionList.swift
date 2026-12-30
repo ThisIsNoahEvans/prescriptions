@@ -169,7 +169,7 @@ struct PrescriptionList: View {
                     } else {
                         Section {
                             ForEach(filtered) { row in
-                                NavigationLink(value: row.id) { PrescriptionRow(item: row) }
+                                NavigationLink(value: row.id) { PrescriptionRow(item: row, today: session.today) }
                                     .accessibilityIdentifier("prescription.row")
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button("Log Delivery", systemImage: "shippingbox") { delivery = row.record }
@@ -337,6 +337,7 @@ struct PrescriptionList: View {
 
 private struct PrescriptionRow: View {
     let item: StockRow
+    let today: Day
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -375,6 +376,10 @@ private struct PrescriptionRow: View {
                     .font(.subheadline).foregroundStyle(Color.supportingText).monospacedDigit()
             } else {
                 Label("Check supply details", systemImage: "exclamationmark.triangle")
+            }
+            if let date = item.record.renewalDate {
+                let status = date < today ? " (overdue)" : date == today ? " (due today)" : ""
+                Text("Renew with doctor by \(date.full)\(status)").font(.subheadline.weight(.medium))
             }
             if !Input.tidy(item.record.notes).isEmpty {
                 Text(item.record.notes).font(.footnote).foregroundStyle(Color.supportingText).lineLimit(1)
