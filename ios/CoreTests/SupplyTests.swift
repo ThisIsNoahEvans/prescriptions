@@ -149,3 +149,15 @@ func example(_ start: String = "2026-05-01", stock: Int = 10, use: Decimal = 1) 
     record.startSupply = 2
     #expect(record.supply(on: day("2026-05-04"))?.lastDay == day("2026-05-02"))
 }
+
+@Test func pausedPrescriptionKeepsDistinctRenewalAndExpiryEvents() {
+    let today = day("2026-05-03")
+    var record = example()
+    record.pauseLog = [today]
+    record.renewalDate = today.adding(7)
+    record.expiryDate = record.renewalDate
+    let events = Library(prescriptions: [record]).agenda(on: today)
+    #expect(events.map(\.kind) == [.expiry, .renewal])
+    #expect(Set(events.map(\.id)).count == 2)
+    #expect(events.allSatisfy { $0.date == today.adding(7) })
+}

@@ -5,6 +5,7 @@ import { Timestamp } from 'firebase/firestore';
 import { createPhotoSaveAttempt, savePrescriptionWithPhotos, type PhotoSaveAttempt } from '../services/prescriptionPhotoSave';
 import { formatDateYYYYMMDD } from '../utils/dateUtils';
 import { Prescription, TabletIcon } from '../types';
+import { RenewalFields } from './RenewalFields';
 import { PhotoUpload } from './PhotoUpload';
 import { CategorySelector } from './CategorySelector';
 import { DoseScheduleEditor } from './DoseScheduleEditor';
@@ -54,6 +55,7 @@ export function AddPrescriptionForm({
   const [startSupply, setStartSupply] = useState('0');
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
   const [expiryDate, setExpiryDate] = useState('');
+  const [renewal, setRenewal] = useState('');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
@@ -188,6 +190,7 @@ export function AddPrescriptionForm({
         startSupply: startSupplyNum,
         ...(categoryId && { categoryId }),
         ...(expiryDate && { expiryDate: Timestamp.fromDate(new Date(expiryDate)) }),
+        ...(renewal && { renewalDate: Timestamp.fromDate(new Date(renewal)) }),
         ...(notes.trim() && { notes: notes.trim() }),
         ...(medicationReminder && { medicationReminder }),
         ...(normalizedTabletIcon && { tabletIcon: normalizedTabletIcon }),
@@ -218,6 +221,7 @@ export function AddPrescriptionForm({
       setStartSupply('0');
       setCategoryId(undefined);
       setExpiryDate('');
+      setRenewal('');
       setNotes('');
       setSelectedPhotos([]);
       setPhotoUploadResetKey((prev) => prev + 1); // Force PhotoUpload to reset
@@ -410,6 +414,10 @@ export function AddPrescriptionForm({
             onError={onError}
             onSuccess={onSuccess}
           />
+        </div>
+
+        <div className="md:col-span-2">
+          <RenewalFields value={renewal} onChange={setRenewal} initialStart={startDate} />
         </div>
 
         <div className="md:col-span-2">

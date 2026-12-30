@@ -240,6 +240,23 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
     #expect(record.deliveries == [original])
 }
 
+@Test func renewalEditsSurviveOfflineAndLeaveStockAlone() throws {
+    let original = example()
+    let due = day("2026-03-01")
+    var draft = PrescriptionDraft(original: original, today: day("2026-01-01"), defaults: [7])
+    draft.renewalDate = due
+    var journal = Journal()
+    try journal.enqueue([.create(original)], cloud: false)
+    try journal.enqueue(draft.changes(), cloud: true)
+    let restored = try JSONDecoder().decode(Journal.self, from: JSONEncoder().encode(journal))
+    let edited = try #require(restored.visible.prescriptions.first)
+    #expect(edited.renewalDate == due)
+    var clear = PrescriptionDraft(original: edited, today: due, defaults: [7])
+    clear.renewalDate = nil
+    try journal.enqueue(clear.changes(), cloud: true)
+    #expect(journal.visible.prescriptions.first == original)
+}
+
 @Test func tabletIconDraftAndOfflineEdits() throws {
     var draft = PrescriptionDraft(today: Day(), defaults: [7])
     draft.name = "Example"

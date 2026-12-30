@@ -73,6 +73,9 @@ struct PrescriptionDetail: View {
                         if let expiry = record.expiryDate {
                             LabeledContent(expiry < session.today ? "Expired" : "Expiry date", value: expiry.full)
                         }
+                        if let date = record.renewalDate {
+                            LabeledContent("Renew with doctor by", value: date.full)
+                        }
                         LabeledContent("Start date", value: record.startDate.full)
                         LabeledContent("Starting supply", value: "\(record.startSupply)")
                         LabeledContent("Category") {
