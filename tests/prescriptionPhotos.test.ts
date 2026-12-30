@@ -74,3 +74,63 @@ test('oversized photos stop form submission and direct upload before any writes'
   assert.equal(addPrescription.mock.callCount(), 1);
   assert.equal(getFirebaseStorage.mock.callCount(), 0);
 });
+
+test('photo picker and remove controls expose native buttons with visible keyboard focus', async (t) => {
+  const { PhotoUpload } = await import('../src/components/PhotoUpload');
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+  });
+
+  const onPhotosChange = t.mock.fn();
+  const onSizeErrorChange = t.mock.fn();
+  const render = (disabled = false) => act(() => root.render(createElement(PhotoUpload, {
+    onPhotosChange, onSizeErrorChange, disabled,
+  })));
+  await render();
+
+  const picker = host.querySelector('button')!;
+  const input = host.querySelector('input')!;
+  assert.match(picker.textContent ?? '', /Add Photos/);
+  assert.equal(picker.type, 'button');
+  assert.ok(picker.classList.contains('focus-visible:outline'));
+  picker.focus();
+  assert.equal(document.activeElement, picker);
+
+  const file = new window.File(['photo'], 'photo.png', { type: 'image/png' });
+  const previewLoaded = new Promise<void>((resolve) => {
+    globalThis.FileReader = class extends window.FileReader {
+      constructor() {
+        super();
+        this.addEventListener('loadend', () => resolve(), { once: true });
+      }
+    };
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'FileReader'));
+  const openPicker = t.mock.method(input, 'click', () => {
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  await act(async () => {
+    picker.click();
+    await previewLoaded;
+  });
+  assert.equal(openPicker.mock.callCount(), 1);
+  assert.deepEqual(onPhotosChange.mock.calls[0]?.arguments, [[file]]);
+  assert.ok(host.querySelector('img[alt="Preview 1"]'));
+
+  const remove = host.querySelector<HTMLButtonElement>('button[aria-label="Remove photo"]')!;
+  assert.ok(remove.classList.contains('focus:opacity-100'));
+  remove.focus();
+  assert.equal(document.activeElement, remove);
+  await act(() => remove.click());
+  assert.deepEqual(onPhotosChange.mock.calls[1]?.arguments, [[]]);
+  assert.equal(host.querySelector('img'), null);
+
+  await render(true);
+  assert.equal(picker.disabled, true);
+  picker.click();
+  assert.equal(openPicker.mock.callCount(), 1);
+});
