@@ -16,6 +16,8 @@ export interface PrescriptionData {
     effectiveDate: FirebaseFirestore.Timestamp;
     dailyDose: number;
   }>;
+  expiryDate?: FirebaseFirestore.Timestamp;
+  expiryReminder?: unknown;
   startDate: FirebaseFirestore.Timestamp;
   startSupply: number;
   supplyLog: Array<LoggedDelivery<FirebaseFirestore.Timestamp>>; // As first logged; read with currentDeliveries()

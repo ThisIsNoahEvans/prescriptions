@@ -232,6 +232,15 @@ describe('prescriptions: supported owner updates succeed', () => {
     await assertSucceeds(updateDoc(rxRef(store, LEGACY_RX), { categoryId: CATEGORY }));
   });
 
+  test('expiry dates can be set and cleared independently, but send receipts are private', async () => {
+    const ref = rxRef(db(ALICE), LEGACY_RX);
+    await assertSucceeds(updateDoc(ref, { expiryDate: day('2027-03-01') }));
+    await assertFails(updateDoc(ref, { expiryDate: 'tomorrow' }));
+    await assertFails(updateDoc(ref, { expiryDate: CREATED, notes: 'changed' }));
+    await assertFails(updateDoc(ref, { expiryReminder: { lastDay: 1 } }));
+    await assertSucceeds(updateDoc(ref, { expiryDate: deleteField() }));
+  });
+
   test('notes can be changed, added and cleared', async () => {
     const store = db(ALICE);
     await assertSucceeds(updateDoc(rxRef(store), { notes: 'Take after breakfast' }));
@@ -658,6 +667,7 @@ describe('prescriptions: creates accept only known, valid fields', () => {
   const payloads = {
     'web and iOS, no optional fields': {},
     'web, every optional field at its largest': {
+      expiryDate: day('2027-03-01'),
       order: { date: day('2026-02-10'), logCount: 0 },
       photoUrls: [1, 2, 3, 4, 5].map(photo),
       categoryId: CATEGORY,
