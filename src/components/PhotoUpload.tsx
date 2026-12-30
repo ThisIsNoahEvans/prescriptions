@@ -1,13 +1,16 @@
 import { useState, useRef, useEffect, ChangeEvent } from 'react';
+import { getPrescriptionPhotoSizeError } from '../utils/prescriptionPhoto';
 
 interface PhotoUploadProps {
   onPhotosChange: (files: File[]) => void;
+  onSizeErrorChange: (error: string | null) => void;
+  disabled?: boolean;
   maxPhotos?: number;
   existingPhotos?: number;
   resetKey?: number; // Key to force reset when form is cleared
 }
 
-export function PhotoUpload({ onPhotosChange, maxPhotos = 5, existingPhotos = 0, resetKey = 0 }: PhotoUploadProps) {
+export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = false, maxPhotos = 5, existingPhotos = 0, resetKey = 0 }: PhotoUploadProps) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -27,6 +30,12 @@ export function PhotoUpload({ onPhotosChange, maxPhotos = 5, existingPhotos = 0,
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
+    const sizeError = files.map(getPrescriptionPhotoSizeError).find(Boolean);
+    if (sizeError) {
+      onSizeErrorChange(sizeError);
+      e.target.value = '';
+      return;
+    }
     const totalPhotos = existingPhotos + selectedFiles.length + files.length;
 
     if (totalPhotos > maxPhotos) {
@@ -36,15 +45,10 @@ export function PhotoUpload({ onPhotosChange, maxPhotos = 5, existingPhotos = 0,
 
     // Validate file types and sizes
     const validFiles: File[] = [];
-    const maxSize = 5 * 1024 * 1024; // 5MB
 
     files.forEach((file) => {
       if (!file.type.startsWith('image/')) {
         alert(`${file.name} is not an image file.`);
-        return;
-      }
-      if (file.size > maxSize) {
-        alert(`${file.name} is too large. Maximum size is 5MB.`);
         return;
       }
       validFiles.push(file);
@@ -52,6 +56,7 @@ export function PhotoUpload({ onPhotosChange, maxPhotos = 5, existingPhotos = 0,
 
     if (validFiles.length === 0) return;
 
+    onSizeErrorChange(null);
     const newFiles = [...selectedFiles, ...validFiles];
     setSelectedFiles(newFiles);
     onPhotosChange(newFiles);
@@ -104,6 +109,7 @@ export function PhotoUpload({ onPhotosChange, maxPhotos = 5, existingPhotos = 0,
               <button
                 type="button"
                 onClick={() => removePhoto(index)}
+                disabled={disabled}
                 className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs hover:bg-red-600"
                 aria-label="Remove photo"
               >
@@ -121,6 +127,7 @@ export function PhotoUpload({ onPhotosChange, maxPhotos = 5, existingPhotos = 0,
             type="file"
             accept="image/*"
             multiple
+            disabled={disabled}
             onChange={handleFileSelect}
             className="hidden"
             id="photo-upload"

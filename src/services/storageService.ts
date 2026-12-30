@@ -1,6 +1,7 @@
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { getFirebaseStorage } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
+import { getPrescriptionPhotoSizeError } from '../utils/prescriptionPhoto';
 
 /**
  * Upload a photo to Firebase Storage for a prescription
@@ -12,25 +13,21 @@ import { logSafeError } from '../utils/safeLog';
 export async function uploadPrescriptionPhoto(
   userId: string,
   prescriptionId: string,
-  file: File
+  file: File,
+  objectName = `${Date.now()}_${file.name}`
 ): Promise<string> {
-  const storage = getFirebaseStorage();
-  
   // Validate file type
   if (!file.type.startsWith('image/')) {
     throw new Error('File must be an image');
   }
   
-  // Validate file size (max 5MB)
-  const maxSize = 5 * 1024 * 1024; // 5MB
-  if (file.size > maxSize) {
-    throw new Error('Image size must be less than 5MB');
+  const sizeError = getPrescriptionPhotoSizeError(file);
+  if (sizeError) {
+    throw new Error(sizeError);
   }
   
-  // Create a unique filename with timestamp
-  const timestamp = Date.now();
-  const fileName = `${timestamp}_${file.name}`;
-  const storageRef = ref(storage, `prescriptions/${userId}/${prescriptionId}/${fileName}`);
+  const storage = getFirebaseStorage();
+  const storageRef = ref(storage, `prescriptions/${userId}/${prescriptionId}/${objectName}`);
   
   // Upload the file
   await uploadBytes(storageRef, file);
