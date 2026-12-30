@@ -26,6 +26,22 @@ struct Supply: Equatable, Sendable {
 }
 
 extension Prescription {
+    // Stable sorting preserves the last entry on a repeated date, as on the web.
+    var dosePhases: [DoseChange] {
+        var phases = [DoseChange(effectiveDate: startDate, dailyDose: dailyDose)]
+        for change in (doseChanges ?? []).sorted(by: { $0.effectiveDate < $1.effectiveDate }) {
+            let date = max(startDate, change.effectiveDate)
+            if phases.last?.effectiveDate == date { phases.removeLast() }
+            phases.append(DoseChange(effectiveDate: date, dailyDose: change.dailyDose))
+        }
+        return phases
+    }
+
+    func activeDose(on date: Day) -> Decimal {
+        let phases = dosePhases
+        return phases.last { $0.effectiveDate <= date }?.dailyDose ?? phases[0].dailyDose
+    }
+
     /// Calculate in segments between arrivals. A stock gap cannot consume a
     /// later pack. The delivery day's use comes out after the delivery.
     func supply(on today: Day) -> Supply? {
@@ -62,24 +78,26 @@ extension Prescription {
 
     private struct Balance {
         let record: Prescription
+        let phases: [DoseChange]
         var stock: Decimal
         var cursor: Day
         var gap = false
 
         init(_ record: Prescription) {
             self.record = record
+            phases = record.dosePhases
             stock = Decimal(record.startSupply)
             cursor = record.startDate
         }
 
         // Stock includes the pause day's dose. Skip the following days
         // through the resume date, even across deliveries and stock gaps.
-        func activeDays(until end: Day) -> Int {
-            var count = max(0, cursor.distance(to: end))
+        func activeDays(from begin: Day, until end: Day, asOf today: Day) -> Int {
+            var count = max(0, begin.distance(to: end))
             let log = record.pauseLog ?? []
             for i in stride(from: 0, to: log.count, by: 2) {
-                let start = max(cursor, log[i].adding(1))
-                let stop = i + 1 < log.count ? min(end, log[i + 1].adding(1)) : end
+                let start = max(begin, log[i].adding(1))
+                let stop = min(end, (i + 1 < log.count ? log[i + 1] : today).adding(1))
                 count -= max(0, start.distance(to: stop))
             }
             return count
@@ -98,30 +116,63 @@ extension Prescription {
             return last
         }
 
+        /// Total required from the last arrival up to (but excluding) end.
+        func required(before end: Day) -> Decimal {
+            var total: Decimal = 0
+            var until = end
+            for phase in phases.reversed() where phase.effectiveDate < end {
+                let start = max(cursor, phase.effectiveDate)
+                guard start < until else { break }
+                total += Decimal(activeDays(from: start, until: until, asOf: end)) * phase.dailyDose
+                if start == cursor { break }
+                until = start
+            }
+            return total
+        }
+
         mutating func receive(_ arrival: Delivery) -> Bool {
-            guard arrival.quantity > 0, record.dailyDose > 0, !record.dailyDose.isNaN else { return false }
-            let elapsed = activeDays(until: arrival.date)
-            let consumed = Decimal(elapsed) * record.dailyDose
+            guard arrival.quantity > 0 else { return false }
+            let consumed = required(before: arrival.date)
             gap = gap || consumed > stock
             stock = max(0, stock - consumed) + Decimal(arrival.quantity)
             cursor = max(cursor, arrival.date)
             return true
         }
 
+        // Stop at the first uncovered dose, even if a later dose would fit.
+        func coveredDays(on today: Day) -> Int? {
+            var available = stock
+            var days = 0
+            for (index, phase) in phases.enumerated() {
+                let start = max(cursor, phase.effectiveDate)
+                if index + 1 < phases.count {
+                    let length = activeDays(from: start, until: phases[index + 1].effectiveDate, asOf: today)
+                    guard length > 0 else { continue }
+                    let needed = Decimal(length) * phase.dailyDose
+                    if available >= needed {
+                        available -= needed
+                        days += length
+                        continue
+                    }
+                }
+                var quotient = available / phase.dailyDose
+                guard !quotient.isNaN, quotient >= 0, quotient <= Decimal(3_000_000 - days) else { return nil }
+                var rounded = Decimal()
+                NSDecimalRound(&rounded, &quotient, 0, .down)
+                return days + NSDecimalNumber(decimal: rounded).intValue
+            }
+            return nil
+        }
+
         func estimate(on today: Day) -> Supply? {
-            let dose = record.dailyDose
-            guard dose > 0, !dose.isNaN, record.startSupply >= 0,
-                  Thresholds.range.contains(record.bufferDays) else { return nil }
-            var quotient = stock / dose
-            guard !quotient.isNaN, quotient >= 0, quotient <= 3_000_000 else { return nil }
-            var rounded = Decimal()
-            NSDecimalRound(&rounded, &quotient, 0, .down)
-            let fullDays = NSDecimalNumber(decimal: rounded).intValue
-            let elapsed = activeDays(until: today.adding(1))
+            guard phases.allSatisfy({ !$0.dailyDose.isNaN && $0.dailyDose > 0 }),
+                  record.startSupply >= 0, Thresholds.range.contains(record.bufferDays),
+                  let fullDays = coveredDays(on: today) else { return nil }
+            let elapsed = activeDays(from: cursor, until: today.adding(1), asOf: today)
             let last = lastCovered(fullDays, on: today)
             guard let year = last.components.year, (1...9999).contains(year) else { return nil }
             return Supply(
-                remaining: max(0, stock - Decimal(elapsed) * dose),
+                remaining: max(0, stock - required(before: today.adding(1))),
                 daysLeft: max(0, fullDays - elapsed),
                 lastDay: last, orderDay: last.adding(-record.bufferDays),
                 startsLater: today < record.startDate, hasCoverage: fullDays > 0, gap: gap, asOf: today
