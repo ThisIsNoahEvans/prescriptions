@@ -1037,6 +1037,7 @@ describe('a verified email claim is required even for existing owners', () => {
       }
       await assertFails(setDoc(rxRef(store, 'new'), { ...prescription(), supplyLog: [] }));
       await assertFails(updateDoc(rxRef(store), { notes: 'changed' }));
+      await assertFails(updateDoc(rxRef(store), { pauseLog: [day('2026-03-05')] }));
       await assertFails(updateDoc(catRef(store), { name: 'changed' }));
       await assertFails(setDoc(settingsRef(store), { defaultEmailThresholds: [5] }));
       await assertFails(setDoc(doseLogRef(store), doseLog()));
