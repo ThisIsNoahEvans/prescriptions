@@ -195,6 +195,11 @@ export async function updatePrescriptionReminder(
   await updateDoc(docRef, { medicationReminder: normalized });
 }
 
+export async function updatePrescriptionExpiry(userId: string, id: string, date: string): Promise<void> {
+  const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, id);
+  await updateDoc(ref, { expiryDate: date ? Timestamp.fromDate(new Date(date)) : deleteField() });
+}
+
 /**
  * Update or clear a prescription's tablet icon (#35).
  */

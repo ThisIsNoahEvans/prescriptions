@@ -69,3 +69,45 @@ import Testing
     #expect(journal.pending.isEmpty)
     #expect(draft.change(to: [10]) == nil)
 }
+
+@Test func expiryWorksWithoutStockAndClearingItRemovesLocalAlerts() throws {
+    let today = day("2026-03-23")
+    let expiry = today.adding(10)
+    let utc = try #require(TimeZone(secondsFromGMT: 0))
+    var draft = PrescriptionDraft(today: today, defaults: [10])
+    draft.name = "Example"
+    draft.pack = "10"
+    draft.amount = "0"
+    draft.asNeeded = true
+    draft.expiryDate = expiry
+    var journal = Journal()
+    try journal.enqueue(draft.changes(), cloud: false)
+    func plan(_ library: Library) -> ReminderPlan {
+        ReminderPlan(library: library, settings: .init(enabled: true), now: today.webDate, zone: utc)
+    }
+    let record = try #require(journal.visible.prescriptions.first)
+    #expect(journal.visible.agenda(on: today).map(\.kind) == [.expiry])
+    let alerts = plan(journal.visible).requests
+    #expect(alerts.map(\.day) == [expiry.adding(-7), expiry])
+    #expect(alerts.allSatisfy { $0.includesExpiry && !$0.body.contains(record.name) })
+    var edit = PrescriptionDraft(original: record, today: today, defaults: [10])
+    edit.expiryDate = nil
+    try journal.enqueue(edit.changes(), cloud: true)
+    #expect(plan(journal.visible).requests.isEmpty)
+    #expect(journal.visible.agenda(on: today).isEmpty)
+}
+
+@Test func pauseKeepsExpiryVisibleButSilencesAlertsUntilResume() throws {
+    let today = day("2026-05-01")
+    let utc = try #require(TimeZone(secondsFromGMT: 0))
+    var record = Prescription(name: "Example", packSize: 30, dailyDose: 1, startDate: today, startSupply: 30)
+    record.expiryDate = today.adding(10)
+    record.pauseLog = [today]
+    func plan(_ item: Prescription) -> ReminderPlan {
+        ReminderPlan(library: Library(prescriptions: [item]), settings: .init(enabled: true), now: today.webDate, zone: utc)
+    }
+    #expect(Library(prescriptions: [record]).agenda(on: today).map(\.kind) == [.expiry])
+    #expect(plan(record).requests.isEmpty)
+    record.pauseLog = [today, today]
+    #expect(plan(record).requests.filter { $0.includesExpiry }.count == 2)
+}

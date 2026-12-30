@@ -379,7 +379,7 @@ test('prescriptions that ran out more than seven days ago get nothing', () => {
     selectReminders([snapshot('doc-a', { name: 'Alpha', startSupply: 1, dailyDose: 1, start: -daysAgo })], [10], RUN);
   assert.deepEqual(ranOut(7).runOut.map((item) => item.daysAgo), [7]);
   for (const daysAgo of [8, 30, 400]) {
-    assert.deepEqual(ranOut(daysAgo), { reorder: [], runOut: [] });
+    assert.deepEqual(ranOut(daysAgo), { expiry: [], reorder: [], runOut: [] });
   }
 });
 
@@ -409,7 +409,7 @@ test('as-needed records never trigger reorder or run-out mail, even with stale d
     snapshot('due', { name: 'B', asNeeded: true, dailyDose: 1, startSupply: 6, emailThresholds: [5] }),
     snapshot('last', { name: 'C', asNeeded: true, dailyDose: 1, startSupply: 1 }),
   ];
-  assert.deepEqual(selectReminders(docs, [10], RUN), { reorder: [], runOut: [] });
+  assert.deepEqual(selectReminders(docs, [10], RUN), { expiry: [], reorder: [], runOut: [] });
 });
 
 test('scheduled dose changes drive reorder reminder dates', async () => {
@@ -460,6 +460,24 @@ test('a delivery logged after the order ends the hold', () => {
   assert.equal(reorder.length, 1);
 });
 
+test('expiry catches up through today, even without a forecast, once per date', async () => {
+  const data = { asNeeded: true, name: '<Alpha>', expiryDate: ts(daysFromToday(7)) };
+  const doc = { id: 'a', data: () => data };
+  const mailer = stubMailer();
+  const run = () => sendUserReminders([doc], [10], recipient, mailer.send,
+    async (_, sent) => { Object.assign(data, sent); }, RUN);
+  await run();
+  await run();
+  assert.equal(mailer.sent.length, 1);
+  assert.match(mailer.sent[0].html, /&lt;Alpha&gt; expires on 22 June 2025/);
+  for (const offset of [8, -1, 0]) {
+    data.expiryDate = ts(daysFromToday(offset));
+    await run();
+  }
+  assert.equal(mailer.sent.length, 2);
+  assert.match(mailer.sent[1].html, /15 June 2025/);
+});
+
 test('pause suppresses both emails and resume uses the shifted last day', async () => {
   const mailer = stubMailer();
   const due = { name: 'Alpha', startSupply: 11, dailyDose: 1, start: -4, pauseLog: [-4] };
@@ -471,4 +489,14 @@ test('pause suppresses both emails and resume uses the shifted last day', async 
   assert.equal(selection.reorder.length, 1);
   assert.equal(selection.reorder[0].currentSupply, 10);
   assert.deepEqual(selection.reorder[0].runOutDate, daysFromToday(10));
+});
+
+test('pause silences expiry email until tracking resumes within the warning window', () => {
+  const selection = (pauseLog: number[]) => {
+    const doc = snapshot('paused', { name: 'Alpha', startSupply: 20, dailyDose: 1, start: -4, pauseLog });
+    const data = { ...doc.data() as object, expiryDate: ts(daysFromToday(2)) };
+    return selectReminders([{ id: doc.id, data: () => data }], [10], RUN);
+  };
+  assert.equal(selection([-4]).expiry.length, 0);
+  assert.equal(selection([-4, 0]).expiry.length, 1);
 });

@@ -133,6 +133,16 @@ private let codec = CloudCodec(owner: "demo", bucket: "example.test")
     }
 }
 
+@Test func expiryDateRoundTripsAsAStoredDay() throws {
+    let expiry = Day().adding(10)
+    var record = Prescription(name: "Example", packSize: 14, dailyDose: 1, startDate: Day(), startSupply: 14)
+    record.expiryDate = expiry
+    let data = try codec.newPrescription(record)
+    #expect(try codec.prescription(id: record.id, data: data).expiryDate == expiry)
+    let clear = codec.edit(.expiryDate(from: expiry, to: nil))
+    #expect(clear["expiryDate"] is FieldValue)
+}
+
 @Test func trackingWritesOnlyThePauseHistoryAndReadsWebDates() throws {
     let start = Day(webDate: Date(timeIntervalSince1970: 1_786_060_800))
     let record = Prescription(name: "Test pack", packSize: 14, dailyDose: 1, startDate: start, startSupply: 14)
