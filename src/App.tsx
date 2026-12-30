@@ -9,6 +9,7 @@ import {
   deletePrescription,
   updatePrescriptionDoseChanges,
   updatePrescriptionReminder,
+  togglePrescriptionPause,
   updatePrescriptionOrder,
   updatePrescriptionTabletIcon,
 } from './services/prescriptionService';
@@ -24,6 +25,7 @@ import { Timestamp } from 'firebase/firestore';
 import { civilDayToUtcDate, type CivilDay } from './utils/civilDay';
 import { AddPrescriptionForm } from './components/AddPrescriptionForm';
 import { PrescriptionList } from './components/PrescriptionList';
+import { isPaused } from './utils/supplyMath';
 import { DEFAULT_VIEW } from './utils/prescriptionView';
 import { CalendarView } from './components/CalendarView';
 import { SignInForm } from './components/SignInForm';
@@ -247,6 +249,19 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
           : `Could not undo ${failures.length} of ${deliveries.length} deliveries. Open View Logs to check them and try again.`,
         true
       );
+    }
+  };
+
+  const handlePause = async (prescription: Prescription) => {
+    if (!user) return;
+    try {
+      await togglePrescriptionPause(user.uid, prescription);
+      showToast(isPaused(prescription)
+        ? 'Tracking resumed. Daily deductions restart tomorrow.'
+        : 'Tracking paused. Stock deductions and reminders are off.');
+    } catch (error) {
+      logSafeError('Error changing prescription tracking', error);
+      showToast('Could not change tracking. Check the current status and try again.', true);
     }
   };
 
@@ -544,6 +559,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                     onManageReminders={handleManageReminders}
                     onMarkDose={handleMarkDose}
                     onDelete={handleDeletePrescription}
+                    onPause={handlePause}
                     onOrder={handleOrder}
                     onRedateOrder={handleRedateOrder}
                   />
@@ -592,6 +608,7 @@ function App({ firebaseReady }: { firebaseReady: boolean }) {
                       onManageReminders={handleManageReminders}
                       onMarkDose={handleMarkDose}
                       onDelete={handleDeletePrescription}
+                      onPause={handlePause}
                       onOrder={handleOrder}
                       onRedateOrder={handleRedateOrder}
                     />

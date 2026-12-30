@@ -3,7 +3,8 @@ import { currentDeliveries } from '../utils/deliveryCorrections';
 import { Prescription, SupplyInfo, Category, DoseStatus } from '../types';
 import { formatDisplayDate, normalizeDate, dateDiffInDays, storedDateToLocal } from '../utils/dateUtils';
 import { civilDayFromLocalDate, civilDayToLocalDate, type CivilDay } from '../utils/civilDay';
-import { formatDoseLabel, getNextDoseChange } from '../utils/dosage';
+import { isPaused } from '../utils/supplyMath';
+import { formatDailyDose, formatDoseLabel, getNextDoseChange } from '../utils/dosage';
 import { formatReminderTime, type ScheduledDose } from '../utils/medicationReminders';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
 import { NotesModal } from './NotesModal';
@@ -26,6 +27,7 @@ interface PrescriptionCardProps {
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
   onEdit?: (prescription: Prescription) => void;
   onDelete: (prescription: Prescription) => void;
+  onPause?: (prescription: Prescription) => Promise<void>;
   onOrder?: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
   onRedateOrder?: (prescription: Prescription, day: CivilDay) => Promise<void>;
 }
@@ -48,12 +50,16 @@ export function PrescriptionCard({
   onMarkDose,
   onEdit,
   onDelete,
+  onPause,
   onOrder,
   onRedateOrder,
 }: PrescriptionCardProps) {
   const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false);
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
   const [isMarkingDose, setIsMarkingDose] = useState(false);
+  const [savingPause, setSavingPause] = useState(false);
+  const paused = isPaused(prescription);
+  const pauseDate = paused ? prescription.pauseLog?.[prescription.pauseLog.length - 1] : null;
   const today = normalizeDate(new Date());
   
   // Calculate signed difference (negative if reorder date is in the past)
@@ -220,9 +226,31 @@ export function PrescriptionCard({
               </button>
             )}
           </div>
-          <span className="text-lg font-semibold text-blue-700 dark:text-blue-400 max-w-full break-words">
-            {supplyInfo ? `~${Math.round(supplyInfo.currentSupply)} tablets left after today` : 'As needed'}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-lg font-semibold text-blue-700 dark:text-blue-400 break-words">
+              {paused && supplyInfo
+                ? `Paused · ~${formatDailyDose(supplyInfo.currentSupply)} tablets left`
+                : supplyInfo ? `~${Math.round(supplyInfo.currentSupply)} tablets left after today` : 'As needed'}
+            </span>
+            {onPause && supplyInfo && (
+              <button
+                type="button"
+                className="min-h-11 text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline focus-visible:outline-offset-4 disabled:opacity-50 active:opacity-75"
+                aria-label={`${paused ? 'Resume' : 'Pause'} tracking for ${prescription.name}`}
+                disabled={savingPause}
+                onClick={async () => {
+                  setSavingPause(true);
+                  try {
+                    await onPause(prescription);
+                  } finally {
+                    setSavingPause(false);
+                  }
+                }}
+              >
+                {savingPause ? 'Saving…' : paused ? 'Resume tracking' : 'Pause tracking'}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Notes section - show above dates */}
@@ -259,7 +287,7 @@ export function PrescriptionCard({
           </div>
         )}
 
-        {supplyInfo && (
+        {supplyInfo && !paused && (
           <div className="mb-4 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 flex items-center justify-between gap-3 flex-shrink-0">
             <div className="min-w-0">
               <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
@@ -289,7 +317,19 @@ export function PrescriptionCard({
           </div>
         )}
 
-        {supplyInfo ? (
+        {pauseDate ? (
+          <div className="mb-5 text-gray-700 dark:text-gray-300">
+            <p>Paused since {formatDisplayDate(storedDateToLocal(pauseDate.toDate()))}. Reminders are off.</p>
+            <p>Daily deductions restart the day after you resume.</p>
+            {order && <p>{orderedOn(order)}</p>}
+            {doseLogCount > 0 && onManageReminders && (
+              <button type="button" className="min-h-11 text-blue-700 dark:text-blue-300 hover:underline"
+                onClick={() => onManageReminders(prescription, 'history')}>
+                Dose history ({doseLogCount})
+              </button>
+            )}
+          </div>
+        ) : supplyInfo ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 flex-shrink-0">
             <div className="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg border border-gray-200 dark:border-gray-600">
               {awaitingOrder ? (
@@ -336,7 +376,7 @@ export function PrescriptionCard({
         )}
 
         {/* Daily medication reminder strip */}
-        {!prescription.asNeeded && onManageReminders && (
+        {!paused && !prescription.asNeeded && onManageReminders && (
           <div className="mb-5 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700/70 rounded-lg border border-gray-200 dark:border-gray-600 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <svg
