@@ -67,3 +67,15 @@ test('doseChanges on or before startDay override the opening daily dose', () => 
   assert.equal(estimate.daysLeft, 4);
   assert.equal(estimate.lastDay, 104);
 });
+
+test('an open pause holds after-dose stock, including deliveries but no future stock', () => {
+  const record = {
+    startDay: 10, dailyDose: 0.5, startSupply: 5, pauseLog: [12],
+    deliveries: [{ day: 20, quantity: 7 }, { day: 50, quantity: 8 }],
+  };
+  assert.equal(estimateSupply(record, 12).remaining, 3.5);
+  assert.equal(estimateSupply(record, 19).remaining, 3.5);
+  assert.equal(estimateSupply(record, 49).remaining, 10.5);
+  assert.equal(estimateSupply({ ...record, pauseLog: [8] }, 19).remaining, 5);
+  assert.equal(estimateSupply({ ...record, startSupply: 1 }, 19).lastDay, 11);
+});

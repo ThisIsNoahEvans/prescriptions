@@ -120,6 +120,8 @@ export function useMedicationReminders(
   );
   const [browserAlertsOptIn, setBrowserAlertsOptIn] = useState<boolean>(readBrowserAlertsOptIn);
 
+  // Keep the clock current during a pause so resuming never replays an old day.
+  // getScheduledDosesForDate excludes paused records before notification selection.
   const hasConfiguredReminders = useMemo(
     () =>
       prescriptions.some(

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { isPaused } from '../utils/supplyMath';
 import { Prescription } from '../types';
 import { currentDeliveries } from '../utils/deliveryCorrections';
 import { calculateSupplyInfo } from '../utils/supplyCalculator';
@@ -23,11 +24,13 @@ interface CalendarEvent {
   type: 'delivery' | 'reorder' | 'runout';
   prescription: Prescription;
   date: Date;
-  label?: string;
+  label: string;
 }
 
 export function CalendarView({ prescriptions }: CalendarViewProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  const dayEventsId = useId();
 
   const today = normalizeDateUtil(new Date());
 
@@ -37,7 +40,7 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
   prescriptions.forEach((prescription) => {
     const supplyInfo = calculateSupplyInfo(prescription);
 
-    if (supplyInfo) {
+    if (supplyInfo && !isPaused(prescription)) {
       // Add reorder date, unless an order already covers it
       const order = openOrder(prescription, civilDayFromLocalDate(today));
       const ordered = order && !order.late && order.expectedDay !== null
@@ -85,14 +88,17 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
   const monthYear = formatMonthYear(currentMonth);
 
   const goToPreviousMonth = () => {
+    setExpandedDay(null);
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
   };
 
   const goToNextMonth = () => {
+    setExpandedDay(null);
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
   };
 
   const goToToday = () => {
+    setExpandedDay(null);
     setCurrentMonth(new Date());
   };
 
@@ -169,14 +175,17 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
 
       {/* Calendar grid */}
       <div className="grid grid-cols-7 gap-0.5 lg:gap-1">
-        {days.map((day, index) => {
+        {days.flatMap((day, index) => {
           const isToday = isSameDay(day, today);
           const isCurrentMonthDay = isCurrentMonth(day);
+          const dateKey = formatDateYYYYMMDD(day);
           const dayEvents = getEventsForDate(day);
+          const overflowCount = dayEvents.length - 3;
+          const isExpanded = expandedDay === dateKey;
 
-          return (
+          const cell = (
             <div
-              key={index}
+              key={dateKey}
               className={`min-h-[50px] lg:min-h-[60px] xl:min-h-[70px] p-0.5 lg:p-1 border border-gray-200 dark:border-gray-700 rounded ${
                 isCurrentMonthDay
                   ? 'bg-white dark:bg-gray-800'
@@ -206,14 +215,46 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
                     {event.prescription.name.substring(0, 8)}
                   </div>
                 ))}
-                {dayEvents.length > 3 && (
-                  <div className="text-[10px] lg:text-xs text-gray-500 dark:text-gray-400">
-                    +{dayEvents.length - 3} more
-                  </div>
+                {overflowCount > 0 && (
+                  <button
+                    type="button"
+                    className="min-h-6 w-full rounded px-0.5 text-left text-[10px] lg:text-xs font-medium text-blue-700 dark:text-blue-300 underline focus-visible:outline focus-visible:outline-2"
+                    aria-label={`+${overflowCount} more for ${day.toLocaleDateString(undefined, { dateStyle: 'long' })}`}
+                    aria-expanded={isExpanded}
+                    aria-controls={isExpanded ? dayEventsId : undefined}
+                    onClick={() => setExpandedDay(isExpanded ? null : dateKey)}
+                  >
+                    +{overflowCount} more
+                  </button>
                 )}
               </div>
             </div>
           );
+          if ((index + 1) % dayNames.length !== 0 || !expandedDay) return [cell];
+
+          const week = days.slice(index + 1 - dayNames.length, index + 1);
+          const selectedDay = week.find((day) => formatDateYYYYMMDD(day) === expandedDay);
+          if (!selectedDay) return [cell];
+
+          const selectedEvents = getEventsForDate(selectedDay);
+          if (selectedEvents.length <= 3) return [cell];
+
+          return [
+            cell,
+            <section
+              key={`events-${expandedDay}`}
+              id={dayEventsId}
+              aria-labelledby={`${dayEventsId}-heading`}
+              className="col-span-7 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+            >
+              <h4 id={`${dayEventsId}-heading`} className="font-semibold">
+                {selectedDay.toLocaleDateString(undefined, { dateStyle: 'full' })}
+              </h4>
+              <ul className="mt-1 list-disc space-y-1 break-words pl-5">
+                {selectedEvents.map((event, index) => <li key={index}>{event.label}</li>)}
+              </ul>
+            </section>,
+          ];
         })}
       </div>
 

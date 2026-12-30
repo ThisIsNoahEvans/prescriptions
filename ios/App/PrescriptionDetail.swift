@@ -22,6 +22,15 @@ struct PrescriptionDetail: View {
                     Section {
                         if record.isAsNeeded {
                             Text("As needed")
+                        } else if record.isPaused, let date = record.pauseLog?.last {
+                            Label("Paused since \(date.full)", systemImage: "pause.circle")
+                                .font(.headline)
+                            if let supply = record.supply(on: session.today) {
+                                LabeledContent("Tablets remaining", value: supply.remaining.display)
+                            }
+                            if let order = record.openOrder(on: session.today) {
+                                Text(order.label)
+                            }
                         } else if let supply = record.supply(on: session.today) {
                             SupplyOverview(supply: supply, start: record.startDate,
                                            order: record.openOrder(on: session.today))
@@ -37,9 +46,20 @@ struct PrescriptionDetail: View {
                             ActionLabel("Log Delivery", systemImage: "shippingbox.fill")
                         }
                         .accessibilityIdentifier("delivery.add")
-                        orderRows(record)
+                        if !record.isPaused { orderRows(record) }
+                        if !record.isAsNeeded {
+                            Button {
+                                do { try tracker.save([record.toggleTracking(on: session.today)]) }
+                                catch { self.error = friendlyError(error) }
+                            } label: {
+                                ActionLabel(record.isPaused ? "Resume Tracking" : "Pause Tracking",
+                                            systemImage: record.isPaused ? "play.circle" : "pause.circle")
+                            }
+                            .accessibilityIdentifier(record.isPaused ? "tracking.resume" : "tracking.pause")
+                        }
                     } footer: {
-                        Text(record.isAsNeeded ? "Check the pack for remaining stock. No estimates or reminders." :
+                        Text(record.isPaused ? "Reminders are off. Daily deductions restart the day after you resume." :
+                             record.isAsNeeded ? "Check the pack for remaining stock. No estimates or reminders." :
                              "Estimated from your daily amount. Check the pack for the actual number left.")
                     }
 

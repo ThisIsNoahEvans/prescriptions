@@ -272,3 +272,14 @@ describe('dose history sorting, summaries, and document building', () => {
     );
   });
 });
+
+test('pause silences daily reminders without changing the saved times', () => {
+  const now = new Date(2026, 4, 10, 12);
+  const rx = makePrescription({
+    pauseLog: [utcDay('2026-05-01')],
+    medicationReminder: { enabled: true, times: ['11:45'] },
+  });
+  assert.deepEqual(getScheduledDosesForDate([rx], [], now), []);
+  rx.pauseLog!.push(utcDay('2026-05-10'));
+  assert.equal(getScheduledDosesForDate([rx], [], now).length, 1);
+});

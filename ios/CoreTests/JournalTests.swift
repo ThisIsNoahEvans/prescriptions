@@ -276,3 +276,24 @@ private func tempRoot() -> URL { FileManager.default.temporaryDirectory.appendin
         #expect(throws: TrackerError.invalidData) { try record.validate() }
     }
 }
+
+@Test func trackingEditsSurviveOfflineReplayAndRejectStaleChanges() throws {
+    let record = example()
+    var journal = Journal()
+    try journal.enqueue([.create(record)], cloud: false)
+    let pause = record.toggleTracking(on: record.startDate)
+    try journal.enqueue([pause], cloud: true)
+    let saved = try JSONEncoder().encode(journal)
+    var restored = try JSONDecoder().decode(Journal.self, from: saved)
+    let paused = try #require(restored.visible.prescription(record.id))
+    #expect(paused.isPaused)
+    let resume = paused.toggleTracking(on: record.startDate)
+    try restored.enqueue([resume], cloud: true)
+    #expect(restored.visible.prescription(record.id)?.isPaused == false)
+    var library = restored.confirmed
+    try library.apply(pause, checkConflict: true)
+    try library.apply(pause, checkConflict: true)
+    #expect(library.prescription(record.id)?.pauseLog == [record.startDate])
+    try library.apply(resume, checkConflict: true)
+    #expect(throws: TrackerError.conflict) { try library.apply(pause, checkConflict: true) }
+}
