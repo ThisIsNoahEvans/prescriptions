@@ -50,10 +50,29 @@ func accountAndStorageRoundTrip() async throws {
         ])
     }
 
+    func verificationCode(for email: String) async throws -> String {
+        // The local Auth emulator exposes verification links for synthetic users.
+        // Never send a real email or depend on an external account.
+        struct VerificationLinks: Decodable {
+            struct Link: Decodable { let email: String; let oobCode: String }
+            let oobCodes: [Link]
+        }
+        let inbox = try #require(URL(string: "http://127.0.0.1:19699/emulator/v1/projects/demo-prescriptions/oobCodes"))
+        let (data, _) = try await URLSession.shared.data(from: inbox)
+        let links = try JSONDecoder().decode(VerificationLinks.self, from: data)
+        return try #require(links.oobCodes.first(where: { $0.email == email })?.oobCode)
+    }
+
     let second = Auth(app: app, keychainStorageProvider: EphemeralKeychain())
     second.useEmulator(withHost: "127.0.0.1", port: 19699)
-    let secondUser = try await second.createUser(withEmail: "second-\(UUID().uuidString)@example.invalid",
-                                                 password: UUID().uuidString).user
+    let secondEmail = "second-\(UUID().uuidString.lowercased())@example.invalid"
+    let secondUser = try await second.createUser(withEmail: secondEmail, password: UUID().uuidString).user
+    try await secondUser.sendEmailVerification()
+    try await second.applyActionCode(verificationCode(for: secondEmail))
+    try await secondUser.reload()
+    let secondVerified = secondUser.isEmailVerified
+    #expect(secondVerified)
+    _ = try await secondUser.getIDToken(forcingRefresh: true)
     try auth.updateCurrentUser(secondUser, byForce: false, savingToDisk: false)
     let secondRoot = db.collection("users").document(secondUser.uid)
     try await logDose(in: secondRoot, time: "08:00")
@@ -69,18 +88,8 @@ func accountAndStorageRoundTrip() async throws {
     #expect(throws: TrackerError.noAccount) {
         _ = try FirebaseBackend(auth: auth, db: db, storage: storage, uid: uid, bucket: bucket)
     }
-    // The local Auth emulator exposes verification links for synthetic users.
-    // Never send a real email or depend on an external account.
-    struct VerificationLinks: Decodable {
-        struct Link: Decodable { let email: String; let oobCode: String }
-        let oobCodes: [Link]
-    }
     try await user.sendEmailVerification()
-    let inbox = try #require(URL(string: "http://127.0.0.1:19699/emulator/v1/projects/demo-prescriptions/oobCodes"))
-    let (data, _) = try await URLSession.shared.data(from: inbox)
-    let links = try JSONDecoder().decode(VerificationLinks.self, from: data)
-    let code = try #require(links.oobCodes.first(where: { $0.email == email })?.oobCode)
-    try await session.applyActionCode(code)
+    try await session.applyActionCode(verificationCode(for: email))
     try await user.reload()
     let nowVerified = user.isEmailVerified
     #expect(nowVerified)
