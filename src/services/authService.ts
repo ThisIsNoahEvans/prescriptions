@@ -4,7 +4,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithCustomToken,
-  onAuthStateChanged,
+  onIdTokenChanged,
   User,
   signOut,
   sendEmailVerification,
@@ -80,17 +80,42 @@ export async function resolveMfaSignIn(
 }
 
 /**
- * Create account with email and password
+ * Create account with email and password.
+ *
+ * The new account stays signed in but unverified, so the app shows the
+ * verification screen (as iOS does). `verificationSent` is false when the
+ * account was created but the email could not be sent; the user can resend
+ * from the verification screen.
  */
-export async function createAccountWithEmail(email: string, password: string): Promise<User> {
+export async function createAccountWithEmail(
+  email: string,
+  password: string
+): Promise<{ user: User; verificationSent: boolean }> {
   const auth = getFirebaseAuth();
   const userCredential = await createUserWithEmailAndPassword(auth, email, password);
   const user = userCredential.user;
-  
-  // Send verification email
-  await sendEmailVerification(user);
-  
-  return user;
+
+  try {
+    await sendEmailVerification(user);
+    return { user, verificationSent: true };
+  } catch {
+    return { user, verificationSent: false };
+  }
+}
+
+/**
+ * Refresh the signed-in session in place after the user verifies their email.
+ *
+ * Reloads the profile, then forces a new ID token so Firestore and Storage
+ * see the updated `email_verified` claim. The user is never signed out and
+ * the Firestore client is not recreated, so writes still queued in it are
+ * kept. Returns whether the address is now verified.
+ */
+export async function refreshAccountSession(user: User): Promise<boolean> {
+  await user.reload();
+  if (!user.emailVerified) return false;
+  const token = await user.getIdTokenResult(true);
+  return token.claims.email_verified === true && getFirebaseAuth().currentUser === user;
 }
 
 /**
@@ -207,14 +232,32 @@ export async function signOutAuth(): Promise<void> {
   await signOut(auth);
 }
 
-/**
- * Subscribe to auth state changes
- */
-export function onAuthStateChange(
-  callback: (user: User | null) => void
-): () => void {
-  const auth = getFirebaseAuth();
-  return onAuthStateChanged(auth, callback);
+// Firebase mutates the User in place during reload. Snapshot the decision
+// separately so a failed token refresh cannot unlock the tracker on re-render.
+export interface Session {
+  user: User | null;
+  verified: boolean;
+}
+
+export function onAuthStateChange(callback: (session: Session) => void): () => void {
+  let revision = 0;
+  const unsubscribe = onIdTokenChanged(getFirebaseAuth(), async (user) => {
+    const current = ++revision;
+    let verified = false;
+    if (user?.emailVerified) {
+      try {
+        const token = await user.getIdTokenResult();
+        verified = token.claims.email_verified === true;
+      } catch {
+        // Stay on the verification screen with an explicit retry.
+      }
+    }
+    if (current === revision) callback({ user, verified });
+  });
+  return () => {
+    revision++;
+    unsubscribe();
+  };
 }
 
 /**

@@ -33,21 +33,25 @@ mock.module('firebase/firestore', {
   },
 });
 
-const owner = { uid: 'test-owner', providerData: [] } as unknown as User;
+const owner = {
+  uid: 'test-owner', providerData: [], emailVerified: true,
+  getIdTokenResult: async () => ({ claims: { email_verified: true } }),
+} as unknown as User;
+let initialUser: User | null = owner;
 let changeUser: (user: User | null) => void;
 mock.module('firebase/auth', {
   namedExports: {
     ...await import('firebase/auth'),
     multiFactor: () => ({ enrolledFactors: [] }),
-    onAuthStateChanged: (_auth: unknown, callback: typeof changeUser) => {
+    onIdTokenChanged: (_auth: unknown, callback: typeof changeUser) => {
       changeUser = callback;
-      callback(owner);
+      callback(initialUser);
       return () => {};
     },
   },
 });
 mock.module('../src/firebase/config.ts', {
-  namedExports: { initializeFirebase() {}, getFirebaseAuth() {}, getFirebaseDb: () => db, getFirebaseStorage() {} },
+  namedExports: { initializeFirebase() {}, getFirebaseAuth: () => ({ currentUser: initialUser }), getFirebaseDb: () => db, getFirebaseStorage() {} },
 });
 mock.module('../src/components/LoadingScreen.tsx', { namedExports: { LoadingScreen: () => null } });
 
@@ -155,7 +159,7 @@ test('prescription read failures allow retry, preserve loaded rows and clear aft
     assert.doesNotMatch(container.textContent ?? '', /synthetic private error detail/);
   };
 
-  await act(() => root.render(createElement(App, { firebaseReady: true })));
+  await act(async () => root.render(createElement(App, { firebaseReady: true })));
   assert.equal(listeners.length, 1);
   const otherSubscriptionCount = otherListeners.mock.callCount();
   await fail(listeners[0]);
@@ -198,7 +202,7 @@ test('prescription read failures allow retry, preserve loaded rows and clear aft
 
 test('mobile and desktop prescription cards open the tablet icon chooser', async (t) => {
   const { container, root } = mountApp(t);
-  await act(() => root.render(createElement(App, { firebaseReady: true })));
+  await act(async () => root.render(createElement(App, { firebaseReady: true })));
 
   const day = firestore.Timestamp.now();
   const prescription = {
@@ -240,4 +244,40 @@ test('mobile and desktop prescription cards open the tablet icon chooser', async
       assert.equal(chooser.isConnected, false);
     }
   }
+});
+
+test('restored accounts wait for both verification and a fresh claim before any data subscriptions', async (t) => {
+  const { container, root } = mountApp(t);
+  let claim = false;
+  const pending = {
+    ...owner, emailVerified: false,
+    reload: async () => { pending.emailVerified = true; },
+    getIdTokenResult: async (force?: boolean) => {
+      assert.equal(force, true);
+      return { claims: { email_verified: claim } };
+    },
+  };
+  initialUser = pending as unknown as User;
+  t.after(() => { initialUser = owner; });
+  const others = otherListeners.mock.callCount();
+  await act(async () => root.render(createElement(App, { firebaseReady: true })));
+  const check = () => {
+    const button = [...container.querySelectorAll('button')].find(b => b.textContent?.includes('I’ve Verified'));
+    assert.ok(button);
+    return act(async () => button.click());
+  };
+  assert.match(container.textContent ?? '', /Verify Your Email/);
+  await check();
+  assert.match(container.textContent ?? '', /Resend Verification Email/);
+  assert.equal(listeners.length, 0);
+  assert.equal(otherListeners.mock.callCount(), others);
+  claim = true;
+  await check();
+  assert.equal(listeners.length, 1);
+  assert.ok(otherListeners.mock.callCount() >= others + 2);
+  await act(() => changeUser(owner));
+  assert.equal(listeners.length, 1);
+  await act(() => changeUser({ ...owner, emailVerified: false }));
+  assert.equal(listeners[0].unsubscribe.mock.callCount(), 1);
+  assert.match(container.textContent ?? '', /Verify Your Email/);
 });
