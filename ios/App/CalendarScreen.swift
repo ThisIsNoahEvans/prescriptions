@@ -112,6 +112,7 @@ private extension AgendaEvent.Kind {
         case .delivery: .systemBlue
         case .reorder: .systemOrange
         case .expiry: .systemPurple
+        case .renewal: .systemTeal
         case .runOut: .systemRed
         }
     }
