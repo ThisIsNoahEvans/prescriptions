@@ -1,9 +1,10 @@
-import { useState, FormEvent } from 'react';
+import { useState, useLayoutEffect, useRef, FormEvent } from 'react';
 import { Modal } from './Modal';
-import { User } from 'firebase/auth';
+import type { MultiFactorResolver, User } from 'firebase/auth';
 import {
   reauthenticateWithPassword,
   reauthenticateWithGoogle,
+  resolveMfaSignIn,
 } from '../services/authService';
 import { logSafeError } from '../utils/safeLog';
 
@@ -15,16 +16,24 @@ interface ReauthenticateModalProps {
   onError: (message: string) => void;
 }
 
-export function ReauthenticateModal({
+export function ReauthenticateModal(props: ReauthenticateModalProps) {
+  if (!props.isOpen) return null;
+  return <OpenReauthenticateModal key={props.user.uid} {...props} />;
+}
+
+function OpenReauthenticateModal({
   user,
-  isOpen,
   onClose,
   onSuccess,
   onError,
 }: ReauthenticateModalProps) {
-  const [password, setPassword] = useState('');
-  const [isReauthenticating, setIsReauthenticating] = useState(false);
-  const [isReauthenticatingGoogle, setIsReauthenticatingGoogle] = useState(false);
+  const [credential, setCredential] = useState('');
+  const [resolver, setResolver] = useState<MultiFactorResolver | null>(null);
+  const [pending, setPending] = useState<'form' | 'google' | null>(null);
+  const verifying = useRef(false);
+
+  // A popup or password request can finish after cancellation or a user change.
+  useLayoutEffect(() => () => { verifying.current = false; }, []);
 
   // Check if user signed in with Google
   const isGoogleUser = user.providerData.some(
@@ -34,55 +43,52 @@ export function ReauthenticateModal({
     (provider) => provider.providerId === 'password'
   );
 
-  if (!isOpen) {
-    return null;
-  }
-
-  const handlePasswordReauth = async (e: FormEvent) => {
-    e.preventDefault();
-
-    if (!password) {
-      onError('Please enter your password.');
-      return;
-    }
-
-    setIsReauthenticating(true);
+  const verify = async (method: 'form' | 'google') => {
+    if (verifying.current) return;
+    verifying.current = true;
+    setPending(method);
     try {
-      await reauthenticateWithPassword(user, password);
+      if (resolver) {
+        const verified = await resolveMfaSignIn(resolver, credential);
+        if (verified.uid !== user.uid) throw new Error('Account changed');
+      } else {
+        const challenge = method === 'google'
+          ? await reauthenticateWithGoogle(user)
+          : await reauthenticateWithPassword(user, credential);
+        if (!verifying.current) return;
+        if (challenge) {
+          setCredential('');
+          setResolver(challenge);
+          return;
+        }
+      }
+      if (!verifying.current) return;
       onSuccess();
-      setPassword('');
       onClose();
     } catch (error) {
+      if (!verifying.current) return;
       logSafeError('Error re-authenticating', error);
-      const firebaseError = error as { code?: string };
-      if (firebaseError.code === 'auth/wrong-password') {
+      const code = (error as { code?: string })?.code;
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
         onError('Incorrect password. Please try again.');
-      } else if (firebaseError.code === 'auth/invalid-credential') {
-        onError('Invalid password. Please try again.');
+      } else if (code === 'auth/invalid-verification-code') {
+        onError('Invalid verification code. Please try again.');
       } else {
         onError('Error re-authenticating. Please try again.');
       }
     } finally {
-      setIsReauthenticating(false);
+      verifying.current = false;
+      setPending(null);
     }
   };
 
-  const handleGoogleReauth = async () => {
-    setIsReauthenticatingGoogle(true);
-    try {
-      await reauthenticateWithGoogle(user);
-      onSuccess();
-      onClose();
-    } catch (error) {
-      logSafeError('Error re-authenticating with Google', error);
-      onError('Error re-authenticating with Google. Please try again.');
-    } finally {
-      setIsReauthenticatingGoogle(false);
-    }
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (credential) void verify('form');
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} maxWidth="md" contentClassName="p-8">
+    <Modal isOpen onClose={onClose} closeOnBackdropClick={!pending} maxWidth="md" contentClassName="p-8">
         <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-2">
           Re-authentication Required
         </h2>
@@ -90,24 +96,28 @@ export function ReauthenticateModal({
           For security reasons, please re-authenticate to continue with this action.
         </p>
 
-        {isEmailUser && (
-          <form onSubmit={handlePasswordReauth} className="mb-4">
+        {(isEmailUser || resolver) && (
+          <form onSubmit={handleSubmit} className="mb-4">
             <div className="mb-4">
               <label
-                htmlFor="reauth-password"
+                htmlFor={resolver ? 'reauth-code' : 'reauth-password'}
                 className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
               >
-                Enter your password
+                {resolver ? 'Enter the 6-digit code from your authenticator app' : 'Enter your password'}
               </label>
               <input
-                type="password"
-                id="reauth-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                key={resolver ? 'code' : 'password'}
+                type={resolver ? 'text' : 'password'}
+                id={resolver ? 'reauth-code' : 'reauth-password'}
+                inputMode={resolver ? 'numeric' : undefined}
+                pattern={resolver ? '[0-9]{6}' : undefined}
+                autoComplete={resolver ? 'one-time-code' : 'current-password'}
+                value={credential}
+                onChange={(e) => setCredential(e.target.value)}
                 required
                 className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-                placeholder="••••••"
-                disabled={isReauthenticating}
+                placeholder={resolver ? '123456' : '••••••'}
+                disabled={!!pending}
                 autoFocus
               />
             </div>
@@ -115,15 +125,14 @@ export function ReauthenticateModal({
             <div className="flex gap-3">
               <button
                 type="submit"
-                disabled={isReauthenticating}
+                disabled={!!pending}
                 className="flex-1 bg-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isReauthenticating ? 'Verifying...' : 'Continue'}
+                {pending === 'form' ? 'Verifying...' : 'Continue'}
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                disabled={isReauthenticating}
                 className="flex-1 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold py-3 px-6 rounded-lg shadow-md hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
@@ -132,11 +141,11 @@ export function ReauthenticateModal({
           </form>
         )}
 
-        {isGoogleUser && (
+        {isGoogleUser && !resolver && (
           <div className="space-y-3">
             <button
-              onClick={handleGoogleReauth}
-              disabled={isReauthenticatingGoogle}
+              onClick={() => void verify('google')}
+              disabled={!!pending}
               className="w-full bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-bold py-3 px-6 rounded-lg shadow-md hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 border border-gray-300 dark:border-gray-600"
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
@@ -157,11 +166,10 @@ export function ReauthenticateModal({
                   fill="#EA4335"
                 />
               </svg>
-              {isReauthenticatingGoogle ? 'Re-authenticating...' : 'Re-authenticate with Google'}
+              {pending === 'google' ? 'Re-authenticating...' : 'Re-authenticate with Google'}
             </button>
             <button
               onClick={onClose}
-              disabled={isReauthenticatingGoogle}
               className="w-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold py-3 px-6 rounded-lg shadow-md hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
