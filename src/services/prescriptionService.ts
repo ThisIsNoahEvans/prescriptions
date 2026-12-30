@@ -2,7 +2,7 @@ import {
   collection,
   addDoc,
   updateDoc,
-  deleteDoc,
+  getDocFromServer,
   deleteField,
   doc,
   onSnapshot,
@@ -19,6 +19,8 @@ import { DoseChange, MedicationReminder, Prescription, PurchaseOrder, TabletIcon
 import { normalizeMedicationReminder } from '../utils/medicationReminders';
 import { normalizeTabletIcon } from '../utils/tabletIcon';
 import { type DeliveryEvent, type DeliveryValues, recordCorrection, recordDelivery } from './deliveryLog';
+import { deletePrescriptionPhotos, type PhotoCleanupResult } from './storageService';
+import { PrescriptionChangedError } from './deletionErrors';
 
 const COLLECTION_NAME = 'prescriptions';
 
@@ -193,13 +195,60 @@ export async function updatePrescriptionTabletIcon(
   });
 }
 
+function samePhotoReferences(a: unknown, b: unknown): boolean {
+  const left = Array.isArray(a) ? a : a == null ? [] : [a];
+  const right = Array.isArray(b) ? b : b == null ? [] : [b];
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
 /**
- * Delete a prescription
+ * Delete a prescription and the Storage photos it links to.
+ *
+ * Photos go first while the record still holds their references. If any of
+ * the user's own photos cannot be deleted, `PhotoCleanupError` is thrown and
+ * the record stays, so retrying deletes what is left. References outside
+ * `prescriptions/{userId}/{prescriptionId}/` are never deleted. The record is
+ * removed in a transaction only if its photo list is unchanged, so a photo
+ * attached meanwhile is not orphaned.
  */
-export async function deletePrescription(userId: string, prescriptionId: string): Promise<void> {
+export async function deletePrescription(userId: string, prescriptionId: string): Promise<PhotoCleanupResult> {
   const db = getFirebaseDb();
   const docRef = doc(db, 'users', userId, COLLECTION_NAME, prescriptionId);
-  await deleteDoc(docRef);
+
+  const snapshot = await getDocFromServer(docRef);
+  if (!snapshot.exists()) {
+    return { deleted: 0, skipped: 0 };
+  }
+
+  const photoUrls: unknown = snapshot.data().photoUrls;
+  const result = await deletePrescriptionPhotos({ userId, prescriptionId }, photoUrls);
+  await deletePrescriptionRecord(userId, prescriptionId, photoUrls);
+  return result;
+}
+
+/**
+ * Delete a prescription record whose photos have already been removed.
+ * Throws `PrescriptionChangedError`, keeping the record, if its photo list no
+ * longer matches `expectedPhotoUrls`. A record that is already gone is fine.
+ */
+export async function deletePrescriptionRecord(
+  userId: string,
+  prescriptionId: string,
+  expectedPhotoUrls: unknown
+): Promise<void> {
+  const db = getFirebaseDb();
+  const docRef = doc(db, 'users', userId, COLLECTION_NAME, prescriptionId);
+
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(docRef);
+    if (!current.exists()) {
+      return;
+    }
+    if (!samePhotoReferences(current.data().photoUrls, expectedPhotoUrls)) {
+      throw new PrescriptionChangedError();
+    }
+    transaction.delete(docRef);
+  });
 }
 
 /**

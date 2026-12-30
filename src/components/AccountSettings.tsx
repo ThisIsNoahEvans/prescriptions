@@ -322,9 +322,7 @@ function OpenAccountSettings({
   };
 
   const handleDeleteAccount = async () => {
-    // Note: The actual deletion (deleteAllUserData and deleteAccount) is handled
-    // in DeleteAccountModal.performDelete(). This function just handles sign out
-    // and cleanup after the deletion is complete.
+    // DeleteAccountModal has already removed the account and linked data.
     try {
       await signOutAuth();
       onAccountDeleted();
