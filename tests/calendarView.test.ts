@@ -144,6 +144,12 @@ test('CalendarView discloses full labels on crowded days and keeps three-event d
     ...deliveryLabels, 'Scheduled tablets runs out', 'Reorder Maintenance tablets',
   ]);
 
+  // A pause synced from another device also updates the open list.
+  const pauseLog = [Timestamp.fromDate(storedDate('2026-03-15'))];
+  await render([...deliveries, ...scheduled.map(record => ({ ...record, pauseLog }))]);
+  assert.equal(mixed.textContent, '+1 more');
+  assert.deepEqual(Array.from(document.querySelectorAll('section li'), item => item.textContent), deliveryLabels);
+
   await act(async () => four.click());
   assert.equal(mixed.getAttribute('aria-expanded'), 'false');
   assert.equal(four.getAttribute('aria-expanded'), 'true');
