@@ -37,6 +37,7 @@ test('CalendarView keeps events on 2026-03-29 and 2026-03-30 separate under Euro
     {
       id: 'med-sun',
       name: 'SunMed',
+      renewalDate: Timestamp.fromDate(storedDate('2026-03-30')),
       packSize: 30,
       dailyDose: 1,
       startDate: Timestamp.fromDate(storedDate('2026-03-01')),
@@ -100,7 +101,7 @@ test('CalendarView keeps events on 2026-03-29 and 2026-03-30 separate under Euro
   );
 
   assert.deepEqual(day29Titles, ['SunMed delivery (10)', 'MonMed expires']);
-  assert.deepEqual(day30Titles, ['MonMed delivery (20)']);
+  assert.deepEqual(day30Titles, ['Renew SunMed with doctor', 'MonMed delivery (20)']);
 });
 
 test('CalendarView discloses full labels on crowded days and keeps three-event days compact', async (t) => {
@@ -124,14 +125,17 @@ test('CalendarView discloses full labels on crowded days and keeps three-event d
   const scheduled = [
     { ...deliveries[0], id: 'expiry', name: 'Occasional tablets', asNeeded: false, startSupply: 100, expiryDate: Timestamp.fromDate(storedDate('2026-03-15')), supplyLog: [] },
     { ...deliveries[0], id: 'runout', name: 'Scheduled tablets', asNeeded: false, startSupply: 15, supplyLog: [] },
-    { ...deliveries[0], id: 'reorder', name: 'Maintenance tablets', asNeeded: false, startSupply: 25, supplyLog: [] },
+    {
+      ...deliveries[0], id: 'reorder', name: 'Maintenance tablets', asNeeded: false, startSupply: 25, supplyLog: [],
+      renewalDate: Timestamp.fromDate(storedDate('2026-03-15')),
+    },
   ];
   await render([...deliveries, ...scheduled]);
 
   const grid = document.querySelectorAll('.grid.grid-cols-7')[1];
   const mixed = grid.children[14].querySelector('button')!;
   const four = grid.children[15].querySelector('button')!;
-  assert.equal(mixed.textContent, '+4 more');
+  assert.equal(mixed.textContent, '+5 more');
   assert.equal(four.textContent, '+1 more');
   assert.equal(grid.children[16].querySelector('button'), null);
   assert.equal(grid.children[16].querySelectorAll('[title]').length, 3);
@@ -144,15 +148,16 @@ test('CalendarView discloses full labels on crowded days and keeps three-event d
   const panel = document.getElementById(mixed.getAttribute('aria-controls')!)!;
   const deliveryLabels = deliveries.map(({ name }, index) => `${name} delivery (${index + 1})`);
   assert.deepEqual(Array.from(panel.querySelectorAll('li'), (item) => item.textContent), [
-    ...deliveryLabels, 'Occasional tablets expires', 'Scheduled tablets runs out', 'Reorder Maintenance tablets',
+    ...deliveryLabels, 'Occasional tablets expires', 'Scheduled tablets runs out', 'Renew Maintenance tablets with doctor',
+    'Reorder Maintenance tablets',
   ]);
 
-  // A pause synced from another device also updates the open list.
+  // A synced pause hides forecasts but leaves the doctor's deadline in the open list.
   const pauseLog = [Timestamp.fromDate(storedDate('2026-03-15'))];
   await render([...deliveries, ...scheduled.map(record => ({ ...record, pauseLog }))]);
-  assert.equal(mixed.textContent, '+2 more');
+  assert.equal(mixed.textContent, '+3 more');
   assert.deepEqual(Array.from(document.querySelectorAll('section li'), item => item.textContent), [
-    ...deliveryLabels, 'Occasional tablets expires',
+    ...deliveryLabels, 'Occasional tablets expires', 'Renew Maintenance tablets with doctor',
   ]);
 
   await act(async () => four.click());

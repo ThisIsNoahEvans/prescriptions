@@ -21,7 +21,7 @@ interface CalendarViewProps {
 }
 
 interface CalendarEvent {
-  type: 'delivery' | 'reorder' | 'runout' | 'expiry';
+  type: 'delivery' | 'reorder' | 'runout' | 'expiry' | 'renewal';
   prescription: Prescription;
   date: Date;
   label: string;
@@ -44,6 +44,14 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
         prescription,
         date: storedDateToLocal(prescription.expiryDate.toDate()),
         label: `${prescription.name} expires`,
+      });
+    }
+    if (prescription.renewalDate) {
+      events.push({
+        type: 'renewal',
+        prescription,
+        date: storedDateToLocal(prescription.renewalDate.toDate()),
+        label: `Renew ${prescription.name} with doctor`,
       });
     }
     const supplyInfo = calculateSupplyInfo(prescription);
@@ -124,6 +132,8 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
 
   const getEventTypeColor = (type: string): string => {
     switch (type) {
+      case 'renewal':
+        return 'bg-blue-700';
       case 'delivery':
         return 'bg-green-500 dark:bg-green-600';
       case 'reorder':
@@ -276,6 +286,10 @@ export function CalendarView({ prescriptions }: CalendarViewProps) {
           <div className="flex items-center gap-1.5 lg:gap-2">
             <div className="w-3 h-3 lg:w-4 lg:h-4 bg-purple-700 rounded"></div>
             <span className="text-xs lg:text-sm text-gray-700 dark:text-gray-300">Expiry date</span>
+          </div>
+          <div className="flex items-center gap-1.5 lg:gap-2">
+            <div className="w-3 h-3 lg:w-4 lg:h-4 bg-blue-700 rounded"></div>
+            <span className="text-xs lg:text-sm text-gray-700 dark:text-gray-300">Doctor renewal</span>
           </div>
           <div className="flex items-center gap-1.5 lg:gap-2">
             <div className="w-3 h-3 lg:w-4 lg:h-4 bg-green-500 dark:bg-green-600 rounded"></div>
