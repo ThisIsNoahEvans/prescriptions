@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { Modal } from './Modal';
 import { User, MultiFactorInfo } from 'firebase/auth';
 import { TotpSecret } from 'firebase/auth';
@@ -69,6 +69,7 @@ function OpenAccountSettings({
 
   // Email threshold states
   const [defaultThresholds, setDefaultThresholds] = useState<number[]>([10]);
+  const thresholdInputId = useId();
   const [isLoadingSettings, setIsLoadingSettings] = useState(true);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [thresholdInput, setThresholdInput] = useState('');
@@ -660,8 +661,12 @@ function OpenAccountSettings({
                   </p>
                   
                   <div className="mb-4">
+                    <label htmlFor={thresholdInputId} className="block mb-1 text-sm font-medium text-gray-900 dark:text-white">
+                      Default email reminder days
+                    </label>
                     <div className="flex gap-2 mb-3">
                       <input
+                        id={thresholdInputId}
                         type="number"
                         min="1"
                         value={thresholdInput}
