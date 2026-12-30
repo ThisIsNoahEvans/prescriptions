@@ -24,6 +24,7 @@ interface PrescriptionCardProps {
   onManageTabletIcon?: (prescription: Prescription) => void;
   onManageReminders?: (prescription: Prescription, initialTab?: 'schedule' | 'history') => void;
   onMarkDose?: (dose: ScheduledDose, status: DoseStatus) => Promise<void>;
+  onEdit?: (prescription: Prescription) => void;
   onDelete: (prescription: Prescription) => void;
   onOrder?: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
   onRedateOrder?: (prescription: Prescription, day: CivilDay) => Promise<void>;
@@ -45,6 +46,7 @@ export function PrescriptionCard({
   onManageTabletIcon,
   onManageReminders,
   onMarkDose,
+  onEdit,
   onDelete,
   onOrder,
   onRedateOrder,
@@ -163,6 +165,16 @@ export function PrescriptionCard({
                 <TabletIconSvg icon={prescription.tabletIcon} className="w-9 h-9" />
               ))}
             <h3 className="text-3xl font-bold text-gray-900 dark:text-white min-w-0 break-words">{prescription.name}</h3>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(prescription)}
+                aria-label={`Edit prescription for ${prescription.name}`}
+                className="px-3 py-2 rounded-lg font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-gray-700"
+              >
+                Edit
+              </button>
+            )}
             {!prescription.tabletIcon && onManageTabletIcon && (
               <button
                 type="button"

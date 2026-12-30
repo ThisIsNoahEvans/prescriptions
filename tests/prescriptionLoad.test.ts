@@ -52,6 +52,8 @@ mock.module('../src/firebase/config.ts', {
 mock.module('../src/components/LoadingScreen.tsx', { namedExports: { LoadingScreen: () => null } });
 
 const { default: App } = await import('../src/App');
+const { EditPrescriptionModal } = await import('../src/components/EditPrescriptionModal');
+const { PrescriptionConflict } = await import('../src/services/prescriptionService');
 
 function mountApp(t: TestContext) {
   listeners.length = 0;
@@ -77,6 +79,62 @@ function mountApp(t: TestContext) {
   });
   return { container, root };
 }
+
+test('edit opens with saved details, validates input and discards cancelled changes', async t => {
+  const { container, root } = mountApp(t);
+  await act(() => root.render(createElement(App, { firebaseReady: true })));
+  const day = firestore.Timestamp.now();
+  const record = {
+    name: 'Tablets', packSize: 28, dailyDose: 1, startDate: day, startSupply: 28,
+    createdAt: day, supplyLog: [], notes: 'Original', emailThresholds: [7, 3],
+  };
+  await act(() => listeners[0].next({ docs: [{ id: 'rx', data: () => record }] }));
+  const triggers = container.querySelectorAll<HTMLButtonElement>('[aria-label="Edit prescription for Tablets"]');
+  assert.equal(triggers.length, 2);
+  for (const trigger of triggers) {
+    await act(() => trigger.click());
+    const dialog = document.querySelector<HTMLFormElement>('form[role="dialog"]')!;
+    const field = (key: string) => dialog.elements.namedItem(key) as HTMLInputElement;
+    assert.equal(field('name').value, 'Tablets');
+    assert.equal(field('notes').value, 'Original');
+    assert.equal(field('days').value, '7, 3');
+    field('name').value = '  ';
+    await act(() => dialog.requestSubmit());
+    assert.match(dialog.textContent!, /Enter a medication name/);
+    field('name').value = 'New name';
+    field('days').value = '5, 5';
+    await act(() => dialog.requestSubmit());
+    assert.match(dialog.textContent!, /different positive whole numbers/);
+    await act(() => dialog.querySelector<HTMLButtonElement>('button[type=button]')!.click());
+    assert.equal(dialog.isConnected, false);
+  }
+});
+
+test('as-needed edits keep hidden settings and stay open on a conflict', async t => {
+  const { root } = mountApp(t);
+  const day = firestore.Timestamp.now();
+  const close = mock.fn();
+  const save = mock.fn(async () => { throw new PrescriptionConflict(); });
+  await act(() => root.render(createElement(EditPrescriptionModal, {
+    prescription: {
+      id: 'rx', name: 'Tablets', packSize: 28, dailyDose: 0, startDate: day, startSupply: 28,
+      createdAt: day, supplyLog: [], asNeeded: true, notes: 'Old', emailThresholds: [7],
+    },
+    categories: [], onClose: close, onSave: save,
+  })));
+  const form = document.querySelector<HTMLFormElement>('form[role="dialog"]')!;
+  assert.equal(form.elements.namedItem('days'), null);
+  form.querySelector<HTMLInputElement>('[name=name]')!.value = ' Capsules ';
+  form.querySelector<HTMLInputElement>('[name=packSize]')!.value = '56';
+  form.querySelector('textarea')!.value = '';
+  await act(async () => form.requestSubmit());
+  assert.deepEqual(save.mock.calls[0].arguments, [{
+    name: 'Capsules', packSize: 56, notes: undefined, categoryId: undefined,
+    emailThresholds: [7], reorderBufferDays: undefined,
+  }]);
+  assert.match(form.textContent!, /changed elsewhere/);
+  assert.equal(close.mock.callCount(), 0);
+});
 
 test('prescription read failures allow retry, preserve loaded rows and clear after recovery', async (t) => {
   const { container, root } = mountApp(t);
