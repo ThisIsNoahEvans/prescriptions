@@ -4,6 +4,7 @@ import { getFirebaseDb } from '../firebase/config';
 import { safeErrorCode } from '../utils/safeLog';
 import { deleteAccount } from './authService';
 import { deletePrescriptionRecord } from './prescriptionService';
+import { deletePendingPhotos, parsePhotoSaveJournal, photoSaveKey } from './prescriptionPhotoSave';
 import { deletePrescriptionPhotos } from './storageService';
 
 class AccountDeletionError extends Error {
@@ -21,7 +22,19 @@ export function accountDeleteErrorMessage(error: unknown): string {
     : "Couldn't delete your account. Please try again.";
 }
 
-async function deleteAllUserData(userId: string): Promise<void> {
+async function deleteAllUserData(userId: string, key: string): Promise<void> {
+  let entry: string | null;
+  let pending: ReturnType<typeof parsePhotoSaveJournal> | null;
+  try {
+    entry = window.localStorage.getItem(key);
+    pending = entry === null ? null : parsePhotoSaveJournal(entry);
+  } catch (error) {
+    throw new AccountDeletionError(
+      "Couldn't check unfinished photo uploads. Enable site storage and try again. If this continues, contact support.",
+      error
+    );
+  }
+
   const db = getFirebaseDb();
   const collections = ['prescriptions', 'categories', 'doseLogs', 'settings'].map(
     name => collection(db, 'users', userId, name)
@@ -31,16 +44,20 @@ async function deleteAllUserData(userId: string): Promise<void> {
     collections.map(ref => getDocsFromServer(ref))
   );
 
-  // Keep every reference until all linked photos have been dealt with.
-  // Finish outstanding requests before offering a retry.
-  const photos = await Promise.allSettled(prescriptions.docs.map(record =>
-    deletePrescriptionPhotos({ userId, prescriptionId: record.id }, record.data().photoUrls)
-  ));
-  const failure = photos.find(result => result.status === 'rejected');
-  if (failure?.status === 'rejected') {
+  // An upload may have succeeded before its URL reached Firestore. The same
+  // object can also be linked after a lost acknowledgement, so sequence the
+  // two passes and tolerate already-missing objects in both.
+  try {
+    if (pending) await deletePendingPhotos(userId, pending);
+    const photos = await Promise.allSettled(prescriptions.docs.map(record =>
+      deletePrescriptionPhotos({ userId, prescriptionId: record.id }, record.data().photoUrls)
+    ));
+    const failure = photos.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  } catch (error) {
     throw new AccountDeletionError(
       "Some photos couldn't be deleted, so your records and account were kept. Please try again.",
-      failure.reason
+      error
     );
   }
 
@@ -59,6 +76,9 @@ async function deleteAllUserData(userId: string): Promise<void> {
     if (remaining.some(snapshot => !snapshot.empty)) {
       throw new Error('Account data remains');
     }
+    // Do not discard a newer journal, even if another writer ignored the lock.
+    if (window.localStorage.getItem(key) !== entry) throw new Error('Photo recovery entry changed');
+    if (pending) window.localStorage.removeItem(key);
   } catch (error) {
     throw new AccountDeletionError(
       "Some of your data couldn't be deleted, so your account was kept. Please try again.",
@@ -69,13 +89,18 @@ async function deleteAllUserData(userId: string): Promise<void> {
 
 /** Called only after reauthentication. Retain the sign-in until cleanup succeeds. */
 export async function deleteAccountAndData(user: User): Promise<void> {
-  await deleteAllUserData(user.uid);
-  try {
-    await deleteAccount(user);
-  } catch (error) {
-    throw new AccountDeletionError(
-      "Your data was deleted, but the account couldn't be removed. Please try again to finish.",
-      error
-    );
-  }
+  const key = photoSaveKey(user.uid);
+  // Read the journal only after any in-flight upload finishes. Hold the same
+  // account lock through Auth deletion so another tab cannot race cleanup.
+  await navigator.locks.request(key, async () => {
+    await deleteAllUserData(user.uid, key);
+    try {
+      await deleteAccount(user);
+    } catch (error) {
+      throw new AccountDeletionError(
+        "Your data was deleted, but the account couldn't be removed. Please try again to finish.",
+        error
+      );
+    }
+  });
 }

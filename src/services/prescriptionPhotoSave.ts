@@ -47,6 +47,24 @@ function isMissingObject(error: unknown) {
   return (error as { code?: string } | null)?.code === 'storage/object-not-found';
 }
 
+function photoRefs(userId: string, pending: PhotoSaveAttempt) {
+  const storage = getFirebaseStorage();
+  return pending.objectNames.map(name => ref(storage, `prescriptions/${userId}/${pending.id}/${name}`));
+}
+
+/** Only called for an absent record or a verified account deletion. */
+export async function deletePendingPhotos(userId: string, pending: PhotoSaveAttempt): Promise<void> {
+  const cleanup = await Promise.allSettled(photoRefs(userId, pending).map(async path => {
+    try {
+      await deleteObject(path);
+    } catch (error) {
+      if (!isMissingObject(error)) throw error;
+    }
+  }));
+  const failure = cleanup.find(result => result.status === 'rejected');
+  if (failure) throw failure.reason;
+}
+
 export async function savePrescriptionWithPhotos(
   userId: string,
   draft: Draft,
@@ -88,8 +106,7 @@ export async function savePrescriptionWithPhotos(
 
     const db = getFirebaseDb();
     const record = doc(db, 'users', userId, 'prescriptions', pending.id);
-    const storage = getFirebaseStorage();
-    const paths = pending.objectNames.map((name) => ref(storage, `prescriptions/${userId}/${pending.id}/${name}`));
+    const paths = photoRefs(userId, pending);
     const results = await Promise.allSettled(paths.map(async (path, index) => {
       try {
         return await getDownloadURL(path);
@@ -115,15 +132,7 @@ export async function savePrescriptionWithPhotos(
     if (!recordExists) {
       // The server confirmed there is no owner record. Keep the journal if
       // cleanup fails so the next attempt can finish deleting these paths.
-      const cleanup = await Promise.allSettled(paths.map(async (path) => {
-        try {
-          await deleteObject(path);
-        } catch (error) {
-          if (!isMissingObject(error)) throw error;
-        }
-      }));
-      const failure = cleanup.find((result) => result.status === 'rejected');
-      if (failure) throw failure.reason;
+      await deletePendingPhotos(userId, pending);
     } else {
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) {

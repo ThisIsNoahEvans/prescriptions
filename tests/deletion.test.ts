@@ -11,6 +11,7 @@ import {
 } from './support/deletionFixtures';
 import { PrescriptionChangedError } from '../src/services/deletionErrors';
 
+const { createPhotoSaveAttempt, photoSaveKey } = await import('../src/services/prescriptionPhotoSave');
 const { deletePrescription } = await import('../src/services/prescriptionService');
 const { deleteAccountAndData, accountDeleteErrorMessage } = await import('../src/services/userDataService');
 const { DeleteAccountModal } = await import('../src/components/DeleteAccountModal');
@@ -33,6 +34,7 @@ const seed = () => {
 
 beforeEach(() => {
   resetFake();
+  window.localStorage.clear();
   for (const fn of [deleteAccount, reauthenticateWithPassword, storage.deleteObject]) fn.mock.resetCalls();
 });
 
@@ -265,4 +267,102 @@ test('an MFA challenge must be completed before deleting anything', async t => {
   assert.deepEqual(resolveMfaSignIn.mock.calls[0].arguments, [challenge, '123456']);
   assert.equal(props.onConfirm.mock.callCount(), 1);
   assert.equal(deleteAccount.mock.callCount(), 1);
+});
+
+function interruptedUpload() {
+  const attempt = createPhotoSaveAttempt(2);
+  const key = photoSaveKey(user.uid);
+  const entry = JSON.stringify({ ...attempt, recordConfirmed: true });
+  window.localStorage.setItem(key, entry);
+  addPrescription(user.uid, attempt.id);
+  const [first, second] = attempt.objectNames;
+  const linked = addPhoto(user.uid, attempt.id, first);
+  const pendingPath = `prescriptions/${user.uid}/${attempt.id}/${second}`;
+  addPhoto(user.uid, attempt.id, second);
+  return { key, entry, attempt, pendingPath, linked };
+}
+
+test('cancel preserves unlinked uploads and verified deletion clears only the current account journal', async t => {
+  const { key, entry, pendingPath } = interruptedUpload();
+  window.localStorage.setItem(photoSaveKey(BOB), entry);
+  const { props } = await startDeletion(t);
+  await click('Cancel');
+  assert.equal(window.localStorage.getItem(key), entry);
+  assert.ok(fake.objects.has(pendingPath));
+  assert.deepEqual(fake.log, []);
+  await click('Delete Account');
+  await verify();
+  assert.equal(props.onConfirm.mock.callCount(), 1);
+  assert.deepEqual(objectsFor(user.uid), []);
+  assert.equal(window.localStorage.getItem(key), null);
+  assert.equal(window.localStorage.getItem(photoSaveKey(BOB)), entry);
+});
+
+test('a failed pending delete keeps recovery data, records and Auth for a safe retry', async () => {
+  const { key, entry, attempt, pendingPath, linked } = interruptedUpload();
+  addPrescription(user.uid, attempt.id, [linked]);
+  fake.failingObjects.set(pendingPath, 'storage/unauthorized');
+  await assert.rejects(deleteAccountAndData(user), /photos.*account were kept.*try again/);
+  assert.equal(window.localStorage.getItem(key), entry);
+  assert.deepEqual(objectsFor(user.uid), [pendingPath]);
+  assert.equal(docsFor(user.uid).length, 1);
+  assert.equal(deleteAccount.mock.callCount(), 0);
+
+  fake.failingObjects.clear();
+  await deleteAccountAndData(user);
+  assert.deepEqual(objectsFor(user.uid), []);
+  assert.deepEqual(docsFor(user.uid), []);
+  assert.equal(window.localStorage.getItem(key), null);
+  assert.equal(deleteAccount.mock.callCount(), 1);
+});
+
+test('invalid journal data never selects a Storage path or starts deletion', async () => {
+  seed();
+  const { key, attempt } = interruptedUpload();
+  for (const entry of [
+    '{', '', 'null', '{}',
+    JSON.stringify({ ...attempt, id: `../${BOB}/rx-1` }),
+    JSON.stringify({ ...attempt, objectNames: [attempt.objectNames[0], '../sibling'] }),
+    JSON.stringify({ ...attempt, objectNames: [`prescriptions/${BOB}/rx-1/a.jpg`] }),
+    JSON.stringify({ ...attempt, objectNames: ['%2e%2e%2f'] }),
+    JSON.stringify({ ...attempt, objectNames: [null] }),
+    JSON.stringify({ ...attempt, objectNames: [] }),
+    JSON.stringify(createPhotoSaveAttempt(6)),
+  ]) {
+    window.localStorage.setItem(key, entry);
+    await assert.rejects(deleteAccountAndData(user), /unfinished photo uploads/);
+    assert.equal(window.localStorage.getItem(key), entry);
+    assert.equal(storage.deleteObject.mock.callCount(), 0);
+    assert.deepEqual(fake.log, []);
+  }
+});
+
+test('account deletion reads the journal after the upload lock is released', async () => {
+  const key = photoSaveKey(user.uid);
+  let deletion!: Promise<void>;
+  await navigator.locks.request(key, async () => {
+    deletion = deleteAccountAndData(user);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(fake.log, []);
+    interruptedUpload();
+  });
+  await deletion;
+  assert.deepEqual(objectsFor(user.uid), []);
+  assert.equal(window.localStorage.getItem(key), null);
+  assert.equal(deleteAccount.mock.callCount(), 1);
+});
+
+test('a changed journal stops Auth deletion and is preserved for retry', async () => {
+  seed();
+  const key = photoSaveKey(user.uid);
+  fake.beforeTransaction = () => {
+    fake.beforeTransaction = undefined;
+    interruptedUpload();
+  };
+  await assert.rejects(deleteAccountAndData(user), /account was kept/);
+  assert.ok(window.localStorage.getItem(key));
+  assert.equal(deleteAccount.mock.callCount(), 0);
+  await deleteAccountAndData(user);
+  assert.equal(window.localStorage.getItem(key), null);
+  assert.deepEqual(objectsFor(user.uid), []);
 });

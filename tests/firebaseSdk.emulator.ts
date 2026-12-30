@@ -96,6 +96,13 @@ test('Firebase web SDK services', async (t) => {
     const { updatePrescriptionPhotos } = await import('../src/services/prescriptionService.ts');
     const { updateUserSettings } = await import('../src/services/userSettingsService.ts');
     const { deleteAccountAndData } = await import('../src/services/userDataService.ts');
+    const { createPhotoSaveAttempt, photoSaveKey } = await import('../src/services/prescriptionPhotoSave');
+    const browser = new JSDOM('', { url: 'https://example.test' });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: browser.window });
+    t.after(() => {
+      Reflect.deleteProperty(globalThis, 'window');
+      browser.window.close();
+    });
     const admin = emulatorAdmin(t);
     const account = await createAccount();
     const user = await signInWithEmail(account.email, account.password);
@@ -110,21 +117,37 @@ test('Firebase web SDK services', async (t) => {
     await updatePrescriptionPhotos(uid, id, [
       `https://firebasestorage.googleapis.com${url.pathname}${url.search}`,
     ]);
+    // Interrupt a second save after the first upload, before any link write.
+    // The second planned object never reached Storage.
+    const pending = createPhotoSaveAttempt(2);
+    await addPrescription(uid, {
+      name: 'Interrupted save', packSize: 28, dailyDose: 1, startSupply: 0, startDate: Timestamp.now(),
+    }, pending.id);
+    const key = photoSaveKey(uid);
+    browser.window.localStorage.setItem(key, JSON.stringify({ ...pending, recordConfirmed: true }));
+    const unlinked = new URL(await uploadPrescriptionPhoto(uid, pending.id, file, pending.objectNames[0]));
+    assert.equal(unlinked.host, process.env.FIREBASE_STORAGE_EMULATOR_HOST);
+    const interrupted = doc(admin, 'users', uid, 'prescriptions', pending.id);
+    assert.deepEqual((await getDocFromServer(interrupted)).get('photoUrls'), []);
     await updateUserSettings(uid, { defaultEmailThresholds: [10] });
     const settings = doc(admin, 'users', uid, 'settings', 'email');
     const prescription = doc(admin, 'users', uid, 'prescriptions', id);
     assert.ok((await getDocFromServer(settings)).exists());
     // An anonymous request can get 403 for a missing object. Check metadata
     // as the emulator admin to distinguish deletion from lost access.
-    const metadata = () => fetch(new URL(url.pathname, 'http://127.0.0.1:18553'), {
+    const metadata = (photo: URL) => fetch(new URL(photo.pathname, 'http://127.0.0.1:18553'), {
       headers: { Authorization: 'Bearer owner' },
     });
-    assert.equal((await metadata()).status, 200);
+    assert.equal((await metadata(url)).status, 200);
+    assert.equal((await metadata(unlinked)).status, 200);
 
     assert.equal(await reauthenticateWithPassword(user, account.password), null);
     await deleteAccountAndData(user);
 
-    assert.equal((await metadata()).status, 404);
+    assert.equal((await metadata(url)).status, 404);
+    assert.equal((await metadata(unlinked)).status, 404);
+    assert.equal(browser.window.localStorage.getItem(key), null);
+    assert.equal((await getDocFromServer(interrupted)).exists(), false);
     assert.equal((await getDocFromServer(prescription)).exists(), false);
     assert.equal((await getDocFromServer(settings)).exists(), false);
     assert.equal(auth.currentUser, null);
