@@ -1,35 +1,71 @@
 rules_version = '2';
+
+// Photos are private to the signed-in owner.
+// Path: users/{uid}/photos/{photoId}.jpg
+// Creates and updates must be JPEG images under 2 MB.
+// The same checks apply to create and update so a valid upload
+// cannot later be replaced with another content type or a larger file.
+
 service firebase.storage {
   match /b/{bucket}/o {
-    // Helper function to check if user is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-    
-    // Helper function to check if user owns the resource
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return request.auth != null && request.auth.uid == userId;
     }
-    
-    // Prescription photos: users can only access their own photos
-    match /prescriptions/{userId}/{prescriptionId}/{fileName} {
-      // Allow read if user is authenticated and owns the photo
+
+    function isJpegUpload() {
+      return request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+    }
+
+    match /users/{userId}/photos/{photoId} {
       allow read: if isOwner(userId);
-      
-      // Allow write (upload) if user is authenticated and owns the photo
-      // File must be an image and less than 5MB
-      allow write: if isOwner(userId)
-        && request.resource.size < 5 * 1024 * 1024 // 5MB
-        && request.resource.contentType.matches('image/.*');
-      
-      // Allow delete if user is authenticated and owns the photo
+      allow create, update: if isOwner(userId)
+        && photoId.matches('^[A-Za-z0-9_]+\\.jpg$')
+        && isJpegUpload();
       allow delete: if isOwner(userId);
     }
-    
-    // Deny all other access
+
+    function shareOwner(shareId) {
+      return firestore.get(/databases/travelmapper/documents/shares/$(shareId)).data.ownerId;
+    }
+
+    match /shares/{shareId}/{photoId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && shareId.matches('^[A-Za-z0-9]{16,64}$')
+        && photoId.matches('^[A-Za-z0-9_]+\\.jpg$')
+        && isJpegUpload()
+        && shareOwner(shareId) == request.auth.uid;
+      allow delete: if request.auth != null && shareOwner(shareId) == request.auth.uid;
+    }
+
+    function passportOwner(shareId) {
+      return firestore.get(/databases/travelmapper/documents/passports/$(shareId)).data.ownerId;
+    }
+
+    match /passports/{shareId}/{photoId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && shareId.matches('^[A-Za-z0-9]{16,64}$')
+        && photoId == 'profile.jpg'
+        && isJpegUpload()
+        && passportOwner(shareId) == request.auth.uid;
+      allow delete: if request.auth != null && passportOwner(shareId) == request.auth.uid;
+    }
+
+    // This bucket is shared. Keep the TravelMapper paths above unchanged.
+    match /prescriptions/{userId}/{prescriptionId}/{fileName} {
+      function verifiedOwner() {
+        return isOwner(userId) && request.auth.token.email_verified == true;
+      }
+      allow read, delete: if verifiedOwner();
+      allow create, update: if verifiedOwner()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
   }
 }
-

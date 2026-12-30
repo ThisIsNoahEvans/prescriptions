@@ -64,6 +64,47 @@ function stubMailer() {
 const noRecord = async () => {};
 const recipient = { email: 'person@example.test', name: 'Test Person' };
 
+test('reorder, run-out and expiry emails wait for Auth to confirm the address', async () => {
+  const { processReminderAccount } = await import('../src/reminderAccount.ts');
+  const mailer = stubMailer();
+  let loads = 0;
+  const account = { email: recipient.email, disabled: false, emailVerified: false };
+  const deliver = async (to: typeof recipient) => {
+    loads++;
+    // A synthetic Monday holiday brings the 10-working-day warning forward.
+    const holidays = new Set([daysFromToday(1).getTime() / DAY_MS]);
+    const due = snapshot('due', { name: 'Example', startSupply: 15, dailyDose: 1 });
+    assert.equal(selectReminders([due], [10], RUN).reorder.length, 0);
+    const empty = snapshot('empty', { name: 'Last dose', startSupply: 1, dailyDose: 1 });
+    const expiring = { id: 'expiry', data: () => ({ asNeeded: true, name: 'Expiring', expiryDate: ts(daysFromToday(2)) }) };
+    return sendUserReminders([due, empty, expiring], [10], to, mailer.send, noRecord, RUN, holidays);
+  };
+
+  for (const record of [
+    account,
+    { ...account, emailVerified: true, disabled: true },
+    { ...account, emailVerified: true, email: ' ' },
+    { ...account, emailVerified: true, email: undefined },
+  ]) {
+    assert.deepEqual(await processReminderAccount(async () => record, deliver),
+      { emailsSent: 0, errors: 0, skipped: 1 });
+  }
+  await captureConsole(async () => {
+    assert.deepEqual(await processReminderAccount(async () => { throw new Error('lookup failed'); }, deliver),
+      { emailsSent: 0, errors: 1, skipped: 1 });
+  });
+  assert.equal(loads, 0);
+  assert.equal(mailer.sent.length, 0);
+
+  account.emailVerified = true;
+  assert.deepEqual(await processReminderAccount(async () => account, deliver),
+    { emailsSent: 3, errors: 0, skipped: 0 });
+  assert.equal(loads, 1);
+  assert.equal(mailer.sent.length, 3);
+  for (const message of mailer.sent) assert.equal(message.to, account.email);
+  assert.ok(mailer.sent.some(message => message.subject === 'Prescription expiry reminder'));
+});
+
 test('two prescriptions without embedded IDs meeting a threshold appear together', async () => {
   // 11 in stock from today at 1/day: after today 10 left, last day in 10 days.
   const docs = [

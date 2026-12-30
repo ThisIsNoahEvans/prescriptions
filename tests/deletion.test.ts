@@ -17,7 +17,7 @@ const { deleteAccountAndData, accountDeleteErrorMessage } = await import('../src
 const { DeleteAccountModal } = await import('../src/components/DeleteAccountModal');
 const { DeleteConfirmationModal } = await import('../src/components/DeleteConfirmationModal');
 
-const user = { uid: ALICE, providerData: [{ providerId: 'password' }] } as User;
+const user = { uid: ALICE, emailVerified: true, providerData: [{ providerId: 'password' }] } as User;
 const recordPath = `users/${ALICE}/prescriptions/rx-1`;
 const photoPath = `prescriptions/${ALICE}/rx-1/pack photo (1).jpg`;
 const seed = () => {

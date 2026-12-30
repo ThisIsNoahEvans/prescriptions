@@ -12,7 +12,7 @@ test('Add Prescription caps reminder days for Enter and Add and saves ten after 
   const app = initializeApp({ projectId: 'demo-delivery' }, userId);
   t.after(() => deleteApp(app));
   const db = getFirestore(app);
-  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: userId } });
+  connectFirestoreEmulator(db, '127.0.0.1', 18551, { mockUserToken: { sub: userId, email_verified: true } });
   mock.module('../src/firebase/config.ts', {
     namedExports: {
       getFirebaseDb: () => db,
