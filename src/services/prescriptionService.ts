@@ -13,6 +13,7 @@ import {
   DocumentData,
   type FirestoreError,
 } from 'firebase/firestore';
+import { civilDayFromLocalDate, civilDayToUtcDate } from '../utils/civilDay';
 import { getFirebaseDb } from '../firebase/config';
 import { logSafeError } from '../utils/safeLog';
 import { DoseChange, MedicationReminder, Prescription, PurchaseOrder, TabletIcon } from '../types';
@@ -120,6 +121,21 @@ export async function correctDelivery(
 ): Promise<void> {
   const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescriptionId);
   await recordCorrection(ref, deliveryId, seen, next);
+}
+
+/** The rules verify the prior log. arrayUnion would lose a same-day resume. */
+export async function togglePrescriptionPause(
+  userId: string,
+  prescription: Pick<Prescription, 'id' | 'pauseLog'>,
+  now = new Date()
+): Promise<void> {
+  const ref = doc(getFirebaseDb(), 'users', userId, COLLECTION_NAME, prescription.id);
+  const log = prescription.pauseLog ?? [];
+  const today = Timestamp.fromDate(civilDayToUtcDate(civilDayFromLocalDate(now)));
+  // Travelling west can put the device a day behind the previous change.
+  const previous = log[log.length - 1];
+  const date = previous && previous.toMillis() > today.toMillis() ? previous : today;
+  await updateDoc(ref, { pauseLog: [...log, date] });
 }
 
 /** Record the latest order for a prescription, or clear it with null (#37). */
