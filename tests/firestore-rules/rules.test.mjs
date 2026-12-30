@@ -317,6 +317,33 @@ describe('prescriptions: supported owner updates succeed', () => {
   });
 });
 
+describe('prescriptions: pause history (#90)', () => {
+  const first = day('2026-03-05');
+  const later = day('2026-03-09');
+
+  test('pause, resume and same-day changes append only one calendar date', async () => {
+    for (const id of [RX, LEGACY_RX]) {
+      const ref = rxRef(db(ALICE), id);
+      await assertSucceeds(updateDoc(ref, { pauseLog: [first] }));
+      await assertSucceeds(updateDoc(ref, { pauseLog: [first, later] }));
+      await assertSucceeds(updateDoc(ref, { pauseLog: [first, later, later] }));
+    }
+  });
+
+  test('reject a forged history, malformed dates, rewrites and unrelated updates', async () => {
+    const store = db(ALICE);
+    const ref = rxRef(store);
+    await assertFails(setDoc(rxRef(store, 'rx-new'), { ...prescription(), supplyLog: [], pauseLog: [first] }));
+    await assertFails(updateDoc(rxRef(db(BOB)), { pauseLog: [first] }));
+    await assertFails(updateDoc(ref, { pauseLog: [first], notes: 'changed' }));
+    await assertSucceeds(updateDoc(ref, { pauseLog: [first] }));
+    for (const pauseLog of [null, deleteField(), [], [later], [later, later], [first, later, later],
+      [first, 'bad'], [first, day('2026-03-04')], [first, Timestamp.fromMillis(later.toMillis() + 1)]]) {
+      await assertFails(updateDoc(ref, { pauseLog }));
+    }
+  });
+});
+
 describe('prescriptions: placed orders (#37)', () => {
   const ORDER = { date: day('2026-02-10'), logCount: 1 };
 

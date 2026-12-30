@@ -13,7 +13,7 @@ struct OrderList {
                 var line = "• \(name) (\(record.packSize) per pack)"
                 if includeDates, let order = record.openOrder(on: today), !order.late {
                     line += " · Ordered \(order.ordered.full)"
-                } else if includeDates, let supply = record.supply(on: today) {
+                } else if includeDates, let supply = record.activeSupply(on: today) {
                     if supply.exhausted { line += " · Check stock" }
                     else { line += " · Reorder by \(supply.orderDay.full)" }
                 }

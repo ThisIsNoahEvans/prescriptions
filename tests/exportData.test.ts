@@ -196,3 +196,13 @@ test('buildPrintableHtml handles empty list cleanly', () => {
   assert.ok(html.includes('No prescriptions to display.'));
   assert.ok(!html.includes('Delivery History'));
 });
+
+test('paused exports retain stock and history without predicting a reorder date', () => {
+  const records = [{ ...prescriptions[1], pauseLog: [ts('2026-01-02')] }];
+  assert.match(buildPrescriptionsCsv(records, categories, now), /,Paused,1,38,,,,7,/);
+  const html = buildPrintableHtml(records, categories, now);
+  assert.match(html, /Paused/);
+  assert.doesNotMatch(html, /class="badge">Due/);
+  const backup = JSON.parse(buildJsonExport(records, categories, doseLogs, now));
+  assert.deepEqual(backup.prescriptions[0].pauseLog, ['2026-01-02']);
+});

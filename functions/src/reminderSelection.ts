@@ -1,3 +1,4 @@
+import { isPaused } from './utils/supplyMath';
 import { logSafeError } from './utils/safeLog';
 import { calculateSupplyInfo } from './utils/supplyCalculator';
 import type { PrescriptionData } from './utils/supplyCalculator';
@@ -134,7 +135,7 @@ export function selectReminders(
   for (const snapshot of snapshots) {
     const prescriptionId = snapshot.id;
     const prescription = prescriptionFromSnapshot(snapshot);
-    if (prescription.asNeeded) continue;
+    if (prescription.asNeeded || isPaused(prescription)) continue;
     const supplyInfo = calculateSupplyInfo(prescription, now);
 
     // No full dose in stock: nothing to warn about ahead of time.

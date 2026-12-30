@@ -19,6 +19,7 @@ interface SupplyCase {
     startSupply: number;
     dailyDose: number;
     deliveries: Array<[string, number]>;
+    pauseLog?: string[];
     corrections?: Array<[number, string, number]>;
     doseChanges?: Array<[string, number]>;
     reorderBufferDays?: number;
@@ -56,6 +57,7 @@ for (const c of cases) {
         startDate: ts(c.record.start),
         startSupply: c.record.startSupply,
         supplyLog: c.record.deliveries.map(([iso, quantity]) => ({ date: ts(iso), quantity })),
+        pauseLog: c.record.pauseLog?.map(ts),
         supplyCorrections: c.record.corrections?.map(([index, iso, quantity], n) => ({
           correctionId: `correction-${n}`, deliveryId: `legacy-${index}`,
           date: ts(iso), quantity, correctedAt: ts(iso),

@@ -29,6 +29,14 @@ On the web, **Log pharmacy delivery** (shown once you have two or more prescript
 
 If some do not save, the window lists them and **Retry** sends only those, without logging anything twice. They are kept while the page stays open, even if you close the window.
 
+## Pausing a prescription
+
+Choose **Pause tracking** on a daily prescription’s card or in its iPhone details. The count already includes today’s dose. Pausing holds that count and stops reminders. Deliveries and corrections still update stock, and your notes, photos, orders and history stay with the prescription.
+
+**Resume tracking** restores reminders with your saved settings. Daily deductions restart the next day using the dose scheduled for that date. Pausing and resuming on the same date leaves the estimate unchanged.
+
+Each change appends a date at UTC midnight to `pauseLog`. An odd number of dates means tracking is paused. Older apps ignore this field. Account changes take effect on other devices when they sync, so open the updated iPhone app to refresh local notifications.
+
 ## Placed orders
 
 **Mark as ordered** on a prescription records the day you ordered it. Until the delivery arrives, the card shows the order in place of the reorder prompt, and reorder reminders stop. The run-out reminder is still sent. You can change the order date or cancel the order.
