@@ -7,6 +7,7 @@ enum FieldEdit: Codable, Equatable, Sendable {
     case category(from: String?, to: String?)
     case thresholds(from: [Int]?, to: [Int]?)
     case expiryDate(from: Day?, to: Day?)
+    case renewalDate(from: Day?, to: Day?)
     case tabletIcon(from: TabletIcon?, to: TabletIcon?)
     case buffer(from: Int, to: Int)
     case tracking(from: [Day]?, on: Day)
@@ -22,6 +23,7 @@ enum FieldEdit: Codable, Equatable, Sendable {
         case .category(let before, let after): try assign(&record.categoryID, before, after)
         case .thresholds(let before, let after): try assign(&record.thresholds, before, after)
         case .expiryDate(let before, let after): try assign(&record.expiryDate, before, after)
+        case .renewalDate(let before, let after): try assign(&record.renewalDate, before, after)
         case .tabletIcon(let before, let after): try assign(&record.tabletIcon, before, after)
         case .buffer(let before, let after): try assign(&record.bufferDays, before, after)
         case .tracking(let before, let date):

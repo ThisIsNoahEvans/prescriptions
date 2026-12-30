@@ -4,7 +4,7 @@ import { calculateSupplyInfo } from '../utils/supplyCalculator';
 import type { ScheduledDose } from '../utils/medicationReminders';
 import { subscribeToCategories } from '../services/categoryService';
 import { EditPrescriptionModal } from './EditPrescriptionModal';
-import { updatePrescriptionDetails } from '../services/prescriptionService';
+import { updatePrescriptionDetails, updateRenewalDate } from '../services/prescriptionService';
 import { PrescriptionCard } from './PrescriptionCard';
 import type { CivilDay } from '../utils/civilDay';
 import { PrescriptionListControls } from './PrescriptionListControls';
@@ -142,6 +142,7 @@ export function PrescriptionList({
             onEdit={setEditing}
             onDelete={onDelete}
             onPause={onPause}
+            onRenewal={date => updateRenewalDate(userId, prescription.id, date)}
             onOrder={onOrder}
             onRedateOrder={onRedateOrder}
           />

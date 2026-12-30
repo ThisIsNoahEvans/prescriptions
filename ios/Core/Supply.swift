@@ -174,12 +174,13 @@ extension Prescription {
 
 struct AgendaEvent: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
-        case delivery(Delivery), reorder, runOut, expiry
+        case delivery(Delivery), reorder, runOut, expiry, renewal
         var title: String {
             switch self {
             case .delivery(let entry): return "Delivery · \(entry.quantity) tablets"
             case .reorder: return "Reorder"
             case .expiry: return "Expiry date"
+            case .renewal: return "Renew with doctor"
             case .runOut: return "Last covered day"
             }
         }
@@ -189,6 +190,7 @@ struct AgendaEvent: Identifiable, Equatable, Sendable {
             case .delivery: return "shippingbox.fill"
             case .reorder: return "cart.fill"
             case .expiry: return "hourglass"
+            case .renewal: return "stethoscope"
             case .runOut: return "calendar.badge.clock"
             }
         }
@@ -203,6 +205,7 @@ struct AgendaEvent: Identifiable, Equatable, Sendable {
         case .delivery(let entry): return "\(prescriptionID):delivery:\(entry.id)"
         case .reorder: return "\(prescriptionID):reorder:\(date.iso)"
         case .expiry: return "\(prescriptionID):expiry:\(date.iso)"
+        case .renewal: return "\(prescriptionID):renewal:\(date.iso)"
         case .runOut: return "\(prescriptionID):last:\(date.iso)"
         }
     }
@@ -217,6 +220,9 @@ extension Library {
             }
             if let expiry = prescription.expiryDate {
                 events.append(.init(date: expiry, prescriptionID: id, kind: .expiry))
+            }
+            if let renewal = prescription.renewalDate {
+                events.append(.init(date: renewal, prescriptionID: id, kind: .renewal))
             }
             let forecast = prescription.reminderForecast(from: today)
             for (index, supply) in forecast.enumerated() {

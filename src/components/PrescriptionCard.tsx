@@ -1,3 +1,4 @@
+import type { Timestamp } from 'firebase/firestore';
 import { useState } from 'react';
 import { currentDeliveries } from '../utils/deliveryCorrections';
 import { Prescription, SupplyInfo, Category, DoseStatus } from '../types';
@@ -7,6 +8,7 @@ import { isPaused } from '../utils/supplyMath';
 import { formatDailyDose, formatDoseLabel, getNextDoseChange } from '../utils/dosage';
 import { formatReminderTime, type ScheduledDose } from '../utils/medicationReminders';
 import { PhotoGalleryModal } from './PhotoGalleryModal';
+import { RenewalControls } from './RenewalControls';
 import { NotesModal } from './NotesModal';
 import { ExpiryDate } from './ExpiryDate';
 import { OrderControls } from './OrderControls';
@@ -30,6 +32,7 @@ interface PrescriptionCardProps {
   onEdit?: (prescription: Prescription) => void;
   onDelete: (prescription: Prescription) => void;
   onPause?: (prescription: Prescription) => Promise<void>;
+  onRenewal?: (date: Timestamp | null) => Promise<void>;
   onOrder?: (prescription: Prescription, day: CivilDay | null) => Promise<void>;
   onRedateOrder?: (prescription: Prescription, day: CivilDay) => Promise<void>;
 }
@@ -54,6 +57,7 @@ export function PrescriptionCard({
   onEdit,
   onDelete,
   onPause,
+  onRenewal,
   onOrder,
   onRedateOrder,
 }: PrescriptionCardProps) {
@@ -320,6 +324,10 @@ export function PrescriptionCard({
               {doseChangeCount > 0 ? 'Edit Schedule' : 'Change Dose'}
             </button>
           </div>
+        )}
+
+        {onRenewal && (
+          <RenewalControls name={prescription.name} date={prescription.renewalDate} today={todayDay} onSave={onRenewal} />
         )}
 
         {pauseDate ? (
