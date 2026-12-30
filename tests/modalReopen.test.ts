@@ -136,6 +136,24 @@ test('account dialogs discard typed fields and reload enrolled factors on reopen
   const account = { uid: 'test', providerData: [], emailVerified: true, _onReload() {} };
   const user = account as unknown as User;
   const props = { ...callbacks, user, onAccountDeleted() {}, async onConfirm() {} };
+  const renderAccount = mount(t, isOpen => createElement(AccountSettings, { ...props, isOpen }));
+  await renderAccount(true);
+  const reminderDays = input('input[type=number]');
+  const label = reminderDays.labels?.[0];
+  assert.equal(label?.textContent?.trim(), 'Default email reminder days');
+  assert.equal(label?.control, reminderDays);
+  await type(reminderDays, '14');
+  await act(async () => {
+    reminderDays.dispatchEvent(new window.KeyboardEvent('keypress', { key: 'Enter', charCode: 13, bubbles: true }));
+  });
+  assert.ok(document.querySelector('button[aria-label="Remove 14 days threshold"]'));
+  await type(reminderDays, '21');
+  const add = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add');
+  assert.ok(add);
+  await click(add);
+  assert.ok(document.querySelector('button[aria-label="Remove 21 days threshold"]'));
+  await renderAccount(false);
+
   for (const [dialog, selector, value] of [
     [(isOpen: boolean) => createElement(AccountSettings, { ...props, isOpen }), 'input[type=number]', '15'],
     [(isOpen: boolean) => createElement(LinkProviderModal, { ...props, isOpen }), 'input[type=password]', 'example'],
