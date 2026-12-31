@@ -17,7 +17,7 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     -destination "platform=iOS Simulator,id=$udid" \
     -parallel-testing-enabled NO \
     -only-testing:PrescriptionsUITests/PrescriptionsUITests/testSearchSortAndFilter \
-    -test-iterations 3 "$@" CODE_SIGNING_ALLOWED=NO test
+    -test-iterations 3 -test-repetition-relaunch-enabled YES "$@" CODE_SIGNING_ALLOWED=NO test
   mv "$RUNNER_TEMP/PrescriptionsUITests.xcresult" "$RUNNER_TEMP/FilterRepetitions.xcresult"
 fi
 
