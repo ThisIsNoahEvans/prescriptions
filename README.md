@@ -108,7 +108,7 @@ The tests need an official Node build of 23.6 or later for the web app, or 22.18
 
 ## Releasing the web app
 
-For verification changes, follow the [email verification rollout](docs/email-verification-migration.md). The default Storage bucket is shared with TravelMapper. Check its published rules before deploying Storage.
+For verification changes, follow the [email verification rollout](docs/email-verification-migration.md). TravelMapper uses the same Storage bucket. Follow the [shared Storage release and rollback procedure](docs/shared-storage.md) for any change to its rules. `npm run deploy` excludes Storage.
 
 The build writes `dist/sw.js` from the template in `service-worker/`. It lists the release's files and their hashes, so browsers pick up each new release without any manual version change. Page loads go to the network first. The stored copy is only used offline, and it always holds the files of a single release. `npm run dev` does not register a service worker.
 
