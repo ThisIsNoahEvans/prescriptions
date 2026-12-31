@@ -56,8 +56,45 @@ final class PrescriptionsUITests: XCTestCase {
         field.typeText(value)
     }
 
+    private func openNewPrescription(in app: XCUIApplication,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["prescription.add"]
+        let name = app.textFields["prescription.name"]
+        func fail(_ reason: String) {
+            attach(reason, app: app)
+            let hierarchy = XCTAttachment(string: app.debugDescription)
+            hierarchy.name = "Add Prescription hierarchy"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+            XCTFail(reason, file: file, line: line)
+        }
+
+        guard button.waitForExistence(timeout: 15),
+              button.wait(for: \.isEnabled, toEqual: true, timeout: 15),
+              button.wait(for: \.isHittable, toEqual: true, timeout: 15) else {
+            return fail("Add Prescription was not ready")
+        }
+
+        // A cold launch can swallow the toolbar tap. Never retry over a sheet
+        // or let reveal() scroll the underlying list while it is presenting.
+        for attempt in 1...2 {
+            button.tap()
+            if name.waitForExistence(timeout: 15) { return }
+            if app.navigationBars["New Prescription"].exists || app.buttons["prescription.save"].exists {
+                if name.exists { return }
+                return fail("New Prescription opened without the name field")
+            }
+            guard app.navigationBars["Prescriptions"].exists,
+                  button.exists, button.isEnabled, button.isHittable else {
+                if name.exists { return }
+                return fail("Add Prescription left the list without a usable editor")
+            }
+            if attempt == 2 { return fail("Still on the Prescriptions list after two Add taps") }
+        }
+    }
+
     private func add(_ name: String, supply: String = "28", app: XCUIApplication) {
-        tap(app.buttons["prescription.add"])
+        openNewPrescription(in: app)
         enter(name, in: "prescription.name", app: app)
         enter("28", in: "prescription.pack", app: app)
         enter("1", in: "prescription.daily", app: app)
@@ -219,7 +256,7 @@ final class PrescriptionsUITests: XCTestCase {
 
     func testIncompleteEntryCannotCreateAndCancelDiscards() {
         let app = launch()
-        tap(app.buttons["prescription.add"])
+        openNewPrescription(in: app)
         enter("Example pack", in: "prescription.name", app: app)
         tap(app.buttons["prescription.save"])
         tap(app.alerts.buttons["OK"])
@@ -290,7 +327,7 @@ final class PrescriptionsUITests: XCTestCase {
             assertLabel(label, for: identifier, app: app, file: file, line: line)
         }
 
-        tap(app.buttons["prescription.add"])
+        openNewPrescription(in: app)
         enter("Example pack", in: "prescription.name", app: app)
         enterAndCheck("28", in: "prescription.pack", label: "Tablets per pack")
         enterAndCheck("1", in: "prescription.daily", label: "Tablets per day")
@@ -347,7 +384,7 @@ final class PrescriptionsUITests: XCTestCase {
 
     func testLargeTextNumberRowsFocusAnywhere() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        tap(app.buttons["prescription.add"])
+        openNewPrescription(in: app)
 
         func assertTapsFocus(_ id: String, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
             let field = app.textFields[id]
