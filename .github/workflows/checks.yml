@@ -48,7 +48,8 @@ jobs:
           cache-dependency-path: functions/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm test
+      - name: Run Functions tests with Bun 1.5 available for the predeploy regression
+        run: npm exec --yes --package=bun@1.5.0 -- npm test
 
   rules:
     name: Firestore rules and integration tests
