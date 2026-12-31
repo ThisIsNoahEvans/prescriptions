@@ -212,7 +212,9 @@ struct NumberRow: View {
                 .frame(minWidth: 78, minHeight: 34)
         }
         .contentShape(.rect)
-        .onTapGesture { focused = true }
+        // At accessibility sizes the row centre falls between the label and
+        // the editor. Keep row focus active alongside native text gestures.
+        .simultaneousGesture(TapGesture().onEnded { focused = true })
     }
 }
 
