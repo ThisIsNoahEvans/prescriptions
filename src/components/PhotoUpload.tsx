@@ -14,6 +14,7 @@ interface SelectedPhoto {
   id: number;
   file: File;
   preview?: string;
+  previewFailed?: boolean;
 }
 
 export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = false, maxPhotos = 5, existingPhotos = 0, resetKey = 0 }: PhotoUploadProps) {
@@ -74,6 +75,9 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
           setSelectedPhotos((current) => current.map((photo) => photo.id === id ? { ...photo, preview } : photo));
         }
       };
+      reader.onerror = () => {
+        setSelectedPhotos((current) => current.map((photo) => photo.id === id ? { ...photo, previewFailed: true } : photo));
+      };
       reader.readAsDataURL(file);
     });
   };
@@ -99,7 +103,22 @@ export function PhotoUpload({ onPhotosChange, onSizeErrorChange, disabled = fals
 
       {selectedPhotos.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-3">
-          {selectedPhotos.map(({ id, preview }, index) => preview && (
+          {selectedPhotos.map(({ id, file, preview, previewFailed }, index) => previewFailed ? (
+            <div key={id} className="space-y-2 break-words rounded-lg border border-gray-300 p-2 dark:border-gray-600">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+                Could not load the preview for {file.name}.
+              </p>
+              <button
+                type="button"
+                onClick={() => removePhoto(id)}
+                disabled={disabled}
+                className="rounded text-sm font-medium text-red-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50 dark:text-red-300 dark:focus-visible:outline-blue-400"
+                aria-label={`Remove photo ${file.name}`}
+              >
+                Remove photo
+              </button>
+            </div>
+          ) : preview && (
             <div key={id} className="relative group">
               <img
                 src={preview}
