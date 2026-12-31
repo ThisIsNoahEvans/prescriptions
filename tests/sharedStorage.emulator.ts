@@ -50,7 +50,7 @@ test('the shared bucket separates tracker photos, travel photos and public share
   await assert.rejects(deleteObject(other(travel)), denied);
   await deleteObject(unverified(travel));
 
-  const id = uid.replaceAll('-', '');
+  const id = uid.replace(/-/g, '');
   for (const path of [`shares/${id}/trip.jpg`, `passports/${id}/profile.jpg`]) {
     await upload(seed(path));
     await getMetadata(anonymous(path));
