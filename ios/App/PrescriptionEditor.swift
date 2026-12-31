@@ -194,6 +194,7 @@ struct PrescriptionEditor: View {
 }
 
 struct NumberRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let hint: String
     @Binding var value: String
@@ -209,7 +210,9 @@ struct NumberRow: View {
                 .keyboardType(decimal ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
-                .frame(minWidth: 78, minHeight: 34)
+                // Reserve room for the insertion point before the keyboard
+                // opens so the stacked row doesn't grow when editing starts.
+                .frame(minWidth: 78, minHeight: typeSize.isAccessibilitySize ? 44 : 34)
         }
         .contentShape(.rect)
         // At accessibility sizes the row centre falls between the label and
