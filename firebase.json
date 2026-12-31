@@ -72,6 +72,7 @@
     "database": "prescriptions"
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "storage.rules",
+    "predeploy": ["node scripts/storage-release.mjs"]
   }
 }
