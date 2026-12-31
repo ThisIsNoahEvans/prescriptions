@@ -217,15 +217,30 @@ final class PrescriptionsUITests: XCTestCase {
         }
         // Order date puts the pack that is running out first; name does not.
         expectRows(["Zinc pack", "Apple pack"])
-        tap(app.buttons["Filter and Sort"])
-        tap(app.buttons["Name"])
+        func selectMenuItem(_ title: String, line: UInt = #line) {
+            tap(app.buttons["Filter and Sort"], line: line)
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 8), line: line)
+            XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 8), line: line)
+            item.tap()
+            // A missed hosted tap leaves the menu open. Never reopen a dismissed
+            // menu or toggle an already applied due filter back off.
+            if !item.waitForNonExistence(timeout: 4), item.isHittable,
+               title != "Due to order" || !app.buttons["Clear Filters"].exists {
+                item.tap()
+            }
+            XCTAssertTrue(item.waitForNonExistence(timeout: 8), "Menu stayed open after \(title)", line: line)
+        }
+
+        selectMenuItem("Name")
         expectRows(["Apple pack", "Zinc pack"])
 
-        tap(app.buttons["Filter and Sort"])
-        tap(app.buttons["Due to order"].firstMatch)
+        let summary = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1 to reorder")).firstMatch
+        selectMenuItem("Due to order")
+        XCTAssertEqual(summary.value as? String, "Filtering")
         expectRows(["Zinc pack"])
-        tap(app.buttons["Filter and Sort"])
-        tap(app.buttons["Clear Filters"])
+        selectMenuItem("Clear Filters")
+        XCTAssertEqual(summary.value as? String, "Showing all")
         expectRows(["Apple pack", "Zinc pack"])
 
         let search = app.searchFields.firstMatch
