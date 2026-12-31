@@ -11,6 +11,16 @@ udid=$(xcrun simctl list devices available --json | jq -er '
     // error("No available iPhone simulator")
 ')
 
+# Temporary hosted verification for #177. Keep the full suite below.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  xcodebuild -project Prescriptions.xcodeproj -scheme Prescriptions \
+    -destination "platform=iOS Simulator,id=$udid" \
+    -parallel-testing-enabled NO \
+    -only-testing:PrescriptionsUITests/PrescriptionsUITests/testSearchSortAndFilter \
+    -test-iterations 3 "$@" CODE_SIGNING_ALLOWED=NO test
+  mv "$RUNNER_TEMP/PrescriptionsUITests.xcresult" "$RUNNER_TEMP/FilterRepetitions.xcresult"
+fi
+
 exec xcodebuild -project Prescriptions.xcodeproj -scheme Prescriptions \
   -destination "platform=iOS Simulator,id=$udid" \
   -parallel-testing-enabled NO -only-testing:PrescriptionsUITests \
