@@ -161,17 +161,44 @@ final class PrescriptionsUITests: XCTestCase {
         tap(app.buttons["delivery.save"])
         expectStock("55")
         let entry = app.buttons["delivery.entry"]
-        for _ in 0..<6 where !entry.exists || !entry.isHittable { app.swipeUp() }
-        attach("history", app: app)
-        tap(entry)
-        tap(app.buttons["2 packs"])
+        func failCorrection(_ reason: String, line: UInt = #line) {
+            attach(reason, app: app)
+            let hierarchy = XCTAttachment(string: app.debugDescription)
+            hierarchy.name = "Delivery accessibility hierarchy"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+            XCTFail(reason, line: line)
+        }
+
+        func openCorrection() {
+            for _ in 0..<6 {
+                if entry.exists && entry.isHittable { break }
+                app.swipeUp()
+            }
+            guard entry.exists && entry.isHittable else {
+                return failCorrection("Delivery history row not hittable after scrolling")
+            }
+            attach("history", app: app)
+            entry.tap()
+            let editor = app.navigationBars["Correct Delivery"]
+            guard editor.exists || editor.waitForExistence(timeout: 8) else {
+                return failCorrection("Correct Delivery did not open after tapping history")
+            }
+        }
+
+        openCorrection()
+        let twoPacks = app.buttons["2 packs"]
+        guard twoPacks.exists || twoPacks.waitForExistence(timeout: 8),
+              twoPacks.isHittable || twoPacks.wait(for: \.isHittable, toEqual: true, timeout: 8) else {
+            return failCorrection("Correct Delivery opened but 2 packs was not hittable")
+        }
+        twoPacks.tap()
         attach("correct", app: app)
         tap(app.buttons["delivery.save"])
         for _ in 0..<6 where !amount.exists || !amount.isHittable { app.swipeDown() }
         expectStock("83")
 
-        for _ in 0..<6 where !entry.exists || !entry.isHittable { app.swipeUp() }
-        tap(entry)
+        openCorrection()
         let remove = app.buttons["delivery.remove"]
         for _ in 0..<3 where !remove.exists || !remove.isHittable { app.swipeUp() }
         tap(remove)
