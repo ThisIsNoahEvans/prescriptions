@@ -49,3 +49,39 @@ To test against Firebase locally on Apple silicon, install JDK 25 or newer and F
 For changes under `ios/`, CI runs the full UI suite after the simulator build. Run `Scripts/test-ui.sh` from `ios/` with Xcode, jq and an installed iPhone simulator to reproduce it locally. To choose a specific iPhone simulator, use **Product → Test** in the **Prescriptions** scheme. The UI tests use a temporary library and skip cloud sign-in and notifications. [The device checklist](https://github.com/ThisIsNoahEvans/prescriptions/issues/59) covers the checks that need a signed build or a real phone. [Login options for App Store distribution](https://github.com/ThisIsNoahEvans/prescriptions/issues/60) still need a release decision.
 
 The Xcode project is checked in. After changing target membership, run `xcodegen generate` from this directory using XcodeGen 2.49.1 and commit the updated project with `project.yml`.
+
+### SwiftUI keyboard toolbar warning (#184)
+
+When the software keyboard first appears in New Prescription, SwiftUI can log
+“Invalid frame dimension (negative or non-finite).” This occurred on the iOS
+26.5 and 27.3 simulators at both standard and accessibility text sizes. On
+26.5 the first fault in the incomplete-entry test starts in SwiftUICore
+(+7261016, +7251140), then SwiftUI (+11399020), before returning to
+SwiftUICore. These offsets are specific to build 23F77.
+
+To reproduce on 27.3, present this view in a sheet and tap Name with the
+software keyboard enabled.
+
+```swift
+import SwiftUI
+
+struct KeyboardExample: View {
+    @State private var name = ""
+
+    var body: some View {
+        NavigationStack {
+            Form { TextField("Name", text: $name) }
+                .toolbar {
+                    ToolbarItem(placement: .keyboard) { Button("Done") {} }
+                }
+        }
+    }
+}
+```
+
+Relaunch without the toolbar and repeat. The warning disappeared in that
+control run. Both the single button above and the editor’s group with a
+spacer triggered it without any explicit frame sizes. Keep the keyboard
+dismissal action for number pads. When checking a new runtime, compare the
+two cases and run the incomplete-entry and both number-row label tests.
+Inspect the runtime warnings separately from the assertion results.
