@@ -198,3 +198,54 @@ for (const overlappingSelections of [false, true]) {
     assert.deepEqual([...host.querySelectorAll('img')].map((image) => image.src), [firstPreview]);
   });
 }
+
+test('a failed photo preview identifies the file and can be removed to free its slot', async (t) => {
+  const { PhotoUpload } = await import('../src/components/PhotoUpload');
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+    Reflect.deleteProperty(globalThis, 'FileReader');
+  });
+
+  const good = new window.File(['good'], 'good.png', { type: 'image/png' });
+  const failed = new window.File(['failed'], 'failed.png', { type: 'image/png' });
+  const readers = new Map<File, FileReader>();
+  globalThis.FileReader = class extends window.FileReader {
+    override readAsDataURL(file: File) {
+      readers.set(file, this);
+    }
+  };
+  const onPhotosChange = t.mock.fn();
+  await act(() => root.render(createElement(PhotoUpload, {
+    maxPhotos: 2, onPhotosChange, onSizeErrorChange: () => {},
+  })));
+  const input = host.querySelector('input')!;
+  await act(() => {
+    Object.defineProperty(input, 'files', { value: [good, failed] });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  assert.match(host.textContent ?? '', /Maximum 2 photos reached/);
+
+  await act(() => {
+    readers.get(failed)!.dispatchEvent(new window.Event('error'));
+    const reader = readers.get(good)!;
+    Object.defineProperty(reader, 'result', { value: 'data:image/png;base64,Z29vZA==' });
+    reader.dispatchEvent(new window.Event('load'));
+  });
+  assert.match(host.querySelector('[role="alert"]')?.textContent ?? '', /failed\.png/);
+  assert.ok(host.querySelector('img[alt="Preview 1"]'));
+
+  const removeFailed = host.querySelector<HTMLButtonElement>('button[aria-label="Remove photo failed.png"]');
+  assert.ok(removeFailed);
+  await act(() => removeFailed.click());
+  assert.deepEqual(onPhotosChange.mock.calls[onPhotosChange.mock.callCount() - 1]?.arguments, [[good]]);
+  assert.equal(host.querySelector('[role="alert"]'), null);
+  assert.match(host.textContent ?? '', /Add Photos \(1 slot remaining\)/);
+  assert.ok(host.querySelector('img[alt="Preview 1"]'));
+
+  const removeGood = host.querySelector<HTMLButtonElement>('button[aria-label="Remove photo"]')!;
+  await act(() => removeGood.click());
+  assert.deepEqual(onPhotosChange.mock.calls[onPhotosChange.mock.callCount() - 1]?.arguments, [[]]);
+});
