@@ -409,6 +409,10 @@ final class PrescriptionsUITests: XCTestCase {
                             return fail("Keyboard did not dismiss")
                         }
                     }
+                    // The accessory can outlive the keyboard during dismissal.
+                    guard app.toolbars.buttons["Done"].waitForNonExistence(timeout: 4) else {
+                        return fail("Keyboard toolbar did not dismiss")
+                    }
                 }
                 guard revealTap(field, offset: offset, in: app) else {
                     return fail("Tap position is outside the visible form")
