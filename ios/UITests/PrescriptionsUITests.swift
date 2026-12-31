@@ -354,10 +354,15 @@ final class PrescriptionsUITests: XCTestCase {
                 }
                 let target = field.coordinate(withNormalizedOffset: offset)
                 let point = target.screenPoint
+                let frame = field.frame
+                guard frame.contains(point) else {
+                    return fail("Tap at \(point) moved outside field \(frame)")
+                }
                 let hadKeyboard = keyboard.exists
                 target.tap()
                 guard waitForFocus(true, on: field) else {
-                    return fail("No focus after tap at \(point), keyboard before: \(hadKeyboard)")
+                    return fail("No focus after tap at \(point), keyboard before: \(hadKeyboard), " +
+                                "field before: \(frame), after: \(field.frame)")
                 }
             }
         }
