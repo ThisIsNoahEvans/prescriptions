@@ -1,6 +1,9 @@
 {
   "firestore": { "rules": "firestore.rules" },
-  "storage": { "rules": "storage.rules" },
+  "storage": {
+    "rules": "storage.rules",
+    "predeploy": ["node scripts/storage-release.mjs"]
+  },
   "emulators": {
     "auth": { "port": 18552 },
     "storage": { "port": 18553 },

@@ -8,7 +8,7 @@
     "preview": "vite preview",
     "test": "node --experimental-test-module-mocks --import ./tests/support/resolve-ts.mjs --test \"tests/**/*.test.ts\"",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
-    "deploy": "firebase deploy"
+    "deploy": "firebase deploy --except storage"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",
