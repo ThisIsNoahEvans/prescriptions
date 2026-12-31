@@ -318,8 +318,12 @@ final class PrescriptionsUITests: XCTestCase {
     }
 
     func testLargeTextDarkModeAndReorderPreview() {
-        let app = launch(["-AppleInterfaceStyle", "Dark", "-UIPreferredContentSizeCategoryName",
-                          "UICTContentSizeCategoryAccessibilityL"])
+        let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        defer { device.appearance = originalAppearance }
+        device.appearance = .dark
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        XCTAssertEqual(device.appearance, .dark)
         add("Evening pack", app: app)
         tap(app.buttons["Reorder List"])
         // The library behind the sheet also has a button named for this pack.
@@ -328,15 +332,22 @@ final class PrescriptionsUITests: XCTestCase {
         let preview = form.staticTexts.element(matching: NSPredicate(format: "label CONTAINS %@", "Evening pack (28 per pack)"))
         let share = form.buttons["Share Reorder List"]
 
-        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        XCTAssertFalse(row.isSelected)
-        row.tap()
-        XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        func setSelected(_ selected: Bool, line: UInt = #line) {
+            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8), line: line)
+            XCTAssertEqual(row.isSelected, !selected, line: line)
+            // The hosted simulator missed 50 ms taps inside this row in both
+            // directions. Give it one deliberate press, never a second toggle.
+            row.press(forDuration: 0.2)
+            XCTAssertTrue(row.wait(for: \.isSelected, toEqual: selected, timeout: 5),
+                          "Expected reorder row selection to become \(selected)", line: line)
+        }
+
+        setSelected(true)
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         XCTAssertTrue(share.waitForExistence(timeout: 5))
+        attach("large-text-dark-reorder-preview", app: app)
 
-        row.tap()
-        XCTAssertTrue(row.wait(for: \.isSelected, toEqual: false, timeout: 5))
+        setSelected(false)
         XCTAssertTrue(preview.waitForNonExistence(timeout: 5))
         XCTAssertTrue(share.waitForNonExistence(timeout: 5))
         tap(app.buttons["Done"])
