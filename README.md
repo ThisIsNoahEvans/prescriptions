@@ -82,7 +82,9 @@ npm ci                                  # or: bun install --frozen-lockfile
 npm run build                           # or: bun run build
 ```
 
-The Firebase `predeploy` hook in `firebase.json` uses Bun to build the Functions. Cloud Build then installs their dependencies with npm: `firebase.json` leaves `functions/bun.lock` out of the upload, because the Bun buildpack rejects the package.
+Firebase runs `npm --prefix "$RESOURCE_DIR" run build` before uploading Functions. Keep npm available even if you install with Bun. Bun can treat `--prefix` as a request to run the existing entry point and leave stale JavaScript in `functions/lib`.
+
+Cloud Build also uses npm. The upload excludes `functions/bun.lock` because the Bun buildpack rejects the package.
 
 When you change dependencies, update `package-lock.json` with npm first. Dependabot reads that file. Then rebuild `bun.lock` from it in the same directory:
 
