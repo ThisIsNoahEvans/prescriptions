@@ -243,8 +243,23 @@ final class PrescriptionsUITests: XCTestCase {
                           "UICTContentSizeCategoryAccessibilityL"])
         add("Evening pack", app: app)
         tap(app.buttons["Reorder List"])
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Evening pack")).firstMatch)
-        XCTAssertTrue(app.buttons["Share Reorder List"].waitForExistence(timeout: 5))
+        // The library behind the sheet also has a button named for this pack.
+        let form = app.collectionViews.containing(.switch, identifier: "Include estimated order dates")
+        let row = form.buttons.element(matching: NSPredicate(format: "label BEGINSWITH %@", "Evening pack"))
+        let preview = form.staticTexts.element(matching: NSPredicate(format: "label CONTAINS %@", "Evening pack (28 per pack)"))
+        let share = form.buttons["Share Reorder List"]
+
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertFalse(row.isSelected)
+        row.tap()
+        XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(share.waitForExistence(timeout: 5))
+
+        row.tap()
+        XCTAssertTrue(row.wait(for: \.isSelected, toEqual: false, timeout: 5))
+        XCTAssertTrue(preview.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(share.waitForNonExistence(timeout: 5))
         tap(app.buttons["Done"])
     }
 
